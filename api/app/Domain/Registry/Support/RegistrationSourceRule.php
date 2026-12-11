@@ -32,7 +32,7 @@ final class RegistrationSourceRule
         if ($source === null || $source === '') {
             throw new InvalidArgumentException(
                 "A {$entity} cannot be saved without a registration source. Ingestion is source-only "
-                .'(Decisions §8); set the source of the door the record came through: '
+                .'; set the source of the door the record came through: '
                 .implode(', ', RegistrationSource::assignableValues()).'.'
             );
         }
@@ -51,7 +51,7 @@ final class RegistrationSourceRule
         if (! $case->isAssignable()) {
             throw new InvalidArgumentException(
                 "A {$entity} cannot be saved with the “{$case->value}” registration source: manual "
-                .'single-record entry was removed (Decisions §8), so no new record can legitimately '
+                .'single-record entry was removed, so no new record can legitimately '
                 .'claim that origin. Historical rows keep it.'
             );
         }
