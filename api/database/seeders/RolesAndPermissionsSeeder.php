@@ -60,7 +60,7 @@ class RolesAndPermissionsSeeder extends Seeder
             // Right-of-access (DSAR): the owner MDA is the data controller (NFR-PRV-01).
             'beneficiary.access_request',
             // No `household.create` — households are formed by source ingestion, never
-            // created directly (CLAUDE.md §8). `household.edit` covers correcting one
+            // created directly (Decisions §8). `household.edit` covers correcting one
             // and managing its membership.
             'beneficiary-lookup.view', 'household.view', 'household.edit',
             // The CENTRAL catalog (§10) stays read-only here — an MDA can neither edit

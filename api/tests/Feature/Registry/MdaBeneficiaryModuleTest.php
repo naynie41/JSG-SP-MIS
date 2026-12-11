@@ -22,7 +22,7 @@ use Tests\TestCase;
 /**
  * The MDA console's Beneficiaries module: browse, import, correct — and, critically,
  * the ABSENCE of a manual-creation path. Records enter only through an activity-bound
- * upload (CLAUDE.md §9, FR-REG-10); corrections are the owner MDA's alone (FR-OWN-02).
+ * upload (Decisions §9, FR-REG-10); corrections are the owner MDA's alone (FR-OWN-02).
  */
 class MdaBeneficiaryModuleTest extends TestCase
 {

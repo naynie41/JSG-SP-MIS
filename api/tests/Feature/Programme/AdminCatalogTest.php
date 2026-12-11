@@ -13,11 +13,12 @@ use App\Domain\Programme\Models\Programme;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
+use Tests\Concerns\AssignsProgrammes;
 use Tests\TestCase;
 
 /**
  * Programme Catalog section of the administration console. The CENTRAL catalog stays
- * global and unowned (CLAUDE.md §10): only catalog administrators write to it, and
+ * global and unowned (Decisions §10): only catalog administrators write to it, and
  * the console composes the existing `/programmes` endpoints rather than adding a second
  * catalog. Adds cross-MDA USAGE (`mdas_count`) alongside the activity count that already
  * existed — both derived from the same `activities` relation, so they inherit the same
@@ -25,7 +26,7 @@ use Tests\TestCase;
  */
 class AdminCatalogTest extends TestCase
 {
-    use RefreshDatabase;
+    use AssignsProgrammes, RefreshDatabase;
 
     private Mda $health;
 
@@ -167,6 +168,11 @@ class AdminCatalogTest extends TestCase
     public function test_usage_follows_the_callers_existing_mda_scope(): void
     {
         $programme = Programme::factory()->individual()->create(['name' => 'Scoped Programme', 'status' => 'active']);
+        // Both are assigned it — the row has to be in the officer's catalog at all
+        // before the question "whose take-up does the count report" can be asked
+        // (§10, revised 2026-11-05).
+        $this->assignProgrammes($this->health, $programme);
+        $this->assignProgrammes($this->women, $programme);
         Activity::factory()->forProgramme($programme, $this->health)->create();
         Activity::factory()->forProgramme($programme, $this->women)->create();
 

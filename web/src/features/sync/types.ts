@@ -1,7 +1,7 @@
 /** Phase 7 synchronization (mirrors /sync/*). */
 
 /**
- * The state of a connector's STANDING column-mapping approval (CLAUDE.md §11).
+ * The state of a connector's STANDING column-mapping approval (Decisions §11).
  *
  * `stale` is deliberately separate from `never_configured`: the remedies differ — a
  * first mapping versus a review of one that used to be right — and only `stale` means a

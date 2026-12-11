@@ -7,7 +7,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * The Data Import & Mapping layer (CLAUDE.md §11, PRD v1.7).
+ * The Data Import & Mapping layer (Decisions §11, PRD v1.7).
  *
  * Column mappings for NIN, BVN, name and phone must be explicitly confirmed on EVERY
  * import. Until now the adapters resolved them silently from an alias table, so a column

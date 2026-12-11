@@ -291,7 +291,7 @@ export function ImportBatchPage() {
   }
 
   /*
-   * Mapping comes BEFORE validation and dedup (CLAUDE.md §11). While a batch sits in
+   * Mapping comes BEFORE validation and dedup (Decisions §11). While a batch sits in
    * `mapping_required` there is nothing to preview — no rows are staged and nothing has
    * been screened — so the mapping step replaces the preview rather than sitting above
    * an empty one.
@@ -365,7 +365,7 @@ export function ImportBatchPage() {
         </div>
         {/* The mapping this file was read with, kept visible after the fact — "which
             column did we believe held the NIN, and who said so" is the question when a
-            record turns out wrong (CLAUDE.md §11). */}
+            record turns out wrong (Decisions §11). */}
         {batch.mapping?.confirmed_at && (
           <details className={styles.note}>
             <summary>

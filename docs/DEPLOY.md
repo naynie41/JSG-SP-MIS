@@ -29,7 +29,7 @@ network. Uploaded documents and the data services persist in named volumes.
 
 Work through this **before** §2. Nothing here can be defaulted safely: each item is
 either a real credential, a value that depends on your domain, or a policy decision that
-belongs to a named owner (CLAUDE.md §8 — never hard-code a stakeholder decision).
+belongs to a named owner (Decisions §8 — never hard-code a stakeholder decision).
 
 A tick means *someone decided*, not *someone typed something*. Several of these are
 silent when wrong: the system keeps working and quietly does the wrong thing.
@@ -554,7 +554,7 @@ and RPO/RTO are in [SCALE-AND-AVAILABILITY.md](SCALE-AND-AVAILABILITY.md).
 ## 8. Monitoring & alerting
 
 Monitoring lives **outside the application**. JIG-SPOTS deliberately shows no system-health
-widgets in its console (CLAUDE.md §8): an operator watching the thing that is down learns
+widgets in its console (Decisions §8): an operator watching the thing that is down learns
 nothing, and a dashboard that renders "all healthy" from inside a broken stack is worse
 than no dashboard. These run alongside the app on the VPS, or off it.
 

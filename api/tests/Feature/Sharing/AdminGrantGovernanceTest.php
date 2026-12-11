@@ -189,7 +189,7 @@ class AdminGrantGovernanceTest extends TestCase
     public function test_the_consent_gate_can_be_switched_off_by_configuration(): void
     {
         // Whether an administrative grant is consent-gated is a DPO decision, not a
-        // hard-coded rule (CLAUDE.md §8) — so it must be switchable both ways.
+        // hard-coded rule (Decisions §8) — so it must be switchable both ways.
         config()->set('sharing.admin_grant_requires_consent', false);
         $this->grantAdminAccess();
         $this->beneficiary->forceFill(['sharing_consent' => ConsentStatus::Withdrawn])->save();

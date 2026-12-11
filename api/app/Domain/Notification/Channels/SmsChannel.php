@@ -11,7 +11,7 @@ use App\Domain\Notification\Support\NotificationMessage;
 
 /**
  * SMS channel — STUBBED. Unavailable until an external SMS gateway is provided;
- * it never fabricates a send (CLAUDE §8). Wire a real client in `send()` and flip
+ * it never fabricates a send (Decisions §8). Wire a real client in `send()` and flip
  * `isAvailable()` once credentials exist.
  */
 class SmsChannel implements NotificationChannel

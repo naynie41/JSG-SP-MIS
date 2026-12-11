@@ -38,7 +38,7 @@ class ApiRegistrationRequest extends FormRequest
             'nin' => $this->filled('nin') ? Beneficiary::normalizeDigits((string) $this->input('nin')) : null,
             'bvn' => $this->filled('bvn') ? Beneficiary::normalizeDigits((string) $this->input('bvn')) : null,
             // Phone is NOT normalized here: the caller's written form is what gets
-            // stored, and the comparable form is derived on the record (CLAUDE.md §11).
+            // stored, and the comparable form is derived on the record (Decisions §11).
         ]);
 
         if (! $this->filled('household_id') && $this->filled('household_ref')) {

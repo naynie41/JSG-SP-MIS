@@ -43,7 +43,7 @@ const CONFIDENCE: Record<MappingConfidence, { label: string; variant: 'success' 
 }
 
 /**
- * The column-mapping step (CLAUDE.md §11, PRD v1.7) — between upload and validation.
+ * The column-mapping step (Decisions §11, PRD v1.7) — between upload and validation.
  *
  * A source file uses the MDA's own column names; this is where they are declared to mean
  * a canonical field. The screen exists because that declaration must be made by a person

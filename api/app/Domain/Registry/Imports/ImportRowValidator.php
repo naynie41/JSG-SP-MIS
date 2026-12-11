@@ -133,7 +133,7 @@ class ImportRowValidator
         // NIN/BVN reduce to digits because `digits:11` is the validated shape and the
         // punctuation carries nothing. PHONE is left EXACTLY as the source wrote it —
         // its written form is preserved on the record, and the comparable form is
-        // derived separately (CLAUDE.md §11). Normalising it here would store the
+        // derived separately (Decisions §11). Normalising it here would store the
         // normalized value and lose the original.
         $payload['nin'] = $this->normalizer->identifier($payload['nin']);
         $payload['bvn'] = $this->normalizer->identifier($payload['bvn']);

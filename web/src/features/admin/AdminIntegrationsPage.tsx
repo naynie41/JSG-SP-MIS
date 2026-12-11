@@ -55,7 +55,7 @@ function SyncPending({ what }: { what: string }) {
 }
 
 /**
- * A connector's standing mapping state (CLAUDE.md §11).
+ * A connector's standing mapping state (Decisions §11).
  *
  * `stale` is shown distinctly from `never configured`, because they demand different
  * actions: one connector has never been set up, the other WAS working and has stopped.

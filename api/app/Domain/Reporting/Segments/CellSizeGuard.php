@@ -15,7 +15,7 @@ namespace App\Domain\Reporting\Segments;
  *
  * The threshold is CONFIGURABLE (`reporting.min_cell_size`) because it is a
  * stakeholder decision, not an engineering one — different data-protection postures
- * pick different N — and CLAUDE.md §8 forbids hard-coding those.
+ * pick different N — and Decisions §8 forbids hard-coding those.
  *
  * Suppressed groups are not silently dropped. They are kept, with the count replaced by
  * a marker and rolled into a "suppressed" total, because a vanishing row is itself a

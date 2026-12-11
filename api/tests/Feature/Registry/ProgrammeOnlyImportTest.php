@@ -23,10 +23,11 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
+use Tests\Concerns\AssignsProgrammes;
 use Tests\TestCase;
 
 /**
- * Programme-first import (revises the activity-first rule, CLAUDE.md §9).
+ * Programme-first import (revises the activity-first rule, Decisions §9).
  *
  * An upload names a catalog PROGRAMME; an activity is optional. Registering people under
  * a programme is a complete act — the enrollment records that they are on it, with a null
@@ -35,7 +36,7 @@ use Tests\TestCase;
  */
 class ProgrammeOnlyImportTest extends TestCase
 {
-    use RefreshDatabase;
+    use AssignsProgrammes, RefreshDatabase;
 
     private Mda $mda;
 
@@ -58,6 +59,11 @@ class ProgrammeOnlyImportTest extends TestCase
         ]);
 
         $this->programme = Programme::factory()->individual()->create(['name' => 'Cash Transfer']);
+        // Assigned to the importing MDA (§10, revised 2026-11-05). Deliberately only
+        // this one: the contradiction case below creates a SECOND programme that stays
+        // unassigned, and must still be refused on `activity_id` — the mismatch — which
+        // is what that test is for.
+        $this->assignProgrammes($this->mda, $this->programme);
     }
 
     private function csv(): string

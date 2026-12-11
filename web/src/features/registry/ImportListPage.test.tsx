@@ -306,7 +306,7 @@ describe('ImportListPage — the source-ingestion front door', () => {
 
   it('hides the upload panel in read-only mode even for a user who could upload', async () => {
     // The admin console embeds this as oversight: an administrator reviews imports,
-    // but bulk ingestion belongs to an acting MDA (CLAUDE.md §10).
+    // but bulk ingestion belongs to an acting MDA (Decisions §10).
     renderPage({ readOnly: true })
 
     expect(await screen.findByRole('table', { name: /import batches/i })).toBeInTheDocument()

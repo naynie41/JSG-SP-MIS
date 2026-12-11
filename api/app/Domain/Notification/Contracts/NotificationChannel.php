@@ -10,7 +10,7 @@ use App\Domain\Notification\Support\NotificationMessage;
 /**
  * A delivery channel for notifications (PRD FR-NOT-01/02). In-app and email are
  * implemented; SMS and WhatsApp are stubbed and report themselves **unavailable**
- * until an external gateway is provided (never fabricated — see CLAUDE §8).
+ * until an external gateway is provided (never fabricated — see Decisions §8).
  */
 interface NotificationChannel
 {

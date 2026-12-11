@@ -91,7 +91,7 @@ class SpreadsheetReader
      *
      * This is a heuristic, and it is allowed to be one because it cannot pass unnoticed:
      * the headers it picks are shown on the mapping screen with real sample values, and a
-     * person confirms every identity field against them (CLAUDE.md §11). A wrong guess
+     * person confirms every identity field against them (Decisions §11). A wrong guess
      * here is visible before anything is parsed, never silent.
      *
      * @param  list<list<mixed>>  $matrix

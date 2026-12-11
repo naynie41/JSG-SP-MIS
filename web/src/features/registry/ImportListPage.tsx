@@ -41,7 +41,7 @@ export interface ImportListPageProps {
    * No upload panel: imports are reviewed, not performed.
    *
    * The administration console's oversight sections use this — an administrator reads
-   * import history but bulk ingestion belongs to an acting MDA (CLAUDE.md §10).
+   * import history but bulk ingestion belongs to an acting MDA (Decisions §10).
    */
   readOnly?: boolean
   /**

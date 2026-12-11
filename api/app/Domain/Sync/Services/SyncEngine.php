@@ -87,7 +87,7 @@ class SyncEngine
         ]);
 
         /*
-         * THE MAPPING GATE for unattended ingestion (CLAUDE.md §11).
+         * THE MAPPING GATE for unattended ingestion (Decisions §11).
          *
          * A connector has no officer to answer "which field is the NIN", so the
          * confirmation is given once at configuration time and stands. What it may NOT

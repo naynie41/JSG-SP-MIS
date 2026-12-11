@@ -10,7 +10,7 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
 
 /**
- * Confirm which source column holds each canonical field (CLAUDE.md §11).
+ * Confirm which source column holds each canonical field (Decisions §11).
  *
  * The payload shape carries the distinction the guard depends on: a canonical field
  * mapped to a header string, or mapped to NULL meaning "this source does not carry it".

@@ -43,7 +43,7 @@ class ImportBatchPolicy
     }
 
     /**
-     * Confirm the column mapping (CLAUDE.md §11) — owner MDA only.
+     * Confirm the column mapping (Decisions §11) — owner MDA only.
      *
      * Held to the same authority as committing, deliberately. Declaring which column
      * holds the NIN decides what the data MEANS; getting it wrong merges two citizens

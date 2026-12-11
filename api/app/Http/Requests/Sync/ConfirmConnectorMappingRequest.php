@@ -9,7 +9,7 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
 
 /**
- * Approve a sync connector's column mapping (CLAUDE.md §11).
+ * Approve a sync connector's column mapping (Decisions §11).
  *
  * Same shape as the import mapping request: a canonical field pointing at a source
  * field, or explicitly at NULL for "this source does not carry it". A field left out is

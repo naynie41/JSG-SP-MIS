@@ -61,7 +61,7 @@ class NationalIdentifier implements DataAwareRule, DescribesConstraint, Validati
         /*
          * The message DESCRIBES the offending value; it never quotes it.
          *
-         * A NIN or BVN is PII (CLAUDE.md §8) and this text lands in the row error report
+         * A NIN or BVN is PII (Decisions §8) and this text lands in the row error report
          * and the sync run log, both of which are read across MDAs. "has 9 digits" tells
          * the officer exactly what to fix; printing the number would put an identifier
          * that failed validation into a log in the clear. The ROW NUMBER, carried

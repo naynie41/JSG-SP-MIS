@@ -26,7 +26,7 @@ use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 /**
- * The Data Import & Mapping layer (CLAUDE.md §11, PRD v1.7).
+ * The Data Import & Mapping layer (Decisions §11, PRD v1.7).
  *
  * The rule this exists to enforce: a machine guess about which column holds the NIN must
  * never reach the duplicate cascade unreviewed. A wrong identity mapping does not fail
@@ -106,7 +106,7 @@ class ImportMappingTest extends TestCase
             'first_name' => 'given_name',
             'last_name' => 'surname',
             // This file has separate name columns, so the single full-name column is
-            // explicitly absent — an answer, not a blank (CLAUDE.md §11).
+            // explicitly absent — an answer, not a blank (Decisions §11).
             'full_name' => null,
             'nin' => 'national_id',
             'bvn' => null,          // explicitly not present in this file

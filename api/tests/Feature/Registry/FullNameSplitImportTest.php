@@ -282,7 +282,7 @@ class FullNameSplitImportTest extends TestCase
 
     public function test_a_name_column_is_never_auto_mapped_without_confirmation(): void
     {
-        // CLAUDE.md §11: a confident "Name" suggestion must not silently become the
+        // Decisions §11: a confident "Name" suggestion must not silently become the
         // identity of 220 people. `full_name` is confirmation-required for that reason.
         $batch = $this->upload($this->oneNameColumnCsv());
 

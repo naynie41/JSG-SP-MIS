@@ -27,6 +27,7 @@ use App\Http\Controllers\Api\V1\Notification\NotificationController;
 use App\Http\Controllers\Api\V1\Programme\ActivityController;
 use App\Http\Controllers\Api\V1\Programme\ActivityFundingPartnerController;
 use App\Http\Controllers\Api\V1\Programme\EnrollmentController;
+use App\Http\Controllers\Api\V1\Programme\MdaProgrammeAssignmentController;
 use App\Http\Controllers\Api\V1\Programme\ProgrammeController;
 use App\Http\Controllers\Api\V1\Reference\AdministrativeDivisionController;
 use App\Http\Controllers\Api\V1\Referral\ReferralController;
@@ -175,6 +176,20 @@ Route::prefix('v1')->group(function (): void {
         Route::post('/mdas/{mda}/activate', [MdaController::class, 'activate'])
             ->middleware('permission:mda.edit')->name('mdas.activate');
 
+        /*
+        | Which catalog programmes an MDA is assigned, and may therefore deliver
+        | (§10, revised 2026-11-05). Gated on `programme.edit` — this writes to the
+        | catalog, not to the organisation — and narrowed to catalog administrators by
+        | ProgrammePolicy::assign. Administrator-push only: there is deliberately no
+        | route by which an MDA assigns itself a programme.
+        */
+        Route::get('/mdas/{mda}/programmes', [MdaProgrammeAssignmentController::class, 'index'])
+            ->middleware('permission:programme.view')->name('mdas.programmes.index');
+        Route::put('/mdas/{mda}/programmes', [MdaProgrammeAssignmentController::class, 'sync'])
+            ->middleware('permission:programme.edit')->name('mdas.programmes.sync');
+        Route::delete('/mdas/{mda}/programmes/{programme}', [MdaProgrammeAssignmentController::class, 'destroy'])
+            ->middleware('permission:programme.edit')->name('mdas.programmes.destroy');
+
         // User management (PRD FR-UAM-02, FR-UAM-03). List/show are MDA-scoped.
         Route::get('/users', [UserController::class, 'index'])
             ->middleware('permission:user.view')->name('users.index');
@@ -245,7 +260,7 @@ Route::prefix('v1')->group(function (): void {
             ->middleware('permission:beneficiary.view')->name('beneficiaries.imports.show');
         // Resolve a flagged row: new (with justification) / link-serve / skip (FR-DUP-05).
         /*
-        | Data Import & Mapping (CLAUDE.md §11). Between raw upload and validation:
+        | Data Import & Mapping (Decisions §11). Between raw upload and validation:
         | the officer confirms which source column holds each canonical field. NIN,
         | BVN, name and phone must be answered explicitly on every import — a saved
         | template pre-fills the proposal but never satisfies the confirmation.
@@ -334,7 +349,7 @@ Route::prefix('v1')->group(function (): void {
         Route::get('/sync/runs/{run}', [SyncController::class, 'run'])
             ->middleware('permission:sync.view')->name('sync.runs.show');
         /*
-        | A connector's standing column mapping (CLAUDE.md §11). Unattended ingestion
+        | A connector's standing column mapping (Decisions §11). Unattended ingestion
         | cannot ask "which field is the NIN" on every run, so the confirmation is given
         | once here and bounded by the source's shape — if its fields change, the
         | connector stops until someone re-confirms.

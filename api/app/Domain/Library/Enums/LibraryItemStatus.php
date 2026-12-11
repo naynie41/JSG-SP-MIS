@@ -14,7 +14,7 @@ namespace App\Domain\Library\Enums;
  *  - Published — visible on /resources and downloadable by anyone, no login.
  *  - Archived  — withdrawn. Stops serving immediately, but the row and its file are
  *                retained: download counts and the audit trail are history, and
- *                CLAUDE.md §10 forbids hard-deleting a record that carries any.
+ *                Decisions §10 forbids hard-deleting a record that carries any.
  *
  * Archived is deliberately distinct from a soft delete. Archiving is an editorial
  * act the administrator takes and can reverse; the `deleted_at` column is for

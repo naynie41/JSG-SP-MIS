@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Schema;
 
 /**
  * Separates the phone number a source WROTE from the form used to COMPARE it
- * (CLAUDE.md §11: "normalization is for comparison only — the original value is always
+ * (Decisions §11: "normalization is for comparison only — the original value is always
  * stored").
  *
  * `phone` previously held the normalized value, overwritten in the model's saving hook,

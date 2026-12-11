@@ -83,7 +83,7 @@ class SyncController extends Controller
     }
 
     /**
-     * Approve the connector's column mapping (CLAUDE.md §11).
+     * Approve the connector's column mapping (Decisions §11).
      *
      * Unlike a file import this confirmation STANDS for later runs — a scheduled job has
      * nobody to ask. It is bounded by the source's shape: if the fields change, the

@@ -40,7 +40,7 @@ const CONFIDENCE = {
 }
 
 /**
- * A sync connector's STANDING column mapping (CLAUDE.md §11).
+ * A sync connector's STANDING column mapping (Decisions §11).
  *
  * A file import asks a person which column holds the NIN every time. A connector cannot
  * — it runs on a schedule with nobody present — so the same question is asked ONCE here,

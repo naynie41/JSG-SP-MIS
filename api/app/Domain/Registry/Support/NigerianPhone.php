@@ -50,7 +50,7 @@ class NigerianPhone implements DataAwareRule, DescribesConstraint, ValidationRul
         $expected = $this->expectedDigits();
 
         /*
-         * Described, never quoted: a phone number is PII (CLAUDE.md §8) and this text
+         * Described, never quoted: a phone number is PII (Decisions §8) and this text
          * reaches the row error report and the sync run log. The shape of the failure is
          * what makes it fixable; the row number is what locates it.
          */

@@ -168,7 +168,7 @@ function QualityPanel({ metrics, snapshot }: { metrics: DashboardMetrics; snapsh
  *    governance snapshot — aggregate counts only, so there is no PII to mask.
  *  - **Import history** renders the existing {@link ImportListPage} in read-only mode:
  *    the same batches, statuses and validation counts an MDA sees, minus the upload
- *    panel (bulk ingestion belongs to an acting MDA — CLAUDE.md §10).
+ *    panel (bulk ingestion belongs to an acting MDA — Decisions §10).
  *
  * Nothing here re-implements registry, import or matching logic.
  */

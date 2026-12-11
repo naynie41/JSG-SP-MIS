@@ -712,7 +712,7 @@ class DashboardMetricsService
      * problem — money allocated to two activities is twice the money — so it is summed.
      *
      * Ranked rather than configured: naming the ministries in code would hard-code a
-     * stakeholder decision (CLAUDE.md §8) and would quietly break when an agency is
+     * stakeholder decision (Decisions §8) and would quietly break when an agency is
      * renamed. Development partners are excluded — they deliver alongside government,
      * but a brief headed "ministries" that lists one reads as if the state ran it.
      *

@@ -684,7 +684,7 @@ describe('MDA console — Duplicate Resolution', () => {
   })
 
   it('offers no bulk same-person judgement on probable matches', async () => {
-    // FR-DUP-09 / CLAUDE.md §9: asserting sameness across many people without anyone
+    // FR-DUP-09 / Decisions §9: asserting sameness across many people without anyone
     // looking is the auto-merge the rule forbids. Discard creates nothing, so it stays.
     const user = userEvent.setup()
     renderPage()

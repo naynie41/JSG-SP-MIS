@@ -13,7 +13,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 
 /**
- * A saved column mapping for one MDA's recurring file shape (CLAUDE.md §11).
+ * A saved column mapping for one MDA's recurring file shape (Decisions §11).
  *
  * Keyed by (MDA, source, source signature) so it is offered only for a file with the
  * same columns — when an MDA changes its export the signature changes, the template no

@@ -41,7 +41,7 @@ return [
     | here so a change lands in a single edit and every ingestion door — bulk
     | import, REST intake, sync — moves together.
     |
-    | CONFIGURABLE BY DEVELOPERS, NOT ADMIN-EDITABLE. CLAUDE.md §9 makes
+    | CONFIGURABLE BY DEVELOPERS, NOT ADMIN-EDITABLE. Decisions §9 makes
     | identity-field handling a locked decision: a wrong NIN length does not fail
     | loudly, it lets two different citizens collide in the deterministic match
     | stage. These are national identifier standards, not stakeholder

@@ -7,7 +7,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Standing column-mapping confirmation for a sync connector (CLAUDE.md §11).
+ * Standing column-mapping confirmation for a sync connector (Decisions §11).
  *
  * The §11 rule — identity mappings are confirmed by a human on every import — cannot be
  * met literally by a scheduled connector: there is nobody present at 02:00 to answer.

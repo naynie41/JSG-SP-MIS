@@ -29,7 +29,7 @@ class SyncConnectorResource extends JsonResource
             'schedule' => $this->schedule,
             'last_run_at' => $this->last_run_at?->toIso8601String(),
             /*
-             * The standing mapping approval (CLAUDE.md §11), as an administrator needs
+             * The standing mapping approval (Decisions §11), as an administrator needs
              * to see it. `stale` is distinct from `never_configured` because the remedy
              * differs: one needs a first mapping, the other needs a REVIEW of one that
              * used to be right — and only the second means a feed has stopped.

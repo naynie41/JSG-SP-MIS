@@ -234,7 +234,7 @@ export const importApi = {
   },
   /**
    * Standalone (Import Center) upload. `programme_id` is REQUIRED by the server and
-   * `activity_id` is optional — programme-first ingestion (CLAUDE.md §9, FR-REG-10):
+   * `activity_id` is optional — programme-first ingestion (Decisions §9, FR-REG-10):
    * every uploaded row is registered under a catalog programme, and an activity, when
    * given, records which MDA-run instance delivered to them.
    */
@@ -256,7 +256,7 @@ export const importApi = {
     return apiRequest<ImportMappingProposal>({ method: 'GET', url: `/beneficiaries/imports/${id}/mapping` })
   },
   /**
-   * Confirm the mapping and release the file for parsing (CLAUDE.md §11).
+   * Confirm the mapping and release the file for parsing (Decisions §11).
    *
    * Every identity field must be a KEY in `column_map` — pointing at a header, or at
    * null for "not present". The server refuses an unanswered one; this is not a

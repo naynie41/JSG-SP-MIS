@@ -11,7 +11,7 @@ use ReflectionClass;
 use Tests\TestCase;
 
 /**
- * Ingestion is source-only (CLAUDE.md §8): there must be NO manual single-record
+ * Ingestion is source-only (Decisions §8): there must be NO manual single-record
  * create endpoint for beneficiaries or households anywhere.
  *
  * Guarded on four levels because each one can reintroduce the path on its own — a

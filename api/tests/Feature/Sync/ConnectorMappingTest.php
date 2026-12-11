@@ -23,7 +23,7 @@ use Tests\Concerns\ConfirmsImportMapping;
 use Tests\TestCase;
 
 /**
- * Standing column-mapping confirmation for unattended ingestion (CLAUDE.md §11).
+ * Standing column-mapping confirmation for unattended ingestion (Decisions §11).
  *
  * The §11 rule cannot be met literally by a scheduled connector — nobody is present at
  * 02:00 to say which field holds the NIN. Dropping it for sync would be worse than for a
@@ -95,7 +95,7 @@ class ConnectorMappingTest extends TestCase
             'first_name' => 'first_name',
             'last_name' => 'last_name',
             // This source carries separate name fields, so the single full-name field is
-            // explicitly absent — an answer, not a blank (CLAUDE.md §11).
+            // explicitly absent — an answer, not a blank (Decisions §11).
             'full_name' => null,
             'nin' => 'nin',
             'bvn' => null,

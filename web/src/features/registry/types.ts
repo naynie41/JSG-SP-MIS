@@ -207,7 +207,7 @@ export interface NormalizedPreviewRow {
 }
 
 /**
- * The mapping screen's payload (CLAUDE.md §11).
+ * The mapping screen's payload (Decisions §11).
  *
  * `column_map` records ANSWERS: a canonical field pointing at a header, or explicitly at
  * null meaning "this source does not carry it". A field absent from the map is
@@ -385,7 +385,7 @@ export interface ImportBatch {
   target_mismatch: boolean
   status: ImportStatus
   /**
-   * The mapping this batch was read with (CLAUDE.md §11) — part of its permanent
+   * The mapping this batch was read with (Decisions §11) — part of its permanent
    * history. `confirmed_by` and `template` are only present when the relations were
    * loaded (the batch detail, not the list).
    */

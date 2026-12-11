@@ -77,7 +77,7 @@ class Household extends Model implements MdaScoped
     protected static function booted(): void
     {
         /*
-         * Provenance is REQUIRED and has no default (FR-REG-03, CLAUDE.md §8) — see
+         * Provenance is REQUIRED and has no default (FR-REG-03, Decisions §8) — see
          * RegistrationSourceRule. Households are formed by `HouseholdIngestionService`
          * from a source household-reference, so the forming source is always known.
          */

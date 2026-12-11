@@ -9,7 +9,7 @@ import { syncApi } from './api'
 import type { ConnectorMappingProposal, SyncConnector } from './types'
 
 /**
- * A sync connector's STANDING mapping confirmation (CLAUDE.md §11).
+ * A sync connector's STANDING mapping confirmation (Decisions §11).
  *
  * A connector runs unattended, so the identity question is asked once here rather than
  * per sync. That makes this screen carry MORE weight than the file-upload one: a wrong

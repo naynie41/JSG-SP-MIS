@@ -97,7 +97,7 @@ class IdentityFormatValidationTest extends TestCase
         $this->assertMatchesRegularExpression('/'.preg_quote($expect, '/').'|digits/i', $joined);
 
         // ...and it DESCRIBES the bad value without printing it. A NIN/BVN is PII
-        // (CLAUDE.md §8) and this text reaches the row error report and the sync run
+        // (Decisions §8) and this text reaches the row error report and the sync run
         // log, both read across MDAs. The row number is the locator, not the value.
         $this->assertStringNotContainsString($value, $joined);
     }

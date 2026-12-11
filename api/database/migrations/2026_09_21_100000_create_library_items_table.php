@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\Schema;
  * Deliberately NOT MDA-scoped. Every other table that holds a file belongs to the
  * organisation that created it; this one belongs to the State and is served to the
  * open internet, so `owner_mda_id` would be a column that always answered the same
- * question wrongly. Publishing is a System Administrator act (CLAUDE.md §12).
+ * question wrongly. Publishing is a System Administrator act (Decisions §12).
  *
  * Two shapes in one table, kept apart by `kind`:
  *
@@ -30,7 +30,7 @@ use Illuminate\Support\Facades\Schema;
  *
  * `status` is the publication lifecycle and is the ONLY thing standing between a
  * draft and the open internet — see LibraryItem::scopePublished(). Archived rows are
- * retained rather than deleted (CLAUDE.md §10: never hard-delete a record carrying
+ * retained rather than deleted (Decisions §10: never hard-delete a record carrying
  * history — here, download counts and audit trail).
  */
 return new class extends Migration

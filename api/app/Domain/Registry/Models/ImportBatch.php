@@ -71,7 +71,7 @@ class ImportBatch extends Model implements MdaScoped
 
     /**
      * Whether a human has confirmed which source column is which canonical field
-     * (CLAUDE.md §11). Nothing may be parsed, screened or committed until this is true.
+     * (Decisions §11). Nothing may be parsed, screened or committed until this is true.
      */
     public function mappingIsConfirmed(): bool
     {
@@ -253,7 +253,7 @@ class ImportBatch extends Model implements MdaScoped
     }
 
     /**
-     * The saved mapping this batch used, when one applied (CLAUDE.md §11). Null for a
+     * The saved mapping this batch used, when one applied (Decisions §11). Null for a
      * file shape seen for the first time — and the batch's own `column_map` is the
      * record of what was actually applied either way.
      *

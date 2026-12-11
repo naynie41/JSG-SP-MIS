@@ -19,7 +19,7 @@ function isValidPastDob(value: string): boolean {
  *
  * This is the CORRECTION schema — it validates owner-only edits of an already-imported
  * record (`EditBeneficiaryModal` → `PATCH /beneficiaries/{id}`). There is no create form:
- * ingestion is source-only (CLAUDE.md §8), so nothing on the client ever builds a new
+ * ingestion is source-only (Decisions §8), so nothing on the client ever builds a new
  * beneficiary. It still mirrors the registration ruleset because a correction has to
  * satisfy exactly the same field rules an imported row did.
  */

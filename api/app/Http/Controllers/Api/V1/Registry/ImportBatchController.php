@@ -31,7 +31,7 @@ use Illuminate\Http\Request;
  * Bulk import of beneficiaries from Excel/CSV (PRD FR-REG-02/06).
  *
  * Upload stages a batch and PROFILES its columns; the officer confirms which column is
- * which canonical field (CLAUDE.md §11 — identity mappings are never auto-applied); only
+ * which canonical field (Decisions §11 — identity mappings are never auto-applied); only
  * then is parsing/validation queued. The client polls the batch for the preview
  * (row-level errors + summary); confirm queues the commit of valid rows only.
  */
@@ -88,7 +88,7 @@ class ImportBatchController extends Controller
         ]);
 
         // Profile the columns and stop at `mapping_required` — parsing happens only
-        // after a human confirms the identity mappings (CLAUDE.md §11).
+        // after a human confirms the identity mappings (Decisions §11).
         $this->mapping->profile($batch);
 
         return ApiResponse::success((new ImportBatchResource($batch->fresh()))->resolve(), status: 201);
@@ -139,7 +139,7 @@ class ImportBatchController extends Controller
         $model->load([
             'rows' => fn ($query) => $query->orderBy('row_number'),
             // Part of the batch's permanent history: which mapping was applied, by whom,
-            // and from which saved template (CLAUDE.md §11).
+            // and from which saved template (Decisions §11).
             'mappingConfirmedBy' => fn ($query) => $query->withoutGlobalScopes()->select('id', 'name'),
             'mappingTemplate' => fn ($query) => $query->withoutGlobalScopes(),
         ]);

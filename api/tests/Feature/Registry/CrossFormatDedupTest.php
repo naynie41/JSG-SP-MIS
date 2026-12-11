@@ -212,7 +212,7 @@ class CrossFormatDedupTest extends TestCase
         $this->commit('education', $education)->assertOk();
 
         // Two people, two files, one registry entry each — the entire purpose of the
-        // hybrid registry (CLAUDE.md §1).
+        // hybrid registry (Decisions §1).
         $this->assertSame(2, Beneficiary::query()->withoutGlobalScopes()->count());
 
         // …and ownership stayed with the first importer.
@@ -252,7 +252,7 @@ class CrossFormatDedupTest extends TestCase
         $ada = Beneficiary::query()->withoutGlobalScopes()->where('first_name', 'Ada')->firstOrFail();
 
         // Normalization is for COMPARISON; the record keeps what the MDA submitted
-        // (CLAUDE.md §11).
+        // (Decisions §11).
         $this->assertSame('+234 803 123 4567', $ada->phone);
         $this->assertSame('08031234567', $ada->phone_normalized);
     }

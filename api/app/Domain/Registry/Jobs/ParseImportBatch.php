@@ -60,7 +60,7 @@ class ParseImportBatch implements ShouldQueue
         }
 
         /*
-         * THE MAPPING GATE (CLAUDE.md §11). Nothing is parsed, screened or previewed
+         * THE MAPPING GATE (Decisions §11). Nothing is parsed, screened or previewed
          * until a human has confirmed which column holds the NIN, BVN, name and phone.
          *
          * The guard lives here rather than in a controller on purpose: every upload door

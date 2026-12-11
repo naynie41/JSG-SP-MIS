@@ -7,7 +7,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Records WHICH saved mapping a batch used (CLAUDE.md §11, FR-AUD-01).
+ * Records WHICH saved mapping a batch used (Decisions §11, FR-AUD-01).
  *
  * `column_map` already records the mapping itself, but not where it came from. When a
  * template turns out to be wrong — the MDA moved a column and nobody noticed — the

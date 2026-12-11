@@ -12,7 +12,7 @@ use Illuminate\Support\Str;
  * Removes the unconsumable `household.create` permission.
  *
  * Households are formed by source ingestion from the household-reference field
- * (CLAUDE.md §8) — there is no create endpoint, no policy ability, and no code path that
+ * (Decisions §8) — there is no create endpoint, no policy ability, and no code path that
  * ever asked for this permission. Granting it made the RBAC set claim a capability the
  * system does not have, which is the kind of drift that makes a permissions review
  * meaningless: a reviewer reading the MDA role would conclude MDAs can create households

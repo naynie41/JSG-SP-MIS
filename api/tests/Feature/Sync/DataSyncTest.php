@@ -57,7 +57,7 @@ class DataSyncTest extends TestCase
     }
 
     /**
-     * A connector with its standing column mapping confirmed (CLAUDE.md §11) — a
+     * A connector with its standing column mapping confirmed (Decisions §11) — a
      * connector without one refuses to run, which {@see test_a_connector_without_a_confirmed_mapping_refuses_to_run}
      * covers directly.
      */

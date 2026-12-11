@@ -98,7 +98,7 @@
   gap: 2px;
 }
 
-/* Column mapping (CLAUDE.md §11): field selector beside its evidence. */
+/* Column mapping (Decisions §11): field selector beside its evidence. */
 .mapGroup {
   display: flex;
   flex-direction: column;
