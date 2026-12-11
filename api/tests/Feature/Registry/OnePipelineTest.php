@@ -28,7 +28,7 @@ use Tests\Concerns\ConfirmsImportMapping;
 use Tests\TestCase;
 
 /**
- * ONE flow, multiple entry points (CLAUDE.md §9, FR-REG-11).
+ * ONE flow, multiple entry points (Decisions §9, FR-REG-11).
  *
  * A beneficiary file can arrive two ways — inline in the activity-creation wizard
  * (`POST /activity-imports`, the activity does not exist yet) or through the Import

@@ -11,7 +11,7 @@ use InvalidArgumentException;
 
 /**
  * Guards the one thing every registry record must be able to answer: where it came from
- * (FR-REG-03, CLAUDE.md §8).
+ * (FR-REG-03, Decisions §8).
  *
  * Ingestion is bulk/source-only, and each door — file import, REST intake, connector
  * sync, offline batch — knows its own source. So a record without one is not a user
@@ -32,7 +32,7 @@ final class RegistrationSourceRule
         if ($source === null || $source === '') {
             throw new InvalidArgumentException(
                 "A {$entity} cannot be saved without a registration source. Ingestion is source-only "
-                .'(CLAUDE.md §8); set the source of the door the record came through: '
+                .'(Decisions §8); set the source of the door the record came through: '
                 .implode(', ', RegistrationSource::assignableValues()).'.'
             );
         }
@@ -51,7 +51,7 @@ final class RegistrationSourceRule
         if (! $case->isAssignable()) {
             throw new InvalidArgumentException(
                 "A {$entity} cannot be saved with the “{$case->value}” registration source: manual "
-                .'single-record entry was removed (CLAUDE.md §8), so no new record can legitimately '
+                .'single-record entry was removed (Decisions §8), so no new record can legitimately '
                 .'claim that origin. Historical rows keep it.'
             );
         }

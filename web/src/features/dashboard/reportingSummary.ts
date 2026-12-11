@@ -9,7 +9,7 @@ import type { DashboardResponse } from './types'
  * its own totals would eventually disagree with the page it summarises, and the version
  * a person quotes in a meeting would be whichever one they happened to open.
  *
- * Total beneficiaries is the headline, never gross registrations (CLAUDE.md §11).
+ * Total beneficiaries is the headline, never gross registrations (Decisions §11).
  */
 export interface SummaryTile {
   key: string

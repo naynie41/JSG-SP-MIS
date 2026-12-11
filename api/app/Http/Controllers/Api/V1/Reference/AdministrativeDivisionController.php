@@ -17,7 +17,7 @@ use Illuminate\Http\JsonResponse;
  * loaded by a maintainer (`reference:load-divisions`), not from user input. An API
  * that let a user add a ward would let the lookup table drift away from the source it
  * is supposed to reproduce — the same reasoning that makes registry ingestion
- * bulk/source-only (CLAUDE.md §8).
+ * bulk/source-only (Decisions §8).
  *
  * Both responses are cached; see {@see ReferenceDataCache} for the invalidation model.
  */

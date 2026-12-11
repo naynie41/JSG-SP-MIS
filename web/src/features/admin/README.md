@@ -46,7 +46,7 @@ Four panels are read-only projections of configuration that already exists:
 - **General** — app name, environment, timezone, locale, debug, audit retention.
 - **User & security** — MFA policy, lockout thresholds, session lifetimes, export rate
   limit, and which roles require MFA.
-- **Registry** — the LOCKED identity-field ruleset (CLAUDE.md §9 — never
+- **Registry** — the LOCKED identity-field ruleset (Decisions §9 — never
   administrator-editable), privacy/retention flags and consent purposes (DPO-owned).
 - **Notifications** — channel availability, asked of each registered channel, so a
   stubbed SMS/WhatsApp provider reports itself unavailable instead of the console

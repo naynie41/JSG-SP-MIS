@@ -9,6 +9,6 @@ use RuntimeException;
 /**
  * Thrown if a stubbed channel (SMS/WhatsApp) is asked to deliver. The Notifier
  * skips unavailable channels, so this is a defensive guard against fabricating a
- * send when no external gateway is configured (CLAUDE §8).
+ * send when no external gateway is configured (Decisions §8).
  */
 class ChannelUnavailableException extends RuntimeException {}

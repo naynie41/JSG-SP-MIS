@@ -179,7 +179,7 @@ class Beneficiary extends Model implements MdaScoped
     protected static function booted(): void
     {
         /*
-         * Provenance is REQUIRED and has no default (FR-REG-03, CLAUDE.md §8).
+         * Provenance is REQUIRED and has no default (FR-REG-03, Decisions §8).
          *
          * It used to default to `manual`, which since the removal of manual entry meant
          * any record saved without an explicit source silently claimed an origin that
@@ -218,7 +218,7 @@ class Beneficiary extends Model implements MdaScoped
              * PHONE does NOT. Its written form varies in ways that are not noise —
              * `+2348031234567` and `08031234567` are the same subscriber — so the
              * original is preserved as given and the comparable form goes in its own
-             * column (CLAUDE.md §11: normalization is for comparison only).
+             * column (Decisions §11: normalization is for comparison only).
              */
             $beneficiary->nin = self::normalizeDigits($beneficiary->nin);
             $beneficiary->bvn = self::normalizeDigits($beneficiary->bvn);

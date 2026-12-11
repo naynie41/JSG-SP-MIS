@@ -46,7 +46,7 @@ class ImportBatchResource extends JsonResource
             'target_mismatch' => $target !== null && $this->total_rows !== null && (int) $this->total_rows !== (int) $target,
             'status' => $this->status->value,
             /*
-             * The mapping this batch was read with (CLAUDE.md §11) — part of its
+             * The mapping this batch was read with (Decisions §11) — part of its
              * permanent history, not a transient wizard state. When a record turns out
              * wrong, "which column did we believe held the NIN, and who said so" is the
              * question, and the answer has to survive on the batch.

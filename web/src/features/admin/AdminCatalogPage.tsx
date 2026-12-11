@@ -112,7 +112,7 @@ function UsagePanel() {
  *  - **Catalog** renders the existing {@link ProgrammeListPage}: create/edit with the
  *    programme category (type), benefit category, standard eligibility and status, all
  *    through `/programmes` and the existing `ProgrammePolicy`. Writes to the CENTRAL
- *    catalog stay restricted to catalog administrators (CLAUDE.md §10).
+ *    catalog stay restricted to catalog administrators (Decisions §10).
  *  - **Assign to agencies** records which catalogue programmes each organisation
  *    actually offers (§10, revised 2026-11-05). That assignment is what every MDA-facing
  *    programme picker is built from, so this tab decides what each MDA can select.

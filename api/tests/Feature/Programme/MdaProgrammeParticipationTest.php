@@ -19,7 +19,7 @@ use Tests\TestCase;
 /**
  * "Participation" for the MDA console's Programmes module: the catalog programmes this
  * MDA runs activities under. The catalog itself stays global and read-only for an MDA
- * (CLAUDE.md §10) — participation is a VIEW over it, never ownership.
+ * (Decisions §10) — participation is a VIEW over it, never ownership.
  *
  * Participation and ASSIGNMENT (§10, revised 2026-11-05) are two different questions,
  * and both still exist. Assignment is what an administrator declared the MDA offers;

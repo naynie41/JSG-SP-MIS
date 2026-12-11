@@ -35,7 +35,7 @@ const trigger = syncApi.trigger as Mock
 const mappingProposal = syncApi.mapping as Mock
 const listImports = importApi.list as Mock
 
-/** A connector whose standing mapping is approved and current (CLAUDE.md §11). */
+/** A connector whose standing mapping is approved and current (Decisions §11). */
 const confirmedMapping: SyncConnector['mapping'] = {
   status: 'confirmed',
   confirmed_at: new Date().toISOString(),

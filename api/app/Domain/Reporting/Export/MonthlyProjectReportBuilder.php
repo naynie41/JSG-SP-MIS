@@ -25,7 +25,7 @@ use Illuminate\Support\Carbon;
  * It carries no personal data: every row is one ACTIVITY, and the only counts are of
  * people reached, never of people named. That keeps it under `reporting.export` rather
  * than the beneficiary export matrix (SECURITY.md §3), and the small-cell guard does
- * not apply — an MDA counting its own beneficiaries is not a disclosure (CLAUDE.md §11).
+ * not apply — an MDA counting its own beneficiaries is not a disclosure (Decisions §11).
  */
 class MonthlyProjectReportBuilder
 {

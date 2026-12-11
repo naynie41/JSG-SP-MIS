@@ -100,7 +100,7 @@ class RegistryServiceProvider extends ServiceProvider
             ->register('export', PermissionAction::RevealPii, 'Reveal beneficiary NIN/BVN in exports (unmasked)')
             ->register('household', PermissionAction::View, 'View households')
             // No `household.create`: households are formed by source ingestion from the
-            // household-reference field (CLAUDE.md §8), never by a create action. A
+            // household-reference field (Decisions §8), never by a create action. A
             // permission nothing can consume makes the RBAC set claim a capability the
             // system does not have.
             ->register('household', PermissionAction::Edit, 'Edit households');

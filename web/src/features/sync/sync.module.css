@@ -1,5 +1,5 @@
 /*
- * Connector column mapping (CLAUDE.md §11). Mirrors the registry import mapping layout
+ * Connector column mapping (Decisions §11). Mirrors the registry import mapping layout
  * on purpose — it is the same Data Import & Mapping stage applied at configuration time,
  * and an administrator who has mapped a file should recognise this screen immediately.
  */

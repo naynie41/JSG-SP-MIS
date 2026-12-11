@@ -15,7 +15,7 @@ use DomainException;
 use Illuminate\Support\Carbon;
 
 /**
- * Column mapping for a SYNC CONNECTOR (CLAUDE.md §11).
+ * Column mapping for a SYNC CONNECTOR (Decisions §11).
  *
  * A file import asks a person which column holds the NIN every time. A connector cannot:
  * it runs on a schedule with nobody present. Removing the question for sync would be the

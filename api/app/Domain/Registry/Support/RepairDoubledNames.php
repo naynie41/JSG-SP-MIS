@@ -34,7 +34,7 @@ use Illuminate\Console\Command;
  *  - **Idempotent.** After the repair `first_name !== last_name`, so a second run finds
  *    nothing.
  *
- * Reports by name SHAPE (token counts), never by name: this is PII and CLAUDE.md §8 says
+ * Reports by name SHAPE (token counts), never by name: this is PII and Decisions §8 says
  * it is never logged. The shape is also the more useful check — it shows the rule being
  * applied, which a list of names would not.
  */

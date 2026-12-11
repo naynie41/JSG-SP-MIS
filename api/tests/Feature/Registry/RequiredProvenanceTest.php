@@ -15,7 +15,7 @@ use InvalidArgumentException;
 use Tests\TestCase;
 
 /**
- * Every registry record must say where it came from (FR-REG-03, CLAUDE.md §8).
+ * Every registry record must say where it came from (FR-REG-03, Decisions §8).
  *
  * Provenance used to DEFAULT to `manual`. Once manual single-record entry was removed,
  * that default meant any record saved without an explicit source silently claimed an
@@ -150,7 +150,7 @@ class RequiredProvenanceTest extends TestCase
             )),
         );
 
-        // Every door named in CLAUDE.md §8 remains available.
+        // Every door named in Decisions §8 remains available.
         foreach (['excel', 'csv', 'kobo', 'odk', 'api', 'socu', 'government_system'] as $value) {
             $this->assertContains($value, RegistrationSource::assignableValues());
         }

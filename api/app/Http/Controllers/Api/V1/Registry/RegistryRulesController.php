@@ -16,7 +16,7 @@ use Illuminate\Validation\Rules\Enum;
  * console (PRD FR-REG-04/05).
  *
  * These are deliberately NOT admin-editable: identity-field handling is a locked
- * decision (CLAUDE.md §9) — a present-but-malformed identity field rejects the whole
+ * decision (Decisions §9) — a present-but-malformed identity field rejects the whole
  * row, and an identity field is never partial-saved. Publishing them here is for
  * transparency only, and the payload is derived from {@see BeneficiaryRules} itself,
  * so the console can never drift from what the ingestion paths actually enforce.

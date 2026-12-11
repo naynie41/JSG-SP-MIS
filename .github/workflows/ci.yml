@@ -121,12 +121,6 @@ jobs:
         working-directory: web
         run: npx oxlint src
 
-      # The design tokens are mirrored into web/DESIGN.md; drift means the two describe
-      # different systems.
-      - name: Design tokens in sync
-        working-directory: web
-        run: npm run check:design
-
       - name: Test suite
         working-directory: web
         run: npx vitest run

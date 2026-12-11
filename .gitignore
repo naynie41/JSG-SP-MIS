@@ -50,7 +50,3 @@ Thumbs.db
 # duplicates DEPLOY.md.
 #
 # To publish one of these again: git add -f docs/<file>
-#
-# WARNING — docs/CLAUDE.md is in here. It carries the locked stakeholder decisions and is
-# cited by ~84 source files. Once untracked it survives only in a working tree; back it up
-# somewhere that is not this repository.

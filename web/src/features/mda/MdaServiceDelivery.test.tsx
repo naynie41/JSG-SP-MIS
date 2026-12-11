@@ -162,7 +162,7 @@ describe('MDA console — Service Delivery', () => {
   })
 
   it('reuses the existing grievance desk rather than a second copy', async () => {
-    // Composed, not rebuilt (CLAUDE.md Phase MDA): the desk keeps its own filters and
+    // Composed, not rebuilt (Decisions Phase MDA): the desk keeps its own filters and
     // its log action, and reads the same endpoint the Coordination hub reads.
     const user = userEvent.setup()
     renderAt()

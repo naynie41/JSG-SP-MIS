@@ -110,7 +110,7 @@ class SyncConnector extends Model
 
     /**
      * Whether a person has approved which source field holds each identity value
-     * (CLAUDE.md §11). A connector runs unattended, so this confirmation is given once at
+     * (Decisions §11). A connector runs unattended, so this confirmation is given once at
      * configuration time and STANDS for later runs — but a run whose records no longer
      * match {@see $source_signature} must stop and ask again.
      */

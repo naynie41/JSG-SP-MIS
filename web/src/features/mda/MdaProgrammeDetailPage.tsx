@@ -48,7 +48,7 @@ function timeline(a: Activity): string {
  * definition, and beneath it the activities THIS MDA runs under it.
  *
  * Everything MDA-specific — timeline, budget, funding source, target beneficiaries,
- * status — lives on the activity, never on the shared programme (CLAUDE.md §10). The
+ * status — lives on the activity, never on the shared programme (Decisions §10). The
  * activity list is `MdaScope`d server-side, so another MDA's activities under the same
  * programme are not merely hidden here, they are never returned.
  *

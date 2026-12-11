@@ -142,7 +142,7 @@ function DuplicateStatsPanel() {
 
 /**
  * The enforced registry validation rules — READ ONLY. Identity-field handling is a
- * locked decision (CLAUDE.md §9): a present-but-malformed identity field rejects the
+ * locked decision (Decisions §9): a present-but-malformed identity field rejects the
  * whole row and is never partial-saved, so these are policy, not configuration. The
  * payload comes from the canonical rule class, so this view cannot drift from what
  * ingestion actually enforces.

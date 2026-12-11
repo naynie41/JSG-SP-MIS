@@ -33,7 +33,7 @@ use Illuminate\Support\Carbon;
  * inherits every one of those rules for free. `funder_user_id` ties such an
  * organisation to the Development Partner ACCOUNT that funds through it; the two
  * are separate logins on purpose, so the funder role still never reaches PII
- * (CLAUDE.md §11).
+ * (Decisions §11).
  *
  * @property string $id
  * @property string $name

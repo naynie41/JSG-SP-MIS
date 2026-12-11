@@ -91,7 +91,7 @@ class AdminSettingsService
     private function registry(): array
     {
         return [
-            // Locked decision (CLAUDE.md §9): identity-field validation is never
+            // Locked decision (Decisions §9): identity-field validation is never
             // administrator-editable, so it is reported, never offered as a control.
             'identity_fields' => BeneficiaryRules::IDENTITY_FIELDS,
             'non_identity_fields' => BeneficiaryRules::NON_IDENTITY_FIELDS,

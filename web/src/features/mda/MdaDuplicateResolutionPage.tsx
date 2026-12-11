@@ -250,7 +250,7 @@ function existingTargetFor(row: ImportRow): ExistingTarget | 'ambiguous' | undef
  *
  * **Probable** matches are a judgement about whether two records are one human
  * (FR-DUP-09). Bulk "provide service" would assert sameness across many people without
- * anyone looking, which is the auto-merge CLAUDE.md §9 forbids — so only **discard** is
+ * anyone looking, which is the auto-merge Decisions §9 forbids — so only **discard** is
  * offered here, because discarding creates nothing and asserts nothing about identity.
  */
 function BulkDecisionBar({

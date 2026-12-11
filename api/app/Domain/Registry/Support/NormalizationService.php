@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Registry\Support;
 
 /**
- * Turns a messy source value into the form used for COMPARISON (PRD v1.7, CLAUDE.md §11).
+ * Turns a messy source value into the form used for COMPARISON (PRD v1.7, Decisions §11).
  *
  * Pure: no database, no configuration, no clock. The same input always gives the same
  * output, which is what lets the duplicate cascade be reasoned about at all — a matcher

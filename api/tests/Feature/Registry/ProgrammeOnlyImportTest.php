@@ -27,7 +27,7 @@ use Tests\Concerns\AssignsProgrammes;
 use Tests\TestCase;
 
 /**
- * Programme-first import (revises the activity-first rule, CLAUDE.md §9).
+ * Programme-first import (revises the activity-first rule, Decisions §9).
  *
  * An upload names a catalog PROGRAMME; an activity is optional. Registering people under
  * a programme is a complete act — the enrollment records that they are on it, with a null

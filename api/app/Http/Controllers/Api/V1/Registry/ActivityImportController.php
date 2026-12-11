@@ -72,7 +72,7 @@ class ActivityImportController extends Controller
         ]);
 
         // Same mapping gate as the Import Center — the wizard is a different entry
-        // point to one pipeline, not a second pipeline (CLAUDE.md §11).
+        // point to one pipeline, not a second pipeline (Decisions §11).
         $this->mapping->profile($batch);
 
         return ApiResponse::success((new ImportBatchResource($batch->fresh()))->resolve(), status: 201);

@@ -169,7 +169,7 @@ class LibraryItemController extends Controller
      * Soft-delete — for something added in error.
      *
      * Withdrawing a published resource is an ARCHIVE (a status update), not this:
-     * archiving keeps the download history, which CLAUDE.md §10 requires of any
+     * archiving keeps the download history, which Decisions §10 requires of any
      * record carrying history. The stored file is deliberately left on disk so the
      * delete stays reversible.
      */

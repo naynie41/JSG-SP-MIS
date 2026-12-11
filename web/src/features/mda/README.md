@@ -84,7 +84,7 @@ Pinned by `MdaRoleMatrixTest` (server) and `MdaGating.test.tsx` (UI).
 - **No manual beneficiary creation.** There is no `POST /beneficiaries` route, no create
   form, and no "add beneficiary" affordance anywhere. Records enter only through an
   activity-bound upload, which is what lets every record carry provenance and be screened
-  (CLAUDE.md §9, FR-REG-10).
+  (Decisions §9, FR-REG-10).
 - **One flow, multiple entry points.** Create Activity opens the same
   `ActivityFormModal` from Quick Actions and from a programme; a file reaches the same
   `ParseImportBatch` → screening → `ImportCommitter` pipeline whether it arrives inline in
@@ -99,7 +99,7 @@ Pinned by `MdaRoleMatrixTest` (server) and `MdaGating.test.tsx` (UI).
 - **The state catalogue is never edited here.** It is state-wide and unowned, and an MDA
   delivers through its own activities. What an MDA *can* create here is a programme of its
   own: invisible to every other MDA, and unusable until the System Administrator approves
-  it (CLAUDE.md §10, revised 2026-09-17).
+  it (Decisions §10, revised 2026-09-17).
 - **Delivery value is not expenditure.** A recorded benefit is programme data — JIG-SPOTS
   does not move money. Never "spent", "disbursed" or "expenditure".
 

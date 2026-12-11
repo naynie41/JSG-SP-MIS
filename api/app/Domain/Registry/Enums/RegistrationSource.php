@@ -7,14 +7,14 @@ namespace App\Domain\Registry\Enums;
 /**
  * Where a beneficiary/household record came from (PRD §6.1 provenance).
  *
- * Ingestion is bulk/source-only (CLAUDE.md §8) — every record enters through a file
+ * Ingestion is bulk/source-only (Decisions §8) — every record enters through a file
  * import, the REST intake, a connector sync, or an offline batch, and each of those
  * knows its own source. There is no path by which a record's origin is unknown.
  */
 enum RegistrationSource: string
 {
     /**
-     * @deprecated Historical only. Manual single-record entry was removed (CLAUDE.md §8),
+     * @deprecated Historical only. Manual single-record entry was removed (Decisions §8),
      * so no NEW record may carry this value — a record tagged `manual` today would be
      * claiming an origin that cannot occur, which is a lineage the audit trail cannot
      * account for.

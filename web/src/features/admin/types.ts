@@ -132,7 +132,7 @@ export interface RegistryRuleField {
   constraints: string[]
 }
 
-/** The enforced registry validation ruleset — never admin-editable (CLAUDE.md §9). */
+/** The enforced registry validation ruleset — never admin-editable (Decisions §9). */
 export interface RegistryRules {
   editable: false
   policy: { identity: string; non_identity: string }

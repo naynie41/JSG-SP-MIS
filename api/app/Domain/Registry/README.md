@@ -33,7 +33,7 @@ it. Use `RegistrationSource::assignable()` wherever a source is offered or valid
 | Offline capture, flushed later | the capturing source | `POST /api/v1/sync/offline-batches` (`SyncEngine`, same pipeline) |
 | Future sources | … | Add an adapter (below) — it serves file import and sync alike |
 
-## Data Import & Mapping (CLAUDE.md §11, PRD v1.7)
+## Data Import & Mapping (Decisions §11, PRD v1.7)
 
 Between raw upload and validation. An MDA's file uses the MDA's own column names; this
 stage is where those columns are **declared** to mean canonical fields, by a person.

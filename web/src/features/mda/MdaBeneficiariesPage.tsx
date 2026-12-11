@@ -12,7 +12,7 @@ import styles from './mda.module.css'
 /**
  * Beneficiaries — browse, import, correct. There is deliberately NO create path.
  *
- * Every record enters through an activity-bound upload (CLAUDE.md §9, FR-REG-10), so
+ * Every record enters through an activity-bound upload (Decisions §9, FR-REG-10), so
  * this module offers three surfaces and no form:
  *
  *  - **Registry** — {@link BeneficiaryListPage}: the people this MDA owns, searchable

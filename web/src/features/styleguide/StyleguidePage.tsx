@@ -249,7 +249,7 @@ export function StyleguidePage() {
               // Mirrors the real BeneficiaryListPage. The styleguide is a pattern
               // reference people copy from, so its empty state must not model a
               // "register beneficiary" affordance that is banned everywhere else
-              // (CLAUDE.md §8 — ingestion is source-only).
+              // (Decisions §8 — ingestion is source-only).
               <Button size="sm" leftIcon={Upload}>
                 Go to Import Center
               </Button>

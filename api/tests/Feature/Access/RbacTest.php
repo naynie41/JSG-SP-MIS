@@ -192,7 +192,7 @@ class RbacTest extends TestCase
     }
 
     /**
-     * `household.create` does not exist (CLAUDE.md §8).
+     * `household.create` does not exist (Decisions §8).
      *
      * Households are formed by source ingestion, never created directly. A permission
      * nothing can consume is worse than a missing one: it makes the RBAC set claim a

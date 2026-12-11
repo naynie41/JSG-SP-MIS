@@ -9,7 +9,7 @@ benefits across MDAs.
 - **Data:** PostgreSQL 16 + PostGIS · **Cache/sessions:** Redis · **Queue:** RabbitMQ
 - **Dev environment:** Docker Compose
 
-See [docs/CLAUDE.md](docs/CLAUDE.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
 [docs/CONVENTIONS.md](docs/CONVENTIONS.md) and [docs/SECURITY.md](docs/SECURITY.md)
 for how the project is built. The product spec is [docs/jigawa-SP-MIS.md](docs/jigawa-SP-MIS.md).
 

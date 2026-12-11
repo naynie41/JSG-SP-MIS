@@ -42,7 +42,7 @@ class EmailChannel implements NotificationChannel
          * The entry names the recipient by ID and the message by TYPE. Not the email
          * address, not the subject, not the body: an audit trail that quotes the content
          * of a notification would re-create in the log the very disclosure the email
-         * itself was careful to avoid (CLAUDE.md §8).
+         * itself was careful to avoid (Decisions §8).
          *
          * The ACTOR defaults to whoever is authenticated — the officer whose action
          * fired the event — while the recipient is a different person entirely, recorded

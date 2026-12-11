@@ -260,7 +260,7 @@ Route::prefix('v1')->group(function (): void {
             ->middleware('permission:beneficiary.view')->name('beneficiaries.imports.show');
         // Resolve a flagged row: new (with justification) / link-serve / skip (FR-DUP-05).
         /*
-        | Data Import & Mapping (CLAUDE.md §11). Between raw upload and validation:
+        | Data Import & Mapping (Decisions §11). Between raw upload and validation:
         | the officer confirms which source column holds each canonical field. NIN,
         | BVN, name and phone must be answered explicitly on every import — a saved
         | template pre-fills the proposal but never satisfies the confirmation.
@@ -349,7 +349,7 @@ Route::prefix('v1')->group(function (): void {
         Route::get('/sync/runs/{run}', [SyncController::class, 'run'])
             ->middleware('permission:sync.view')->name('sync.runs.show');
         /*
-        | A connector's standing column mapping (CLAUDE.md §11). Unattended ingestion
+        | A connector's standing column mapping (Decisions §11). Unattended ingestion
         | cannot ask "which field is the NIN" on every run, so the confirmation is given
         | once here and bounded by the source's shape — if its fields change, the
         | connector stops until someone re-confirms.

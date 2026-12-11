@@ -131,7 +131,7 @@ describe('ReportingSummaryCard', () => {
   })
 
   it('gives the headline figure more weight than the ones supporting it', async () => {
-    // Total beneficiaries is THE headline (CLAUDE.md §11). Six numbers at one size
+    // Total beneficiaries is THE headline (Decisions §11). Six numbers at one size
     // is a list, and a list makes the reader do the ranking the page should have done.
     const payload = response()
     get.mockResolvedValue(payload)

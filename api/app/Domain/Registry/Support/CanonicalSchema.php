@@ -160,7 +160,7 @@ final class CanonicalSchema
 
     /**
      * The fields whose column mapping a human must confirm on EVERY import
-     * (CLAUDE.md §11): NIN, BVN, name and phone.
+     * (Decisions §11): NIN, BVN, name and phone.
      *
      * These are the values the duplicate cascade treats as identity. A wrong mapping
      * here does not produce a validation error — it produces a confident, wrong answer:
@@ -179,7 +179,7 @@ final class CanonicalSchema
         // `full_name` is here for the same reason as first/last name: it IS the name.
         // Left out, a confident "Name" → full_name suggestion would be auto-applied and
         // would then populate first and last name with no human ever confirming which
-        // column the name came from — precisely what CLAUDE.md §11 forbids. Answering
+        // column the name came from — precisely what Decisions §11 forbids. Answering
         // "not present" is one click for the many files that have no such column.
         return ['first_name', 'last_name', 'full_name', 'nin', 'bvn', 'phone'];
     }

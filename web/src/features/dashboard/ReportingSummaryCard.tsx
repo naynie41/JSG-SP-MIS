@@ -71,7 +71,7 @@ export function ReportingSummaryCard() {
   const age = hoursSince(summary.computedAt)
   const stale = age !== null && age > STALE_AFTER_HOURS
 
-  // Total beneficiaries is THE headline (CLAUDE.md §11) and carries the weight;
+  // Total beneficiaries is THE headline (Decisions §11) and carries the weight;
   // the rest support it. Six figures at one size is a list, not a summary.
   const [headline, ...supporting] = summary.tiles
 

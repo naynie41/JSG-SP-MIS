@@ -19,7 +19,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 
 /**
- * The Data Import & Mapping stage (CLAUDE.md §11, PRD v1.7): between raw upload and
+ * The Data Import & Mapping stage (Decisions §11, PRD v1.7): between raw upload and
  * validation/dedup.
  *
  * Three responsibilities, in order:
@@ -87,7 +87,7 @@ class ImportMappingService
             'source_signature' => $signature,
             // Pre-filled, NOT confirmed: `mapping_confirmed_at` stays null either way,
             // so the identity fields are still answered by a person every import
-            // (CLAUDE.md §11).
+            // (Decisions §11).
             'column_map' => $prefill,
             // Which saved mapping this came from, so "what else used that template" is
             // answerable when one turns out to be wrong.

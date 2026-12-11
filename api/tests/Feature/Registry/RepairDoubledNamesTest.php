@@ -156,7 +156,7 @@ class RepairDoubledNamesTest extends TestCase
         $after = (string) $entry->after;
 
         $this->assertStringContainsString('"repaired":1', $after);
-        // Names are PII (CLAUDE.md §8). The per-record entries carry the before/after;
+        // Names are PII (Decisions §8). The per-record entries carry the before/after;
         // this summary must not duplicate them into a second place.
         $this->assertStringNotContainsString('Rekiya', $after);
         $this->assertStringNotContainsString('Bagwai', $after);

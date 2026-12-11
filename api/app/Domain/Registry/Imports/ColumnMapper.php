@@ -10,7 +10,7 @@ use App\Domain\Registry\Support\NormalizationService;
 
 /**
  * Detects a source file's columns, SUGGESTS canonical mappings, and applies a confirmed
- * mapping to produce canonical rows (CLAUDE.md §11, PRD v1.7).
+ * mapping to produce canonical rows (Decisions §11, PRD v1.7).
  *
  * Suggestions are advisory and nothing more. The whole point of this layer is that a
  * machine guess about which column is the NIN never reaches the duplicate cascade
@@ -220,7 +220,7 @@ class ColumnMapper
     }
 
     /**
-     * Which confirmation-required fields the given map has NOT settled (CLAUDE.md §11).
+     * Which confirmation-required fields the given map has NOT settled (Decisions §11).
      *
      * "Settled" means the key is PRESENT — pointing at a header, or explicitly at null
      * to say this source does not carry it. A key that is simply missing is unanswered,

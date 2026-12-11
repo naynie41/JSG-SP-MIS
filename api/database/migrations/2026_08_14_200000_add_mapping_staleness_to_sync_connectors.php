@@ -7,7 +7,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Persists that a connector's standing mapping has gone STALE (CLAUDE.md §11).
+ * Persists that a connector's standing mapping has gone STALE (Decisions §11).
  *
  * The signature mismatch was already detected per run, but only in flight: each run
  * re-discovered it, and nothing recorded the state. That left the condition invisible

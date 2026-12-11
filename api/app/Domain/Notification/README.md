@@ -23,7 +23,7 @@ domain event ──► NotificationSubscriber ──► Notifier ──► chann
   **queued** `NotificationMail` via the SMTP config (toggle in
   `config/notifications.php`); `SmsChannel` + `WhatsAppChannel` are **stubbed** —
   `isAvailable()` is `false` and `send()` throws, so nothing is ever fabricated
-  (CLAUDE §8). Wiring a real client + flipping `isAvailable()` is the only change.
+  (Decisions §8). Wiring a real client + flipping `isAvailable()` is the only change.
 - **Notifier** fans a message to recipients across every **available** channel the
   recipient's **preferences** allow (in-app always; email per `email_enabled`).
   Recipients are de-duplicated.

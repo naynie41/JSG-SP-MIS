@@ -18,7 +18,7 @@ use Tests\TestCase;
 
 /**
  * Programme Catalog section of the administration console. The CENTRAL catalog stays
- * global and unowned (CLAUDE.md §10): only catalog administrators write to it, and
+ * global and unowned (Decisions §10): only catalog administrators write to it, and
  * the console composes the existing `/programmes` endpoints rather than adding a second
  * catalog. Adds cross-MDA USAGE (`mdas_count`) alongside the activity count that already
  * existed — both derived from the same `activities` relation, so they inherit the same

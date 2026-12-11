@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 /**
- * Ingestion is source-only (CLAUDE.md §8) — checked structurally across the whole app.
+ * Ingestion is source-only (Decisions §8) — checked structurally across the whole app.
  *
  * `BeneficiaryListPage.test` and `HouseholdListPage.test` already assert that neither
  * LIST page offers a create action. This is the complementary check, and the one those

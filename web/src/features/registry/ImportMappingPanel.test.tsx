@@ -9,7 +9,7 @@ import { importApi } from './api'
 import type { ImportMappingProposal } from './types'
 
 /**
- * The column-mapping step (CLAUDE.md §11).
+ * The column-mapping step (Decisions §11).
  *
  * The guard is the point of this screen: NIN, BVN, name and phone must be answered on
  * every import, and a saved template must not answer them on the officer's behalf. A

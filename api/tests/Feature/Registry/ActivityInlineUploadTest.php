@@ -111,7 +111,7 @@ class ActivityInlineUploadTest extends TestCase
         $this->app['auth']->forgetGuards();
 
         // Same mapping gate as the Import Center: accept the suggestion, as an
-        // officer would, before the pipeline runs (CLAUDE.md §11).
+        // officer would, before the pipeline runs (Decisions §11).
         $this->confirmImportMapping(
             ImportBatch::query()->withoutGlobalScope(MdaScope::class)->findOrFail($batchId)
         );
@@ -140,7 +140,7 @@ class ActivityInlineUploadTest extends TestCase
         $this->app['auth']->forgetGuards();
 
         // Same mapping gate as the Import Center: accept the suggestion, as an
-        // officer would, before the pipeline runs (CLAUDE.md §11).
+        // officer would, before the pipeline runs (Decisions §11).
         $this->confirmImportMapping(
             ImportBatch::query()->withoutGlobalScope(MdaScope::class)->findOrFail($batchId)
         );
@@ -216,7 +216,7 @@ class ActivityInlineUploadTest extends TestCase
         $this->app['auth']->forgetGuards();
 
         // Same mapping gate as the Import Center: accept the suggestion, as an
-        // officer would, before the pipeline runs (CLAUDE.md §11).
+        // officer would, before the pipeline runs (Decisions §11).
         $this->confirmImportMapping(
             ImportBatch::query()->withoutGlobalScope(MdaScope::class)->findOrFail($batchId)
         );
@@ -251,7 +251,7 @@ class ActivityInlineUploadTest extends TestCase
         $this->app['auth']->forgetGuards();
 
         // Same mapping gate as the Import Center: accept the suggestion, as an
-        // officer would, before the pipeline runs (CLAUDE.md §11).
+        // officer would, before the pipeline runs (Decisions §11).
         $this->confirmImportMapping(
             ImportBatch::query()->withoutGlobalScope(MdaScope::class)->findOrFail($batchId)
         );

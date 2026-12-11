@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Schema;
 /**
  * The catalog PROGRAMME an import is for.
  *
- * Revises the activity-first upload rule (CLAUDE.md §9): an upload must name a
+ * Revises the activity-first upload rule (Decisions §9): an upload must name a
  * programme, and MAY name an activity. Registering people under a catalog programme is a
  * complete act; the activity adds *which MDA-run instance* delivered to them, which an
  * intake often does not know yet. Requiring one forced officers to invent placeholder

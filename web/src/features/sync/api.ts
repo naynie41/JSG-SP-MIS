@@ -27,7 +27,7 @@ export const syncApi = {
     return apiRequest<ConnectorMappingProposal>({ method: 'GET', url: `/sync/connectors/${connectorId}/mapping` })
   },
   /**
-   * Approve the connector's mapping (CLAUDE.md §11). Every identity field must be a KEY
+   * Approve the connector's mapping (Decisions §11). Every identity field must be a KEY
    * in `column_map` — a source field, or `null` for "not present". Enforced server-side;
    * re-confirming also clears a stale flag.
    */

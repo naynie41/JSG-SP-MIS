@@ -138,7 +138,7 @@ file that omits a ward is not making the same claim as a file that retires one.
 Authenticated, **not** permission-gated: every role needs these to render a selector, so a
 permission granted to all six would deny nothing while implying the system draws a
 distinction here. Read-only — there is no write side, because the list must reproduce its
-source rather than drift from it (same reasoning as bulk/source-only ingestion, CLAUDE.md §8).
+source rather than drift from it (same reasoning as bulk/source-only ingestion, Decisions §8).
 
 `ward_count` is how a client tells that ward data is absent: a fresh install has 27 LGAs and
 zero wards until a dataset is supplied.

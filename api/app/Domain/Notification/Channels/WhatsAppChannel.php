@@ -11,7 +11,7 @@ use App\Domain\Notification\Support\NotificationMessage;
 
 /**
  * WhatsApp channel — STUBBED. Unavailable until a WhatsApp Business API provider is
- * provided; it never fabricates a send (CLAUDE §8). Wire a real client in `send()`
+ * provided; it never fabricates a send (Decisions §8). Wire a real client in `send()`
  * and flip `isAvailable()` once credentials exist.
  */
 class WhatsAppChannel implements NotificationChannel

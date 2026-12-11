@@ -59,7 +59,7 @@ class RegistrySchemaTest extends TestCase
 
     /**
      * Phone keeps the form the source wrote and gains a separate comparable form
-     * (CLAUDE.md §11 — "normalization is for comparison only; the original value is
+     * (Decisions §11 — "normalization is for comparison only; the original value is
      * always stored"). Previously the written value was overwritten in place, which both
      * lost the original and left `+234…` and `0…` as different strings that the exact
      * phone comparator could never match.

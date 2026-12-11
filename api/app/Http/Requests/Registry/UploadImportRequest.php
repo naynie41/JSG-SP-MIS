@@ -19,7 +19,7 @@ use Illuminate\Validation\Rule;
  * ingestion adapter (and thus the stamped provenance). When omitted, the source
  * is inferred from the file extension (excel/csv).
  *
- * PROGRAMME-first (revises the activity-first rule in PRD §9 / CLAUDE.md §9): every
+ * PROGRAMME-first (revises the activity-first rule in PRD §9 / Decisions §9): every
  * upload must name a catalog programme, and MAY additionally name an `activity_id` the
  * caller's MDA owns. `programme_id` is required only when no activity is given — an
  * activity already names its programme, so the two together are one fact, not two.

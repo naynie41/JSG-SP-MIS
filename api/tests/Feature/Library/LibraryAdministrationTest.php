@@ -185,7 +185,7 @@ class LibraryAdministrationTest extends TestCase
             ->assertOk();
 
         $fresh = $item->fresh();
-        $this->assertNotNull($fresh, 'Archiving must never delete the row (CLAUDE.md §10).');
+        $this->assertNotNull($fresh, 'Archiving must never delete the row (Decisions §10).');
         $this->assertSame(17, $fresh->download_count);
     }
 

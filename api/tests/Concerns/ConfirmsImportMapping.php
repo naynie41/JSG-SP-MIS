@@ -17,7 +17,7 @@ use App\Domain\Sync\Services\ConnectorMappingService;
  * Performs the mapping confirmation an officer performs, for tests whose subject is
  * something DOWNSTREAM of it (parsing, dedup, commit, households).
  *
- * Since the Data Import & Mapping layer (CLAUDE.md §11) an upload stops at
+ * Since the Data Import & Mapping layer (Decisions §11) an upload stops at
  * `mapping_required` until a human says which column holds the NIN, BVN, name and phone.
  * That gate is deliberately not skippable in application code — including for a file
  * whose headers already happen to be the canonical names, because "the column is called
@@ -52,7 +52,7 @@ trait ConfirmsImportMapping
     }
 
     /**
-     * Give a sync connector its STANDING mapping confirmation (CLAUDE.md §11).
+     * Give a sync connector its STANDING mapping confirmation (Decisions §11).
      *
      * A connector runs unattended, so the approval is given once at configuration time
      * instead of per run — but it is still an approval a person gave, and a connector
