@@ -32,12 +32,13 @@ class LoginActivityService
         'mfa.challenge_failed',
         'user.mfa_reset',
         'user.password_reset_forced',
+        'user.password_reset_cli',
     ];
 
     /** Actions that represent a failed or security-relevant attempt. */
     private const FAILURE_ACTIONS = ['auth.login_failed', 'mfa.challenge_failed'];
 
-    private const SECURITY_ACTIONS = ['auth.account_locked', 'user.mfa_reset', 'user.password_reset_forced', 'mfa.disabled'];
+    private const SECURITY_ACTIONS = ['auth.account_locked', 'user.mfa_reset', 'user.password_reset_forced', 'user.password_reset_cli', 'mfa.disabled'];
 
     /**
      * Recent authentication activity, newest first, optionally narrowed to one user.

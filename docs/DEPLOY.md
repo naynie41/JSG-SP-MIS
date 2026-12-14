@@ -283,6 +283,20 @@ $C spmis:create-admin admin@spmis.example.gov.ng --name="JIG-SPOTS Administrator
 # stays out of shell history). MFA enrolment is forced at first login.
 ```
 
+A System Administrator who forgets their password resets it the same way. Other users
+are reset by an administrator from the console's Users page.
+
+```bash
+$C spmis:reset-admin-password admin@spmis.example.gov.ng
+# Prompts for the new password (same policy), clears any lockout, signs out every
+# session and writes `user.password_reset_cli` to the audit log. MFA is unchanged.
+
+$C spmis:reset-admin-mfa admin@spmis.example.gov.ng
+# Lost or replaced phone: asks for confirmation, clears MFA, signs out every session and
+# writes `user.mfa_reset` to the audit log. The admin enrols a new authenticator at next
+# sign-in. The password is unchanged.
+```
+
 ### 2.7 Verify
 ```bash
 curl -fsS https://spmis.example.gov.ng/api/v1/health | jq .        # "status":"ok"

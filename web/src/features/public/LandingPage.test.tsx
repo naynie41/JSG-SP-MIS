@@ -41,31 +41,31 @@ describe('public landing page', () => {
     renderWithProviders(<App />, '/')
 
     expect(
-      await screen.findByRole('heading', { level: 1, name: /social protection operations and tracking system/i }),
+      await screen.findByRole('heading', { level: 1, name: /one social protection register for every agency/i }),
     ).toBeInTheDocument()
-    expect(screen.getByText(/connecting people, programmes and services/i)).toBeInTheDocument()
+    expect(screen.getByText(/record who they serve and what they deliver/i)).toBeInTheDocument()
   })
 
-  it('carries all eleven sections in order', async () => {
+  it('carries every section', async () => {
     renderWithProviders(<App />, '/')
     await screen.findByRole('heading', { level: 1 })
 
     // Named by their headings, which is also how a screen-reader user finds them.
     const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent ?? '')
     for (const expected of [
-      /one record of social protection/i, // 3. what is JIG-SPOTS
-      /what jig-spots provides/i, // 4. capabilities
-      /from a programme to the evidence/i, // 5. how it works
-      /built for every local government area/i, // 6. across the state
-      /your voice matters/i, // 7. grievance redress
-      /connecting the ecosystem/i, // 8. stakeholders
-      /questions people ask/i, // 9. FAQs
-      /access jig-spots/i, // 10. CTA
+      /one record, shared by the agencies/i, // 01 about
+      /what jig-spots provides/i, // 02 capabilities
+      /from a programme to the evidence/i, // 03 how it works
+      /built for all 27 local government areas/i, // 04 across the state
+      /raising a complaint/i, // 05 grievance redress
+      /who uses jig-spots/i, // 06 stakeholders
+      /questions people ask/i, // 07 FAQs
+      /staff sign in/i, // access panel
     ]) {
       expect(headings.some((h) => expected.test(h))).toBe(true)
     }
 
-    // 1. header, 2. hero, 11. footer — landmarks rather than headings.
+    // Header, main and footer — landmarks rather than headings.
     expect(screen.getByRole('banner')).toBeInTheDocument()
     expect(screen.getByRole('main')).toBeInTheDocument()
     expect(screen.getByRole('contentinfo')).toBeInTheDocument()
@@ -78,10 +78,15 @@ describe('public landing page', () => {
     renderWithProviders(<App />, '/')
     await screen.findByRole('heading', { level: 1 })
 
-    expect(screen.getByText('01')).toBeInTheDocument()
-    expect(screen.getByText('05')).toBeInTheDocument()
-    expect(screen.getByText(/a programme is defined/i)).toBeInTheDocument()
-    expect(screen.getByText(/insight comes back/i)).toBeInTheDocument()
+    const how = screen.getByRole('heading', { name: /from a programme to the evidence/i }).closest('section')
+    const steps = within(how!).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)
+    expect(steps).toEqual([
+      'A programme is defined',
+      'People are registered',
+      'A service is delivered',
+      'Feedback is heard',
+      'Evidence comes back',
+    ])
   })
 
   /* ------------------------------------------------------------------- FAQs */
@@ -153,12 +158,13 @@ describe('public landing page', () => {
 
   it('states no beneficiary, coverage or delivery figure', async () => {
     // Anything that reads as a measurement is a claim about real people. The only
-    // numerals allowed on this page are the step numbers and the copyright year.
+    // numerals allowed on this page are section and step numbers, the number of LGAs,
+    // and the copyright year. The duplicate-check drawing masks its NIN with no digits.
     renderWithProviders(<App />, '/')
     await screen.findByRole('heading', { level: 1 })
 
     const text = document.body.textContent ?? ''
-    const allowed = new Set(['01', '02', '03', '04', '05', '2026', '27'])
+    const allowed = new Set(['01', '02', '03', '04', '05', '06', '07', '1', '2', '3', '4', '5', '27', '2026'])
     const numbers = text.match(/\d[\d,.]*/g) ?? []
 
     expect(numbers.filter((n) => !allowed.has(n))).toEqual([])
@@ -167,14 +173,19 @@ describe('public landing page', () => {
     expect(text).not.toMatch(/₦/)
   })
 
-  it('says plainly that the map is illustrative', async () => {
-    // It is a decorative lattice, but a diagram on a government page is read as a map
-    // unless it says otherwise.
+  it('draws the state as boundaries only, and labels the duplicate check as an illustration', async () => {
+    // A real outline on a government page is read as a data map unless it says
+    // otherwise, and a drawn record is read as a real one unless it says otherwise.
     renderWithProviders(<App />, '/')
     await screen.findByRole('heading', { level: 1 })
 
-    expect(screen.getByText(/illustrative only/i)).toBeInTheDocument()
-    expect(screen.getByRole('img', { name: /shows no data/i })).toBeInTheDocument()
+    const map = screen.getByRole('img', { name: /shows no programme data/i })
+    expect(map.querySelectorAll('path')).toHaveLength(27)
+    expect(screen.getByText(/illustration of the duplicate check, not a real record/i)).toBeInTheDocument()
+
+    // All 27 LGAs are listed in words too, so the map is not the only way to read them.
+    const list = screen.getByRole('list', { name: /local government areas of jigawa state/i })
+    expect(within(list).getAllByRole('listitem')).toHaveLength(27)
   })
 
   it('offers no public grievance submission', async () => {
@@ -186,7 +197,8 @@ describe('public landing page', () => {
 
     expect(screen.queryByRole('button', { name: /submit.*grievance/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /submit.*grievance/i })).not.toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /learn about grievance redress/i })).toBeInTheDocument()
+    const route = screen.getByRole('list', { name: /how a complaint travels/i })
+    expect(within(route).getAllByRole('listitem')).toHaveLength(5)
   })
 
   it('does not render the authenticated shell', async () => {
@@ -200,23 +212,23 @@ describe('public landing page', () => {
 
   /* -------------------------------------------------------------- the door */
 
-  it('routes both Login actions to the auth page', async () => {
+  it('routes every sign-in action to the auth page', async () => {
     renderWithProviders(<App />, '/')
     await screen.findByRole('heading', { level: 1 })
 
-    const logins = screen.getAllByRole('link', { name: /login/i })
-    expect(logins.length).toBeGreaterThanOrEqual(2) // header + CTA band
+    const logins = screen.getAllByRole('link', { name: /sign in/i })
+    expect(logins.length).toBeGreaterThanOrEqual(3) // header, hero, access panel
     for (const link of logins) {
       expect(link).toHaveAttribute('href', '/login')
     }
   })
 
-  it('takes an anonymous visitor to the login page when they click Login', async () => {
+  it('takes an anonymous visitor to the login page when they click Staff sign in', async () => {
     const user = userEvent.setup()
     renderWithProviders(<App />, '/')
     await screen.findByRole('heading', { level: 1 })
 
-    await user.click(screen.getAllByRole('link', { name: /login/i })[0])
+    await user.click(screen.getAllByRole('link', { name: /sign in/i })[0])
 
     expect(await screen.findByLabelText('Email')).toBeInTheDocument()
   })
@@ -233,7 +245,7 @@ describe('public landing page', () => {
 
     await screen.findByText(/loading|mda|dashboard/i, undefined, { timeout: 3000 }).catch(() => undefined)
     expect(
-      screen.queryByRole('heading', { level: 1, name: /social protection operations and tracking system/i }),
+      screen.queryByRole('heading', { level: 1, name: /one social protection register for every agency/i }),
     ).not.toBeInTheDocument()
   })
 

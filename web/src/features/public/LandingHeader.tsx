@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { ComponentPropsWithoutRef, ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { Menu as MenuIcon, X } from 'lucide-react'
 import { BrandMark, ButtonLink, Icon } from '@/components'
 import { LOGIN_PATH } from './landingConfig'
@@ -8,127 +8,118 @@ import { NAV_LINKS } from './landingContent'
 import styles from './landing.module.css'
 
 /**
- * A nav entry is either an in-page anchor or a real route. An anchor stays a plain
- * <a>; a route goes through the router, because an <a href="/resources"> would
- * reload the whole application to reach a page the SPA already has.
+ * A public link that is either a landing-page section (`#about`) or a real route.
+ *
+ * On the landing page a section stays a plain in-page anchor. Anywhere else the same
+ * entry becomes a router link to `/#about`, which LandingPage scrolls to on arrival, so
+ * the header works the same from every public page. A real route always goes through
+ * the router: an <a href="/resources"> would reload the whole application to reach a
+ * page the SPA already has.
  */
-function NavItem({
+export function PublicLink({
   to,
-  label,
   className,
   onClick,
   children,
   ...rest
 }: {
   to: string
-  label?: string
   className: string
   onClick?: () => void
-  children?: ReactNode
+  children: ReactNode
 } & Omit<ComponentPropsWithoutRef<'a'>, 'href' | 'className' | 'onClick' | 'children'>) {
-  const content = children ?? label
+  const { pathname } = useLocation()
 
-  if (to.startsWith('#')) {
+  if (to.startsWith('#') && pathname === '/') {
     return (
       <a href={to} className={className} onClick={onClick} {...rest}>
-        {content}
+        {children}
       </a>
     )
   }
 
   return (
-    <Link to={to} className={className} onClick={onClick} {...rest}>
-      {content}
+    <Link to={to.startsWith('#') ? `/${to}` : to} className={className} onClick={onClick} {...rest}>
+      {children}
     </Link>
   )
 }
 
 /**
- * The public header: wordmark, section anchors, and the one action that matters.
- *
- * Transparent over the hero so the photograph slot is not boxed in at the top, then
- * solid forest once the page scrolls — without that, the anchors sit on whatever
- * happens to be behind them and contrast becomes a matter of luck.
+ * The public header: the official-site strip, the wordmark, the section links, and the
+ * one action that matters. Always solid forest; the hero beneath it is forest too, so
+ * there is nothing to be transparent over.
  */
-export interface LandingHeaderProps {
-  /**
-   * Render solid from the start, for a page with no hero behind the header.
-   *
-   * The default transparent-until-scrolled behaviour only makes sense over the
-   * landing hero. On an ordinary page it puts near-white header text on a near-white
-   * background — the nav and the wordmark are simply invisible until you scroll.
-   */
-  solid?: boolean
-}
-
-export function LandingHeader({ solid = false }: LandingHeaderProps = {}) {
-  const [scrolled, setScrolled] = useState(false)
+export function LandingHeader() {
   const [menuOpen, setMenuOpen] = useState(false)
-
-  useEffect(() => {
-    // Threshold rather than `> 0`, so a one-pixel trackpad nudge does not flicker it.
-    const onScroll = () => setScrolled(window.scrollY > 24)
-    onScroll()
-    window.addEventListener('scroll', onScroll, { passive: true })
-    return () => window.removeEventListener('scroll', onScroll)
-  }, [])
+  const { pathname } = useLocation()
 
   return (
-    <header className={styles.header} data-solid={solid || scrolled || menuOpen}>
-      <div className={styles.headerInner}>
-        {/* On the landing page the wordmark scrolls to the top; anywhere else that
-            anchor points at nothing, so it goes home instead. */}
-        <NavItem
-          to={solid ? '/' : '#top'}
-          label=""
-          className={styles.wordmark}
-          aria-label="JIG-SPOTS Jigawa State — home"
-        >
-          <BrandMark size={44} className={styles.wordmarkMark} />
-          <span className={styles.wordmarkText}>
-            <strong>JIG-SPOTS</strong>
-            <span className={styles.wordmarkSub}>Jigawa State</span>
-          </span>
-        </NavItem>
-
-        <nav className={styles.nav} aria-label="Sections">
-          <ul className={styles.navList}>
-            {NAV_LINKS.map((link) => (
-              <li key={link.to}>
-                <NavItem to={link.to} label={link.label} className={styles.navLink} />
-              </li>
-            ))}
-          </ul>
-        </nav>
-
-        <div className={styles.headerActions}>
-          <ButtonLink to={LOGIN_PATH} size="sm" className={styles.headerLogin}>
-            Login →
-          </ButtonLink>
-          <button
-            type="button"
-            className={styles.menuButton}
-            aria-expanded={menuOpen}
-            aria-controls="landing-mobile-nav"
-            onClick={() => setMenuOpen((open) => !open)}
-          >
-            <Icon icon={menuOpen ? X : MenuIcon} size={20} aria-hidden="true" />
-            <span className="sr-only">{menuOpen ? 'Close menu' : 'Open menu'}</span>
-          </button>
+    <header className={styles.header}>
+      <div className={styles.govStrip}>
+        <div className={styles.wrap}>
+          <strong>An official website of the Jigawa State Government</strong>
+          <span className={styles.govStripAside}>Social protection · Dutse</span>
         </div>
       </div>
 
-      {menuOpen && (
-        <nav id="landing-mobile-nav" className={styles.mobileNav} aria-label="Sections">
-          <ul>
-            {NAV_LINKS.map((link) => (
-              <li key={link.to}>
-                <NavItem to={link.to} label={link.label} className={styles.mobileNavLink} onClick={() => setMenuOpen(false)} />
-              </li>
-            ))}
-          </ul>
-        </nav>
-      )}
+      <div className={styles.headerBar}>
+        <div className={styles.headerInner}>
+          <PublicLink to="#top" className={styles.wordmark} aria-label="JIG-SPOTS, Jigawa State: home">
+            <BrandMark size={40} />
+            <span className={styles.wordmarkText}>
+              <strong>JIG-SPOTS</strong>
+              <span className={styles.wordmarkSub}>Social Protection Operations and Tracking System</span>
+            </span>
+          </PublicLink>
+
+          <nav className={styles.nav} aria-label="Sections">
+            <ul className={styles.navList}>
+              {NAV_LINKS.map((link) => (
+                <li key={link.to}>
+                  <PublicLink
+                    to={link.to}
+                    className={styles.navLink}
+                    aria-current={link.to === pathname ? 'page' : undefined}
+                  >
+                    {link.label}
+                  </PublicLink>
+                </li>
+              ))}
+            </ul>
+          </nav>
+
+          <div className={styles.headerActions}>
+            <ButtonLink to={LOGIN_PATH} size="sm" className={styles.headerLogin}>
+              Staff sign in
+            </ButtonLink>
+            <button
+              type="button"
+              className={styles.menuButton}
+              aria-expanded={menuOpen}
+              aria-controls="landing-mobile-nav"
+              onClick={() => setMenuOpen((open) => !open)}
+            >
+              <Icon icon={menuOpen ? X : MenuIcon} size={20} aria-hidden="true" />
+              <span className="sr-only">{menuOpen ? 'Close menu' : 'Open menu'}</span>
+            </button>
+          </div>
+        </div>
+
+        {menuOpen && (
+          <nav id="landing-mobile-nav" className={styles.mobileNav} aria-label="Sections">
+            <ul>
+              {NAV_LINKS.map((link) => (
+                <li key={link.to}>
+                  <PublicLink to={link.to} className={styles.mobileNavLink} onClick={() => setMenuOpen(false)}>
+                    {link.label}
+                  </PublicLink>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        )}
+      </div>
     </header>
   )
 }

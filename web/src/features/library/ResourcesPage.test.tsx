@@ -53,7 +53,7 @@ function renderPage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={['/resources']}>
         <ResourcesPage />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -105,15 +105,16 @@ describe('ResourcesPage', () => {
     expect(open).toHaveAttribute('rel', 'noopener noreferrer')
   })
 
-  it('pins featured resources into their own Key Content band', async () => {
+  it('pins a featured resource into its own Key document band', async () => {
     publicList.mockResolvedValue({
       items: [file({ id: 'a', title: 'Ordinary guidance' }), file({ id: 'b', title: 'Flagship policy', featured: true })],
       categories: [],
     })
     renderPage()
 
-    const key = await screen.findByRole('region', { name: 'Key Content' })
-    expect(within(key).getByText('Flagship policy')).toBeInTheDocument()
+    const key = await screen.findByRole('region', { name: 'Key document' })
+    // By heading: the drawn cover repeats the title as decoration.
+    expect(within(key).getByRole('heading', { name: 'Flagship policy' })).toBeInTheDocument()
     expect(within(key).queryByText('Ordinary guidance')).not.toBeInTheDocument()
 
     const all = screen.getByRole('region', { name: 'All resources' })
@@ -150,10 +151,22 @@ describe('ResourcesPage', () => {
 
     await screen.findByText('A policy')
 
-    await userEvent.selectOptions(screen.getByLabelText('Filter by category'), 'report')
+    const tabs = screen.getByRole('group', { name: 'Filter by category' })
+    await userEvent.click(within(tabs).getByRole('button', { name: /^reports/i }))
 
     await waitFor(() => expect(screen.queryByText('A policy')).not.toBeInTheDocument())
     expect(screen.getByText('A report')).toBeInTheDocument()
+    expect(within(tabs).getByRole('button', { name: /^reports/i })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('offers a tab only for categories that hold something', async () => {
+    // A tab that always leads to nothing is a dead end.
+    renderPage()
+    await screen.findByText('State Social Protection Policy')
+
+    const tabs = screen.getByRole('group', { name: 'Filter by category' })
+    expect(within(tabs).getByRole('button', { name: /^policies/i })).toBeInTheDocument()
+    expect(within(tabs).queryByRole('button', { name: /^reports/i })).not.toBeInTheDocument()
   })
 
   it('says nothing matched the filters rather than that the library is empty', async () => {
@@ -163,12 +176,20 @@ describe('ResourcesPage', () => {
     await userEvent.type(screen.getByLabelText('Search resources'), 'zzzzz')
 
     expect(await screen.findByText(/no resources match your filters/i)).toBeInTheDocument()
+
+    // And one click gets the visitor back to everything.
+    await userEvent.click(screen.getByRole('button', { name: /clear search and filters/i }))
+    expect(screen.getByText('State Social Protection Policy')).toBeInTheDocument()
+    expect(screen.getByLabelText('Search resources')).toHaveValue('')
   })
 
   it('distinguishes an empty library from a failed request', async () => {
     publicList.mockResolvedValue({ items: [], categories: [] })
     const empty = renderPage()
     expect(await screen.findByText(/nothing has been published yet/i)).toBeInTheDocument()
+    // Nothing to search or filter, so neither control is offered; a way home is.
+    expect(screen.queryByLabelText('Search resources')).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /back to the home page/i })).toHaveAttribute('href', '/')
     empty.unmount()
 
     // A failed request must NOT read as "the State publishes nothing".
@@ -177,6 +198,21 @@ describe('ResourcesPage', () => {
 
     expect(await screen.findByText(/could not be loaded/i)).toBeInTheDocument()
     expect(screen.queryByText(/nothing has been published yet/i)).not.toBeInTheDocument()
+
+    // Retrying asks again rather than sending the visitor away.
+    publicList.mockResolvedValue({ items: [file()], categories: [] })
+    await userEvent.click(screen.getByRole('button', { name: /try again/i }))
+    expect(await screen.findByText('State Social Protection Policy')).toBeInTheDocument()
+  })
+
+  it('points the header section links back at the landing page', async () => {
+    // From here "#about" would point at nothing; it must go to the home page's section.
+    renderPage()
+    await screen.findByText('State Social Protection Policy')
+
+    const header = screen.getByRole('banner')
+    expect(within(header).getByRole('link', { name: 'About' })).toHaveAttribute('href', '/#about')
+    expect(within(header).getByRole('link', { name: 'Resources' })).toHaveAttribute('aria-current', 'page')
   })
 
   it('needs no authenticated session to render', async () => {

@@ -2,14 +2,15 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { useLocation, useNavigate } from 'react-router-dom'
-import { ArrowRight, ShieldCheck } from 'lucide-react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { ArrowLeft, ArrowRight, ShieldCheck } from 'lucide-react'
 import { BrandMark } from '@/components/BrandMark/BrandMark'
 import { Button } from '@/components/Button/Button'
 import { TextField } from '@/components/Field/TextField'
 import { authApi } from '@/lib/api/authApi'
 import type { MfaEnrollment } from '@/lib/api/authApi'
 import { useAuth } from '@/lib/auth/AuthProvider'
+import { JIGAWA_LGAS, JIGAWA_VIEWBOX, STATE_CAPITAL } from '@/features/public/jigawaLgas'
 import { ApiError } from '@/types/api'
 import { isMfaRequired, isMfaSetupRequired, isTokenResponse } from '@/types/auth'
 import styles from './Login.module.css'
@@ -115,26 +116,49 @@ export function LoginPage() {
   return (
     <div className={styles.page}>
       <aside className={styles.brand}>
-        <div className={styles.brandTop}>
-          <BrandMark size={64} />
-          <span className={styles.brandWord}>JIG-SPOTS</span>
+        <p className={styles.govLine}>An official website of the Jigawa State Government</p>
+        <Link to="/" className={styles.wordmark}>
+          <BrandMark size={40} />
+          <span className={styles.wordmarkText}>
+            <strong>JIG-SPOTS</strong>
+            <span className={styles.wordmarkSub}>Social Protection Operations and Tracking System</span>
+          </span>
+        </Link>
+
+        <div className={styles.brandBody}>
+          {/* Decorative: the landing page's LGA outline, with no data on it. */}
+          <svg
+            className={styles.map}
+            viewBox={JIGAWA_VIEWBOX}
+            preserveAspectRatio="xMinYMid meet"
+            aria-hidden="true"
+            focusable="false"
+          >
+            {JIGAWA_LGAS.map((lga) => (
+              <path key={lga.name} d={lga.d} data-capital={lga.name === STATE_CAPITAL || undefined} />
+            ))}
+          </svg>
+          <p className={styles.headline}>One social protection register for every agency in Jigawa State</p>
+          <p className={styles.brandFoot}>
+            The shared register every MDA works from, so the same person is not enrolled twice and
+            the MDA that registered them keeps ownership.
+          </p>
         </div>
-        <h1 className={styles.headline}>
-          Coordinated social protection for <span className={styles.accentText}>Jigawa State</span>.
-        </h1>
-        <p className={styles.brandFoot}>
-          The shared register every MDA works from, so the same person is not enrolled twice and
-          the MDA that registered them keeps ownership.
-        </p>
+
+        <Link to="/" className={styles.backLink}>
+          <ArrowLeft size={16} strokeWidth={1.75} aria-hidden="true" />
+          Back to the home page
+        </Link>
       </aside>
 
       <main className={styles.formSide}>
         {step === 'credentials' && (
           <form className={styles.form} onSubmit={onSubmitCredentials} noValidate>
             <div className={styles.heading}>
-              <span className="eyebrow">01 · Sign in</span>
-              <h2 className={styles.title}>Welcome back</h2>
-              <p className={styles.subtitle}>Sign in to your JIG-SPOTS account.</p>
+              <h1 className={styles.title}>Staff sign in</h1>
+              <p className={styles.subtitle}>
+                For officers of the ministries, departments and agencies that use JIG-SPOTS
+              </p>
             </div>
 
             {formError && (
@@ -164,14 +188,21 @@ export function LoginPage() {
             <Button type="submit" size="lg" fullWidth loading={isSubmitting} rightIcon={ArrowRight}>
               Sign in
             </Button>
+
+            <div className={styles.notes}>
+              <p>
+                <strong>Forgotten your password?</strong> Ask your JIG-SPOTS administrator to reset
+                it.
+              </p>
+              <p>Only authorised staff may sign in. Every sign-in is recorded.</p>
+            </div>
           </form>
         )}
 
         {step === 'challenge' && (
           <form className={styles.form} onSubmit={onSubmitChallenge} noValidate>
             <div className={styles.heading}>
-              <span className="eyebrow">02 · Verification</span>
-              <h2 className={styles.title}>Two-factor check</h2>
+              <h1 className={styles.title}>Two-factor check</h1>
               <p className={styles.subtitle}>
                 {useRecovery
                   ? 'Enter one of your saved recovery codes.'
@@ -217,8 +248,7 @@ export function LoginPage() {
         {step === 'setup' && enrollment && (
           <form className={styles.form} onSubmit={onSubmitSetup} noValidate>
             <div className={styles.heading}>
-              <span className="eyebrow">02 · Set up MFA</span>
-              <h2 className={styles.title}>Secure your account</h2>
+              <h1 className={styles.title}>Secure your account</h1>
               <p className={styles.subtitle}>
                 Your role requires two-factor authentication. Add this key to your authenticator app,
                 then enter the code it shows.

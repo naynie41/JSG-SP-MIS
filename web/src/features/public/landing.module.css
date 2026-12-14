@@ -1,28 +1,30 @@
-/* =============================================================================
-   Public landing page (unauthenticated).
-
-   Built entirely from theme.css tokens — no hex, no off-palette value (DESIGN.md §8.2).
-   The rules that shape it:
-
-   • Lime is scarce (§1, §8.6). It appears on the two Login pills, the wordmark badge,
-     and as a hairline on the dark bands. Nothing else competes.
-   • Text on lime is --ink, never white (§2 contrast rules).
-   • Forest bands carry --bg text; mint bands carry --ink text.
-   • Mono uppercase eyebrows are the structural device (§1).
-   • Motion is restrained and reduced-motion is honoured (§6).
-
-   This is a public document, not a dashboard: wide measure-limited prose, one idea per
-   band, alternating paper / mint / forest so the page has rhythm without decoration.
-   ============================================================================= */
+/*
+ * Public pages: the landing page, and the header and footer the Resources page shares.
+ *
+ * Built from the product's own tokens so a citizen and an officer recognise the same
+ * system. The chrome stays quiet (forest, paper, one lime accent); the colour and detail
+ * go into the hero's map and the drawing of the duplicate check.
+ *
+ * Text on forest uses the three tints below, which are not in theme.css because only
+ * the public pages put long copy on a dark ground.
+ */
 
 .page {
-  /* Header crest size. The hero's negative margin is derived from it, so the two
-     cannot drift; change it here and both follow. */
-  --landing-mark-size: 44px;
+  --on-dark: #e4e8d8; /* body copy on forest */
+  --on-dark-muted: #b9c2a3; /* secondary copy on forest */
+  --rule-dark: rgba(255, 255, 255, 0.12);
+  --wrap: 1200px;
 
+  min-height: 100vh;
   background: var(--bg);
   color: var(--ink);
   font-family: var(--font-body);
+}
+
+.wrap {
+  max-width: var(--wrap);
+  margin: 0 auto;
+  padding: 0 var(--space-6);
 }
 
 .skipLink {
@@ -31,7 +33,7 @@
   top: calc(var(--space-4) * -4);
   z-index: 100;
   padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-sm);
   background: var(--accent);
   color: var(--ink);
   font-weight: 600;
@@ -45,60 +47,53 @@
 /* ------------------------------------------------------------------- header */
 
 .header {
-  position: sticky;
-  top: 0;
-  z-index: 50;
-  /* Transparent over the hero so the photograph is not boxed in at the top. */
-  background: transparent;
-  transition: background-color var(--transition), border-color var(--transition);
-  border-bottom: 1px solid transparent;
-}
-.header[data-solid='true'] {
-  background: var(--forest);
-  border-bottom-color: var(--forest-2);
+  position: relative;
+  z-index: 10;
+  color: #fff;
 }
 
-.headerInner {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: var(--space-3) var(--space-5);
+.govStrip {
+  background: var(--forest-deep);
+  color: var(--on-dark-muted);
+  font-size: var(--fs-label);
+}
+.govStrip .wrap {
   display: flex;
   align-items: center;
-  gap: var(--space-5);
+  justify-content: space-between;
+  gap: var(--space-4);
+  min-height: 36px;
+}
+.govStrip strong {
+  color: #fff;
+  font-weight: 500;
+}
+
+.headerBar {
+  background: var(--forest);
+  border-bottom: 1px solid var(--rule-dark);
+}
+.headerInner {
+  max-width: var(--wrap);
+  margin: 0 auto;
+  padding: 0 var(--space-6);
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  height: 72px;
 }
 
 .wordmark {
   display: inline-flex;
   align-items: center;
   gap: var(--space-3);
+  margin-right: auto;
+  color: #fff;
   text-decoration: none;
-  color: var(--bg);
-  border-radius: var(--radius-sm);
 }
-/*
- * The crest in the header. 44px, not the 34px the old lettermark used: the artwork
- * is a map containing an eagle, two horses, a shield and a banner, and below about
- * 40px those collapse into a smudge that reads as noise beside the wordmark rather
- * than as a mark.
- *
- * The size is a variable because the hero pulls itself up under this header by
- * exactly its height — see .hero margin-top. Hardcoding it in both places is how
- * the two silently drift apart.
- */
-.wordmarkMark {
-  /*
-   * The fallback is load-bearing. `--landing-mark-size` is declared on `.page`, so
-   * it exists only on the landing page itself — this header is also used standalone
-   * on /resources, where an unresolved var() leaves the crest at its intrinsic SVG
-   * size and it renders about 500px tall, shoving the page down a screen.
-   *
-   * The literal duplicates .page's value on purpose: the hero derives its negative
-   * margin from that one, so it is the number the two of THEM must agree on. This
-   * copy only has to be a sane standalone default.
-   */
-  width: var(--landing-mark-size, 44px);
-  height: var(--landing-mark-size, 44px);
-  flex: none;
+.wordmark:focus-visible {
+  outline: var(--focus-ring-dark);
+  outline-offset: var(--focus-offset);
 }
 .wordmarkText {
   display: grid;
@@ -106,795 +101,871 @@
 }
 .wordmarkText strong {
   font-family: var(--font-display);
+  font-size: 17px;
   font-weight: 600;
-  font-size: var(--fs-h3);
-  letter-spacing: -0.01em;
 }
 .wordmarkSub {
-  font-family: var(--font-mono);
+  margin-top: 2px;
   font-size: var(--fs-caption);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  opacity: 0.75;
+  color: var(--on-dark-muted);
 }
 
-.nav {
-  margin-left: auto;
-}
 .navList {
   display: flex;
-  align-items: center;
   gap: var(--space-5);
-  list-style: none;
   margin: 0;
   padding: 0;
+  list-style: none;
 }
 .navLink {
-  color: var(--bg);
-  text-decoration: none;
+  display: block;
+  padding: var(--space-1) 0;
+  border-bottom: 2px solid transparent;
+  color: var(--on-dark);
   font-size: var(--fs-ui);
-  padding: var(--space-2) 0;
-  border-bottom: 1px solid transparent;
-  transition: border-color var(--transition);
+  text-decoration: none;
+  transition: color var(--transition), border-color var(--transition);
 }
-.navLink:hover {
-  border-bottom-color: var(--accent);
+.navLink:hover,
+.navLink[aria-current='page'] {
+  color: #fff;
+  border-color: var(--accent);
+}
+.navLink:focus-visible {
+  outline: var(--focus-ring-dark);
+  outline-offset: var(--focus-offset);
 }
 
 .headerActions {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
+}
+.headerLogin {
+  white-space: nowrap;
 }
 
 .menuButton {
   display: none;
   align-items: center;
   justify-content: center;
-  /* 44px minimum tap target (§6). */
-  width: 44px;
-  height: 44px;
-  border: 1px solid var(--forest-2);
-  border-radius: var(--radius-full);
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--rule-dark);
+  border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--bg);
+  color: #fff;
   cursor: pointer;
+}
+.menuButton:focus-visible {
+  outline: var(--focus-ring-dark);
+  outline-offset: var(--focus-offset);
 }
 
 .mobileNav {
-  display: none;
-  background: var(--forest);
-  border-top: 1px solid var(--forest-2);
-  padding: var(--space-3) var(--space-5) var(--space-5);
+  border-top: 1px solid var(--rule-dark);
+  padding: var(--space-2) var(--space-5) var(--space-4);
 }
 .mobileNav ul {
-  list-style: none;
   margin: 0;
   padding: 0;
-  display: grid;
+  list-style: none;
 }
 .mobileNavLink {
   display: block;
-  padding: var(--space-4) 0;
-  color: var(--bg);
+  padding: var(--space-3) 0;
+  color: var(--on-dark);
   text-decoration: none;
-  font-size: var(--fs-body);
-  border-bottom: 1px solid var(--forest-2);
+}
+.mobileNavLink:hover {
+  color: #fff;
 }
 
 /* --------------------------------------------------------------------- hero */
 
 .hero {
   position: relative;
-  isolation: isolate;
-  min-height: min(78vh, 680px);
-  display: grid;
-  align-items: center;
-  /* Pulled under the transparent sticky header. */
-  margin-top: calc(-1 * (var(--landing-mark-size) + var(--space-3) * 2 + 2px));
-  padding: var(--space-8) var(--space-5) var(--space-8);
-  padding-top: calc(var(--space-8) * 2);
-  background: var(--forest);
-  color: var(--bg);
   overflow: hidden;
+  background: var(--forest);
+  color: #fff;
 }
-
-/* The gradient the hero ships with: a finished treatment, not a grey placeholder. */
+/* A faint survey grid behind the map only, fading out before it reaches the copy. */
 .hero::before {
   content: '';
   position: absolute;
   inset: 0;
-  z-index: -2;
-  background:
-    radial-gradient(120% 90% at 12% 8%, var(--forest-2) 0%, transparent 58%),
-    radial-gradient(90% 70% at 92% 100%, var(--forest-2) 0%, transparent 62%),
-    var(--forest);
-}
-
-.heroImage {
-  position: absolute;
-  inset: 0;
-  z-index: -2;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-/* Legibility overlay — the reason a photograph can sit under this copy at all. */
-.heroOverlay {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: linear-gradient(
-    100deg,
-    color-mix(in srgb, var(--forest) 94%, transparent) 0%,
-    color-mix(in srgb, var(--forest) 82%, transparent) 46%,
-    color-mix(in srgb, var(--forest) 62%, transparent) 100%
-  );
-}
-.hero[data-has-image='false'] .heroOverlay {
-  /* Without a photograph the gradient below is already dark; a second veil would only
-     flatten it. */
-  background: linear-gradient(100deg, color-mix(in srgb, var(--forest) 35%, transparent) 0%, transparent 70%);
+  background-image: radial-gradient(rgba(255, 255, 255, 0.1) 1px, transparent 1.2px);
+  background-size: 20px 20px;
+  mask-image: radial-gradient(ellipse 55% 70% at 82% 35%, #000 10%, transparent 70%);
+  pointer-events: none;
 }
 
 .heroInner {
-  max-width: 1200px;
-  width: 100%;
+  position: relative;
+  max-width: var(--wrap);
   margin: 0 auto;
-  /* Copy left, crest right. `auto` on the second track lets the crest take its
-     intrinsic size and give the rest back, rather than a fixed split that would
-     strand the heading in a narrow column on mid-size screens. */
+  padding: 72px var(--space-6) 96px;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
+  grid-template-columns: 5fr 6fr;
   gap: var(--space-7);
-}
-
-.heroCopy {
-  min-width: 0;
-}
-
-.heroCrest {
-  /* Scales with the viewport between the stacking breakpoint and the max width, so
-     it never overpowers the heading on a laptop nor shrinks to a token on a wide
-     monitor. The upper bound is the artwork's natural size — past that it softens. */
-  width: clamp(180px, 26vw, 360px);
-  height: auto;
-  justify-self: end;
-}
-
-@media (max-width: 900px) {
-  .heroInner {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  /* Hidden, not shrunk. At phone width the crest either crowds the heading or
-     becomes an unreadable smudge; the sticky header carries it at every size. */
-  .heroCrest {
-    display: none;
-  }
-}
-
-.eyebrow {
-  margin: 0 0 var(--space-4);
-  font-family: var(--font-mono);
-  font-size: var(--fs-caption);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--accent);
+  align-items: center;
 }
 
 .heroTitle {
   margin: 0;
-  max-width: 16ch;
   font-family: var(--font-display);
-  font-weight: 700;
-  font-size: clamp(2.4rem, 6vw, var(--fs-display));
-  line-height: 1.03;
+  font-size: 50px;
+  font-weight: 500;
+  line-height: 1.08;
   letter-spacing: -0.02em;
-  text-wrap: balance;
+  color: #fff;
 }
-
 .heroLead {
   margin: var(--space-5) 0 0;
-  max-width: 54ch;
-  font-size: var(--fs-body-lg);
-  line-height: 1.55;
-  color: var(--bg);
-  opacity: 0.88;
+  max-width: 500px;
+  font-size: 19px;
+  line-height: 1.6;
+  color: var(--on-dark);
 }
-
 .heroActions {
   display: flex;
-  align-items: center;
   flex-wrap: wrap;
-  gap: var(--space-5);
-  margin-top: var(--space-7);
+  align-items: center;
+  gap: var(--space-4) var(--space-5);
+  margin-top: 36px;
 }
 .heroSecondary {
-  color: var(--bg);
-  font-size: var(--fs-body);
-  text-decoration: none;
-  border-bottom: 1px solid var(--forest-2);
-  padding-bottom: 2px;
-  transition: border-color var(--transition);
+  color: #fff;
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: rgba(255, 255, 255, 0.35);
+  text-underline-offset: 5px;
+  transition: text-decoration-color var(--transition);
 }
 .heroSecondary:hover {
-  border-bottom-color: var(--accent);
+  text-decoration-color: #fff;
+}
+.heroSecondary:focus-visible {
+  outline: var(--focus-ring-dark);
+  outline-offset: var(--focus-offset);
+}
+.heroNote {
+  margin: 40px 0 0;
+  padding-top: 20px;
+  max-width: 480px;
+  border-top: 1px solid var(--rule-dark);
+  font-size: var(--fs-ui);
+  color: var(--on-dark-muted);
+}
+
+.heroStage {
+  position: relative;
+  padding-bottom: var(--space-2);
+}
+
+.mapFigure {
+  margin: 0 0 0 72px;
+}
+.mapSvg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.mapAreas path {
+  fill: var(--forest-2);
+  stroke: var(--forest);
+  stroke-width: 1.6;
+  transition: fill var(--transition);
+}
+.mapAreas path:hover {
+  fill: #56672a;
+}
+.mapAreas path[data-capital] {
+  fill: var(--accent);
+}
+.mapLabels text {
+  font: 500 9px var(--font-body);
+  fill: rgba(228, 232, 216, 0.55);
+  text-anchor: middle;
+  pointer-events: none;
+}
+.mapLabels text[data-capital] {
+  fill: var(--forest);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+.mapCaption {
+  margin-top: var(--space-2);
+  font-size: var(--fs-label);
+  color: var(--on-dark-muted);
+  text-align: right;
+}
+
+/* The duplicate check, drawn over the empty south-west of the map. */
+.checkWrap {
+  position: absolute;
+  left: 0;
+  bottom: var(--space-2);
+}
+.check {
+  width: 264px;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.12),
+    0 16px 40px rgba(0, 0, 0, 0.3);
+}
+.checkHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border);
+  font: 500 var(--fs-ui) var(--font-display);
+  color: var(--forest);
+}
+.checkHeadMeta {
+  font: 400 11px var(--font-mono);
+  color: var(--text-muted);
+}
+.checkFields {
+  display: grid;
+  grid-template-columns: 56px 1fr;
+  gap: 6px var(--space-3);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--fs-label);
+}
+.checkFields dt {
+  color: var(--text-muted);
+}
+.checkFields dd {
+  margin: 0;
+}
+.checkMono {
+  font-family: var(--font-mono);
+  font-size: var(--fs-caption);
+  letter-spacing: 0.04em;
+}
+.checkResult {
+  margin: 0 var(--space-3) var(--space-3);
+  padding: 10px var(--space-3);
+  border-radius: 8px;
+  background: var(--warning-soft);
+  color: var(--warning-ink);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.checkResult strong {
+  display: block;
+  margin-bottom: 2px;
+  font-weight: 600;
+}
+.checkActions {
+  display: flex;
+  gap: var(--space-2);
+  padding: 0 var(--space-3) var(--space-3);
+}
+.checkActions span {
+  flex: 1;
+  padding: 7px 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  color: var(--forest);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: center;
+}
+.checkActions .checkPrimary {
+  border-color: var(--forest);
+  background: var(--forest);
+  color: #fff;
+}
+.checkCaption {
+  margin: var(--space-2) 0 0;
+  font-size: var(--fs-caption);
+  color: var(--on-dark-muted);
 }
 
 /* ----------------------------------------------------------------- sections */
 
 .section,
-.sectionMint {
-  padding: clamp(var(--space-8), 9vw, calc(var(--space-8) * 1.75)) var(--space-5);
+.sectionWhite,
+.sectionDark {
+  padding: 96px 0;
 }
-.section {
-  background: var(--bg);
+.sectionWhite {
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
 }
-.sectionMint {
-  background: var(--surface-mint);
-}
-
-.sectionInner {
-  max-width: 1200px;
-  margin: 0 auto;
-}
-
-.eyebrowDark {
-  margin: 0 0 var(--space-4);
-  font-family: var(--font-mono);
-  font-size: var(--fs-caption);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--text-muted-strong);
+.sectionDark {
+  background: var(--forest);
+  color: #fff;
 }
 
+.sectionHead {
+  display: grid;
+  grid-template-columns: 380px 1fr;
+  gap: var(--space-8);
+}
+.sectionNumber {
+  display: block;
+  margin-bottom: var(--space-3);
+  font: 400 var(--fs-label) var(--font-mono);
+  color: var(--forest-2);
+}
 .sectionTitle {
   margin: 0;
-  max-width: 22ch;
   font-family: var(--font-display);
-  font-weight: 600;
-  font-size: clamp(var(--fs-h2), 3.6vw, var(--fs-h1));
-  line-height: 1.14;
-  letter-spacing: -0.015em;
+  font-size: 30px;
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
   color: var(--forest);
-  text-wrap: balance;
 }
-
 .sectionLead {
-  margin: var(--space-5) 0 0;
-  max-width: 68ch;
+  margin: 0;
+  max-width: 640px;
   font-size: var(--fs-body-lg);
   line-height: 1.6;
   color: var(--text-muted-strong);
 }
-
-.sectionNote {
-  margin: var(--space-6) 0 0;
+.sectionBody {
+  margin: var(--space-7) 0 0 444px;
 }
-
-.textLink {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  color: var(--forest);
-  font-weight: 500;
-  text-decoration: none;
-  border-bottom: 1px solid var(--border-strong);
-  padding-bottom: 2px;
-  transition: border-color var(--transition);
-}
-.textLink:hover {
-  border-bottom-color: var(--forest);
-}
-
-/* ------------------------------------------------------- 3. three pillars */
-
-.pillars {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: var(--space-6);
-  list-style: none;
-  margin: var(--space-7) 0 0;
-  padding: 0;
-}
-.pillar {
-  display: grid;
-  gap: var(--space-3);
-  align-content: start;
-  padding-top: var(--space-5);
-  border-top: 2px solid var(--forest);
-}
-.pillarIcon {
-  color: var(--forest);
-}
-.pillarTitle {
-  margin: 0;
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: var(--fs-h2);
-  letter-spacing: -0.01em;
-  color: var(--forest);
-}
-.pillarBody {
-  margin: 0;
-  font-size: var(--fs-body);
-  line-height: 1.6;
+.sideNote {
+  margin: var(--space-4) 0 0;
+  max-width: 320px;
+  font-size: 15px;
   color: var(--text-muted-strong);
 }
 
-/* --------------------------------------------------- 4. capability cards */
+.sectionDark .sectionNumber {
+  color: var(--accent);
+}
+.sectionDark .sectionTitle {
+  color: #fff;
+}
+.sectionDark .sectionLead {
+  color: var(--on-dark);
+}
 
-.capabilities {
+/* About: three verbs as a ledger under a heavy rule. */
+.pillars {
   display: grid;
-  /* Capped at three: five cards over four columns strand the fifth alone. */
-  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
-  max-width: 960px;
-  gap: var(--space-4);
-  list-style: none;
-  margin: var(--space-7) 0 0;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 0;
   padding: 0;
+  list-style: none;
+  border-top: 2px solid var(--forest);
 }
-.capability {
+.pillars li {
+  padding: var(--space-5) var(--space-5) 0 0;
+}
+.pillars li + li {
+  padding-left: var(--space-5);
+  border-left: 1px solid var(--border);
+}
+.pillars p {
+  margin: 0;
+  font-size: 15px;
+  color: var(--text-muted-strong);
+}
+.pillarTitle {
+  margin: 0 0 var(--space-2);
+  font: 500 19px var(--font-display);
+  color: var(--forest);
+}
+
+/* What it provides: a definition list in rows. */
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--border-strong);
+}
+.rows li {
   display: grid;
-  gap: var(--space-3);
-  align-content: start;
-  padding: var(--space-5);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  box-shadow: var(--elev-sm);
+  grid-template-columns: 260px 1fr;
+  gap: var(--space-6);
+  align-items: center;
+  padding: 20px 0;
+  border-bottom: 1px solid var(--border);
 }
-.capabilityIcon {
+.rows p {
+  margin: 0;
+  max-width: 600px;
+  color: var(--text-muted-strong);
+}
+.rowTitle {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0;
+  font: 500 17px var(--font-display);
+  color: var(--forest);
+}
+
+.iconTile {
   display: grid;
   place-items: center;
+  flex: none;
   width: 40px;
   height: 40px;
   border-radius: var(--radius-md);
   background: var(--surface-mint);
   color: var(--forest);
 }
-.capabilityTitle {
-  margin: 0;
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: var(--fs-h3);
-  color: var(--ink);
-}
-.capabilityBody {
-  margin: 0;
-  font-size: var(--fs-ui);
-  line-height: 1.6;
-  color: var(--text-muted-strong);
-}
 
-/* --------------------------------------------------------- 5. how it works */
-
+/* How it works: five nodes on a dashed line, delivery in lime. */
 .steps {
+  position: relative;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: var(--space-5);
-  list-style: none;
-  margin: var(--space-7) 0 0;
+  grid-template-columns: repeat(5, 1fr);
+  margin: var(--space-8) 0 0;
   padding: 0;
-  counter-reset: none;
+  list-style: none;
 }
-.step {
-  display: grid;
-  gap: var(--space-3);
-  align-content: start;
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--border-strong);
+.steps::before {
+  content: '';
+  position: absolute;
+  top: 19px;
+  left: 20px;
+  right: 20%;
+  height: 2px;
+  background: repeating-linear-gradient(90deg, #5d6f2c 0 8px, transparent 8px 14px);
 }
-.stepNumber {
-  font-family: var(--font-mono);
-  font-size: var(--fs-caption);
-  letter-spacing: 0.14em;
-  color: var(--forest);
+.steps li {
+  position: relative;
+  padding-right: 28px;
 }
-.stepTitle {
+.steps p {
   margin: 0;
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: var(--fs-h3);
-  line-height: 1.25;
-  color: var(--ink);
+  font-size: 15px;
+  color: var(--on-dark-muted);
 }
-.stepBody {
-  margin: 0;
-  font-size: var(--fs-ui);
-  line-height: 1.6;
-  color: var(--text-muted-strong);
-}
-
-/* ------------------------------------------------ 6. illustrative diagram */
-
-.mapFigure {
-  margin: var(--space-7) 0 0;
-}
-.mapSvg {
-  display: block;
-  width: 100%;
-  max-width: 720px;
-  height: auto;
-}
-.mapNode {
-  fill: var(--surface-mint-2);
-  stroke: var(--forest-2);
-  stroke-width: 1;
-  opacity: 0.9;
-}
-/* A fixed decorative cycle. These tones encode nothing — see IllustrativeMap.tsx. */
-.mapNode[data-tone='1'] {
-  fill: var(--forest);
-  opacity: 0.85;
-}
-.mapNode[data-tone='2'] {
-  fill: var(--forest-2);
-  opacity: 0.75;
-}
-
-
-.mapLegend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3) var(--space-5);
-  list-style: none;
-  margin: var(--space-5) 0 0;
-  padding: 0;
-  font-size: var(--fs-label);
-  color: var(--text-muted-strong);
-}
-.mapLegend li {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-.mapSwatch {
-  width: 12px;
-  height: 12px;
-  flex: none;
-  border-radius: var(--radius-swatch);
-  background: var(--surface-mint-2);
-  border: 1px solid var(--forest-2);
-}
-.mapSwatch[data-tone='2'] {
-  background: var(--forest-2);
-}
-.mapSwatch[data-tone='1'] {
-  background: var(--forest);
-}
-
-.mapCaption {
-  max-width: 62ch;
-  margin: var(--space-4) 0 0;
-  font-size: var(--fs-label);
-  line-height: 1.55;
-  color: var(--text-muted-strong);
-}
-
-/* ------------------------------------------------------- 7. grievance flow */
-
-.flow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  list-style: none;
-  margin: var(--space-6) 0 0;
-  padding: 0;
-}
-.flowStage {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-.flowLabel {
-  display: inline-flex;
-  align-items: center;
-  padding: var(--space-2) var(--space-4);
-  border-radius: var(--radius-full);
-  background: var(--surface-mint);
-  color: var(--forest);
-  font-size: var(--fs-label);
-  font-weight: 500;
-}
-.flowArrow {
-  color: var(--text-muted-strong);
-}
-
-/* ---------------------------------------------------------- 8. stakeholders */
-
-.stakeholders {
-  display: grid;
-  /* Two up: four over three columns would strand the fourth. */
-  grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
-  max-width: 980px;
-  gap: var(--space-6);
-  list-style: none;
-  margin: var(--space-7) 0 0;
-  padding: 0;
-}
-.stakeholder {
-  display: flex;
-  gap: var(--space-4);
-  align-items: start;
-}
-.stakeholderIcon {
+.stepNode {
   display: grid;
   place-items: center;
   width: 40px;
   height: 40px;
-  flex: none;
-  border-radius: var(--radius-full);
-  background: var(--surface-mint);
+  border: 2px solid #5d6f2c;
+  border-radius: 50%;
+  background: var(--forest);
+  color: var(--accent);
+  font: 400 var(--fs-label) var(--font-mono);
+}
+.steps li[data-highlight] .stepNode {
+  border-color: var(--accent);
+  background: var(--accent);
   color: var(--forest);
 }
-.stakeholderTitle {
-  margin: 0 0 var(--space-2);
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: var(--fs-h3);
-  color: var(--ink);
+.stepTitle {
+  margin: 20px 0 var(--space-2);
+  font: 500 17px var(--font-display);
+  color: #fff;
 }
-.stakeholderBody {
+
+/* Across the state. */
+.lgaCard {
+  padding: var(--space-5) 28px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.lgaList {
   margin: 0;
-  font-size: var(--fs-ui);
-  line-height: 1.6;
+  padding: 0;
+  list-style: none;
+  columns: 3;
+  column-gap: var(--space-6);
+}
+.lgaList li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 15px;
+  break-inside: avoid;
+}
+.lgaList li[data-capital] {
+  color: var(--forest);
+  font-weight: 600;
+}
+.lgaTag {
+  font: 400 11px var(--font-mono);
+  color: var(--forest-2);
+}
+.lgaAside {
+  margin: var(--space-5) 0 0;
+  max-width: 520px;
+  padding-left: var(--space-4);
+  border-left: 2px solid var(--accent);
+  font-size: 15px;
   color: var(--text-muted-strong);
 }
+.lgaAside strong {
+  display: block;
+  margin-bottom: 6px;
+  font: 500 15px var(--font-display);
+  color: var(--forest);
+}
 
-/* --------------------------------------------------- 9. questions people ask */
-
-/* A rule-separated list rather than a stack of cards. Nine cards would read as nine
-   competing objects; nine rules read as one list you scan down, which is what an FAQ
-   is for. The measure is wider than a card's but still capped — an answer running the
-   full 1200px would be unreadable. */
-.faqs {
-  list-style: none;
-  max-width: 88ch;
-  margin: var(--space-7) 0 0;
+/* Grievance redress: a route with stops; the JIG-SPOTS stop is the lime one. */
+.route {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  margin: 0;
   padding: 0;
-  border-top: 1px solid var(--border);
+  list-style: none;
+}
+.route::before {
+  content: '';
+  position: absolute;
+  top: 11px;
+  left: 12px;
+  right: 12px;
+  height: 2px;
+  background: var(--forest-2);
+}
+.route li {
+  position: relative;
+  padding: 44px var(--space-4) 0 0;
+}
+.route li::before {
+  content: '';
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--forest-2);
+  border-radius: 50%;
+  background: var(--surface);
+}
+.route li[data-system]::before {
+  top: -4px;
+  left: -4px;
+  width: 28px;
+  height: 28px;
+  border-color: var(--forest);
+  background: var(--accent);
+}
+.route li:last-child::before {
+  background: var(--forest-2);
+}
+.route p {
+  margin: var(--space-1) 0 0;
+  font-size: var(--fs-ui);
+  line-height: 1.5;
+  color: var(--text-muted-strong);
+}
+.routeTitle {
+  margin: 0;
+  font: 500 var(--fs-body) var(--font-display);
+  color: var(--forest);
+}
+
+/* Who uses it. */
+.audiences {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.audiences li {
+  padding: var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.audiences p {
+  margin: 0;
+  font-size: 15px;
+  color: var(--text-muted-strong);
+}
+.audienceTitle {
+  margin: var(--space-4) 0 var(--space-2);
+  font: 500 var(--fs-h3) var(--font-display);
+  color: var(--forest);
+}
+
+/* Questions. */
+.faqs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--border-strong);
 }
 .faq {
   border-bottom: 1px solid var(--border);
 }
-
 .faqQuestion {
   display: flex;
-  align-items: center;
   justify-content: space-between;
   gap: var(--space-5);
-  padding: var(--space-5) 0;
-  cursor: pointer;
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: var(--fs-h3);
-  line-height: 1.35;
-  color: var(--forest);
-  /* Both of these remove the browser's own disclosure triangle — Firefox honours
-     `list-style`, WebKit needs its pseudo-element. Ours is .faqChevron, which sits on
-     the right where the eye returns after reading the question. */
+  padding: 20px 0;
   list-style: none;
+  cursor: pointer;
+  font: 500 17px var(--font-display);
+  color: var(--forest);
 }
 .faqQuestion::-webkit-details-marker {
   display: none;
 }
-.faqQuestion:hover {
-  color: var(--forest-2);
-}
-
-/* Drawn from two borders rather than imported as an icon: it inherits the question's
-   colour for free, so the hover state needs no second rule. */
-.faqChevron {
+.faqQuestion::after {
+  content: '+';
   flex: none;
-  width: 9px;
-  height: 9px;
-  border-right: 2px solid currentColor;
-  border-bottom: 2px solid currentColor;
-  transform: translateY(-3px) rotate(45deg);
-  transition: transform var(--transition);
+  font: 400 22px/1 var(--font-body);
+  color: var(--text-muted);
 }
-.faq[open] .faqChevron {
-  transform: translateY(2px) rotate(-135deg);
+.faq[open] .faqQuestion::after {
+  content: '−';
 }
-
+.faqQuestion:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
 .faqAnswer {
-  display: grid;
-  justify-items: start;
-  gap: var(--space-4);
-  max-width: 68ch;
-  padding: 0 0 var(--space-6);
+  padding-bottom: 20px;
 }
 .faqAnswer p {
   margin: 0;
-  font-size: var(--fs-body);
-  line-height: 1.65;
+  max-width: 680px;
   color: var(--text-muted-strong);
 }
 
-/* --------------------------------------------------------------- 10. CTA band */
-
-.cta {
-  padding: clamp(var(--space-8), 9vw, calc(var(--space-8) * 1.5)) var(--space-5);
-  background: var(--forest);
-  color: var(--bg);
-}
-.ctaInner {
-  max-width: 1200px;
-  margin: 0 auto;
-  display: grid;
-  justify-items: start;
-  gap: var(--space-5);
-}
-.ctaTitle {
-  margin: 0;
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: clamp(var(--fs-h1), 4.5vw, 44px);
-  line-height: 1.1;
-  letter-spacing: -0.02em;
-}
-.ctaLead {
-  margin: 0;
-  max-width: 58ch;
-  font-size: var(--fs-body-lg);
-  line-height: 1.6;
-  opacity: 0.88;
-}
-.ctaNote {
+.textLink {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
-  margin: 0;
-  font-size: var(--fs-label);
-  color: var(--bg);
-  opacity: 0.75;
+  gap: 6px;
+  margin-top: var(--space-3);
+  color: var(--forest);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 4px;
+  transition: text-decoration-color var(--transition);
+}
+.textLink:hover {
+  text-decoration-color: var(--forest);
 }
 
-/* ------------------------------------------------------------------ footer */
+/* Staff sign in, as a letterhead. */
+.access {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-7);
+  align-items: center;
+  padding: var(--space-7) 56px;
+  border-radius: var(--radius-lg);
+  background: var(--forest);
+  color: #fff;
+}
+.access > :not(.accessWatermark) {
+  position: relative;
+}
+.accessWatermark {
+  position: absolute;
+  right: 180px;
+  top: 50%;
+  transform: translateY(-50%);
+  opacity: 0.07;
+  filter: grayscale(1) brightness(3);
+  pointer-events: none;
+}
+.accessTitle {
+  margin: 0;
+  font: 500 30px var(--font-display);
+  color: #fff;
+}
+.accessLead {
+  margin: var(--space-3) 0 0;
+  max-width: 600px;
+  color: var(--on-dark);
+}
+.accessNote {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-4) 0 0;
+  font-size: var(--fs-label);
+  color: var(--on-dark-muted);
+}
+
+/* ------------------------------------------------------------------- footer */
 
 .footer {
-  background: var(--ink);
-  color: var(--bg);
+  --on-dark: #e4e8d8;
+  --on-dark-muted: #b9c2a3;
+  --rule-dark: rgba(255, 255, 255, 0.12);
+  --wrap: 1200px;
+
+  background: var(--forest-deep);
+  color: var(--on-dark-muted);
+  font-size: var(--fs-ui);
 }
-.footerInner {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: var(--space-8) var(--space-5) var(--space-7);
+.footerTop {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
-  gap: var(--space-7);
-}
-.footerBrand {
-  display: grid;
-  gap: var(--space-4);
-  justify-items: start;
+  grid-template-columns: 2fr 1fr 1fr;
+  gap: var(--space-8);
+  padding: 56px 0 40px;
 }
 .footerAbout {
-  margin: 0;
-  max-width: 46ch;
-  font-size: var(--fs-ui);
-  line-height: 1.65;
-  opacity: 0.72;
-}
-.footerGroup ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: var(--space-3);
+  margin: var(--space-4) 0 0;
+  max-width: 420px;
 }
 .footerHeading {
-  margin: 0 0 var(--space-4);
-  font-family: var(--font-mono);
-  font-size: var(--fs-caption);
-  font-weight: 400;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  opacity: 0.72;
+  margin: 0 0 var(--space-3);
+  font: 500 var(--fs-ui) var(--font-display);
+  color: #fff;
+}
+.footerList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.footerList li {
+  padding: var(--space-1) 0;
 }
 .footerLink {
-  color: var(--bg);
-  font-size: var(--fs-ui);
+  color: var(--on-dark-muted);
   text-decoration: none;
-  opacity: 0.86;
-  transition: opacity var(--transition);
 }
 .footerLink:hover {
-  opacity: 1;
+  color: #fff;
   text-decoration: underline;
 }
-
 .footerBase {
-  border-top: 1px solid color-mix(in srgb, var(--bg) 14%, transparent);
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: 20px 0;
+  border-top: 1px solid var(--rule-dark);
+  font-size: var(--fs-label);
 }
 .footerBase p {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: var(--space-5);
-  font-size: var(--fs-label);
-  opacity: 0.62;
+  margin: 0;
 }
 
-/* ------------------------------------------------------------------- focus */
+/* ------------------------------------------------------------- small screens */
 
-/* One visible focus treatment for every interactive element on the page (§6).
-   `summary` is in the list because it is focusable and operable by keyboard but is
-   neither an <a> nor a <button>, so the two selectors below would have skipped the
-   FAQ questions entirely and left a keyboard user with no visible position. */
-.page a:focus-visible,
-.page summary:focus-visible,
-.page button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
-  border-radius: var(--radius-sm);
-}
-/* On lime, an accent ring would disappear into the button. */
-.hero a:focus-visible,
-.cta a:focus-visible {
-  outline-color: var(--bg);
-}
-
-/* ------------------------------------------------------------ no scroll reveal
-
-   A scroll-linked entrance was built here and removed. Two reasons, both about reading:
-
-   • With `animation-timeline: view()` a section is only fully opaque once it is well
-     into the viewport, so a heading sits visible-but-washed-out for the whole time a
-     reader is first looking at it. Content you can see and cannot read is worse than
-     content that simply arrives.
-   • Any render without a scroll position — print, PDF, a full-page capture — freezes
-     every below-the-fold section at opacity 0, so the page renders blank.
-
-   DESIGN.md §6 asks for restrained motion and no marketing-style animation. The motion
-   that remains is interaction feedback: the header solidifying, hover and focus states.
-   ----------------------------------------------------------------------------------- */
-
-@media (prefers-reduced-motion: reduce) {
-  .skipLink,
-  .faqChevron {
-    transition: none;
+@media (max-width: 1100px) {
+  .navList {
+    gap: var(--space-4);
   }
-}
-
-/* -------------------------------------------------------------- responsive */
-
-@media (max-width: 900px) {
-  .footerInner {
-    grid-template-columns: 1fr 1fr;
-  }
-  .footerBrand {
-    grid-column: 1 / -1;
-  }
-}
-
-@media (max-width: 768px) {
-  .nav,
-  .headerLogin {
+  .wordmarkSub {
     display: none;
+  }
+}
+
+@media (max-width: 960px) {
+  .wrap,
+  .headerInner {
+    padding: 0 20px;
+  }
+  .govStripAside,
+  .nav {
+    display: none;
+  }
+  .headerInner {
+    gap: var(--space-4);
   }
   .menuButton {
     display: inline-flex;
   }
-  .headerActions {
-    margin-left: auto;
-  }
-  .mobileNav {
-    display: block;
-  }
-  .hero {
-    min-height: 0;
-    padding-top: calc(var(--space-8) * 1.5);
-  }
-  .heroActions {
-    gap: var(--space-4);
-  }
-  .footerInner {
+
+  .heroInner {
     grid-template-columns: 1fr;
     gap: var(--space-6);
+    padding: var(--space-7) 20px var(--space-8);
+  }
+  .heroTitle {
+    font-size: 34px;
+  }
+  .mapFigure {
+    margin: 0;
+  }
+  .mapLabels {
+    display: none;
+  }
+  .checkWrap {
+    position: static;
+    margin-top: var(--space-5);
+  }
+  .check {
+    width: 100%;
+  }
+
+  .section,
+  .sectionWhite,
+  .sectionDark {
+    padding: var(--space-8) 0;
+  }
+  .sectionHead,
+  .audiences,
+  .footerTop {
+    grid-template-columns: 1fr;
+    gap: var(--space-6);
+  }
+  .sectionBody {
+    margin-left: 0;
+  }
+  .pillars {
+    grid-template-columns: 1fr;
+  }
+  .pillars li,
+  .pillars li + li {
+    padding: 20px 0;
+    border-left: 0;
+  }
+  .pillars li + li {
+    border-top: 1px solid var(--border);
+  }
+  .rows li {
+    grid-template-columns: 1fr;
+    gap: var(--space-2);
+  }
+  .steps,
+  .route {
+    grid-template-columns: 1fr;
+    gap: var(--space-5);
+  }
+  .steps::before,
+  .route::before {
+    display: none;
+  }
+  .route li {
+    padding: 0 0 0 40px;
+  }
+  .lgaList {
+    columns: 2;
+  }
+  .access {
+    grid-template-columns: 1fr;
+    padding: var(--space-6) var(--space-5);
+  }
+  .accessWatermark {
+    right: -60px;
+  }
+  .footerBase {
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+}
+
+@media (max-width: 480px) {
+  .headerLogin {
+    display: none;
   }
 }
