@@ -133,7 +133,7 @@ describe('protected routing', () => {
     renderWithProviders(<App />, '/users')
 
     // Login screen is shown instead of the protected content.
-    expect(await screen.findByText('Welcome back')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Staff sign in' })).toBeInTheDocument()
     expect(screen.getByLabelText('Email')).toBeInTheDocument()
   })
 
