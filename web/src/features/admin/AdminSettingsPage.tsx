@@ -11,6 +11,7 @@ import { Spinner } from '@/components/Spinner/Spinner'
 import { Tabs } from '@/components/Tabs/Tabs'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { usePermissionMatrix, useUpdateRolePermissions } from '@/features/access/hooks'
+import { ChangePasswordPanel } from '@/features/mda/MdaSettingsPage'
 import type { MatrixPermission, MatrixRole } from '@/features/access/types'
 import { useAdminSettings, useBroadcast } from './hooks'
 import type { SettingRow } from './types'
@@ -423,6 +424,7 @@ export function AdminSettingsPage() {
                 <p className={styles.muted}>Editing the permission matrix needs the role edit permission.</p>
               ),
             },
+            { id: 'password', label: 'Your password', content: <ChangePasswordPanel /> },
           ]}
         />
       )}

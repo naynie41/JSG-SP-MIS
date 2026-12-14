@@ -35,7 +35,7 @@ class AuditQueryService
         'security' => [
             'auth.login', 'auth.login_failed', 'auth.logout', 'auth.account_locked',
             'mfa.enrolled', 'mfa.disabled', 'mfa.challenge_failed',
-            'user.mfa_reset', 'user.password_reset_forced',
+            'user.mfa_reset', 'user.password_reset_forced', 'user.password_reset_cli',
         ],
         // Permission / access-grant changes (Phase 1 + cross-MDA sharing).
         'permission' => [

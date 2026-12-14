@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Mock } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
@@ -8,6 +8,7 @@ import { ToastProvider } from '@/components/Toast/ToastProvider'
 import { AdminSettingsPage } from './AdminSettingsPage'
 import { adminApi } from './api'
 import { accessApi } from '@/features/access/api'
+import { authApi } from '@/lib/api/authApi'
 import type { AdminSettings } from './types'
 import type { PermissionMatrix } from '@/features/access/types'
 
@@ -18,11 +19,17 @@ vi.mock('@/features/access/api', () => ({
   accessApi: { matrix: vi.fn(), updateRolePermissions: vi.fn() },
 }))
 
+vi.mock('@/lib/api/authApi', () => ({
+  authApi: { changePassword: vi.fn() },
+}))
+
 const perms = { value: [] as string[] }
+const logout = vi.fn()
 vi.mock('@/lib/auth/AuthProvider', () => ({
   useAuth: () => ({
     user: { role: { key: 'system_administrator' }, name: 'Admin' },
     hasPermission: (p: string) => perms.value.includes(p),
+    logout,
   }),
 }))
 
@@ -265,5 +272,25 @@ describe('Admin console — Settings', () => {
 
     expect(await screen.findByText(/needs the role edit permission/i)).toBeInTheDocument()
     expect(matrix).not.toHaveBeenCalled()
+  })
+
+  /* ----------------------------------------------------------- own password */
+
+  it('lets the administrator change their own password', async () => {
+    const changePassword = authApi.changePassword as Mock
+    changePassword.mockResolvedValue({})
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('Application name')
+
+    await user.click(screen.getByRole('tab', { name: /your password/i }))
+    const panel = screen.getByRole('tabpanel')
+    await user.type(within(panel).getByLabelText('Current password'), 'OldPass123!x')
+    await user.type(within(panel).getByLabelText('New password'), 'NewPass456!y')
+    await user.type(within(panel).getByLabelText('Confirm new password'), 'NewPass456!y')
+    await user.click(within(panel).getByRole('button', { name: 'Change password' }))
+
+    await waitFor(() => expect(changePassword).toHaveBeenCalledWith('OldPass123!x', 'NewPass456!y'))
+    await waitFor(() => expect(logout).toHaveBeenCalled())
   })
 })

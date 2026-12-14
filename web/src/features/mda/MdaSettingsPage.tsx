@@ -109,7 +109,7 @@ function PreferencesPanel() {
  * still decides — `POST /auth/mfa/disable` exists and is still refused for a role whose
  * MFA is mandatory — this screen simply no longer asks the question.
  */
-function SecurityPanel() {
+export function ChangePasswordPanel() {
   const { logout } = useAuth()
   const toast = useToast()
 
@@ -231,7 +231,7 @@ export function MdaSettingsPage() {
         items={[
           { id: 'profile', label: 'Profile', content: <ProfilePanel /> },
           { id: 'preferences', label: 'Preferences', content: <PreferencesPanel /> },
-          { id: 'security', label: 'Security', content: <SecurityPanel /> },
+          { id: 'security', label: 'Security', content: <ChangePasswordPanel /> },
         ]}
       />
 

@@ -246,4 +246,86 @@ class ForcedPasswordChangeTest extends TestCase
 
         $this->assertFalse((bool) $created->must_change_password);
     }
+
+    // ------------------------------------------------- admin reset from the CLI
+
+    public function test_reset_admin_password_command_lets_a_locked_out_admin_back_in(): void
+    {
+        $this->admin->forceFill([
+            'must_change_password' => true,
+            'failed_login_attempts' => 5,
+            'locked_until' => now()->addHour(),
+        ])->save();
+        $liveToken = $this->token($this->admin);
+
+        $this->artisan('spmis:reset-admin-password', ['email' => $this->admin->email])
+            ->expectsQuestion('New password (min 12 chars, not a breached password)', 'N3w!AdminPassw0rd')
+            ->expectsQuestion('Confirm new password', 'N3w!AdminPassw0rd')
+            ->assertExitCode(0);
+
+        $admin = $this->admin->fresh();
+        $this->assertTrue(Hash::check('N3w!AdminPassw0rd', $admin->password));
+        $this->assertFalse((bool) $admin->must_change_password);
+        $this->assertFalse($admin->isLocked());
+        $this->assertDatabaseHas('audit_log', ['action' => 'user.password_reset_cli', 'entity_id' => $admin->id]);
+
+        $this->app['auth']->forgetGuards();
+        $this->withToken($liveToken)->getJson('/api/v1/auth/me')->assertUnauthorized();
+    }
+
+    public function test_reset_admin_password_command_refuses_non_admins_and_bad_passwords(): void
+    {
+        $original = $this->officer->password;
+
+        // Everyone else is reset by an administrator in the console.
+        $this->artisan('spmis:reset-admin-password', ['email' => $this->officer->email])
+            ->assertExitCode(1);
+        $this->assertSame($original, $this->officer->fresh()->password);
+
+        $adminPassword = $this->admin->password;
+        $this->artisan('spmis:reset-admin-password', ['email' => $this->admin->email])
+            ->expectsQuestion('New password (min 12 chars, not a breached password)', 'N3w!AdminPassw0rd')
+            ->expectsQuestion('Confirm new password', 'Different!Passw0rd')
+            ->assertExitCode(1);
+        $this->assertSame($adminPassword, $this->admin->fresh()->password);
+    }
+
+    public function test_reset_admin_mfa_command_clears_mfa_for_re_enrolment(): void
+    {
+        $this->admin->forceFill([
+            'mfa_enabled' => true,
+            'mfa_secret' => 'JBSWY3DPEHPK3PXP',
+            'mfa_recovery_codes' => ['code-1', 'code-2'],
+        ])->save();
+        $password = $this->admin->password;
+        $liveToken = $this->token($this->admin);
+
+        $this->artisan('spmis:reset-admin-mfa', ['email' => $this->admin->email])
+            ->expectsConfirmation("Reset MFA for {$this->admin->email}? They will set up a new authenticator at next sign-in.", 'yes')
+            ->assertExitCode(0);
+
+        $admin = $this->admin->fresh();
+        $this->assertFalse((bool) $admin->mfa_enabled);
+        $this->assertNull($admin->mfa_secret);
+        $this->assertNull($admin->mfa_recovery_codes);
+        $this->assertSame($password, $admin->password);
+        $this->assertDatabaseHas('audit_log', ['action' => 'user.mfa_reset', 'entity_id' => $admin->id]);
+
+        $this->app['auth']->forgetGuards();
+        $this->withToken($liveToken)->getJson('/api/v1/auth/me')->assertUnauthorized();
+    }
+
+    public function test_reset_admin_mfa_command_refuses_non_admins_and_a_declined_prompt(): void
+    {
+        $this->artisan('spmis:reset-admin-mfa', ['email' => $this->officer->email])
+            ->assertExitCode(1);
+
+        $this->admin->forceFill(['mfa_enabled' => true, 'mfa_secret' => 'JBSWY3DPEHPK3PXP'])->save();
+
+        $this->artisan('spmis:reset-admin-mfa', ['email' => $this->admin->email])
+            ->expectsConfirmation("Reset MFA for {$this->admin->email}? They will set up a new authenticator at next sign-in.", 'no')
+            ->assertExitCode(1);
+
+        $this->assertTrue((bool) $this->admin->fresh()->mfa_enabled);
+    }
 }
