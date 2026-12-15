@@ -19,16 +19,16 @@
 }
 
 .menu {
-  position: absolute;
-  top: calc(100% + var(--space-1));
-  right: 0;
+  position: fixed;
   min-width: 200px;
+  max-width: calc(100vw - var(--space-4));
+  text-align: left;
   background-color: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   box-shadow: var(--elev-md);
   padding: var(--space-1);
-  z-index: 50;
+  z-index: 950; /* above the sticky top bar */
 }
 
 .item {
@@ -61,10 +61,4 @@
 .danger:hover:not(:disabled),
 .danger:focus-visible {
   background-color: var(--danger-soft);
-}
-
-.separator {
-  height: 1px;
-  background-color: var(--border);
-  margin: var(--space-1) 0;
 }

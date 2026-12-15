@@ -20,11 +20,13 @@ interface UserFormModalProps {
   open: boolean
   onClose: () => void
   user?: ManagedUser | null
+  /** Role to start a new account with, e.g. 'development_partner'. */
+  roleKey?: string
 }
 
 const KNOWN_FIELDS = ['name', 'email', 'role_id', 'mda_id', 'password', 'password_confirmation'] as const
 
-export function UserFormModal({ open, onClose, user }: UserFormModalProps) {
+export function UserFormModal({ open, onClose, user, roleKey }: UserFormModalProps) {
   const isEdit = Boolean(user)
   const { hasPermission } = useAuth()
 
@@ -35,7 +37,8 @@ export function UserFormModal({ open, onClose, user }: UserFormModalProps) {
   const [formError, setFormError] = useState<string | null>(null)
 
   // The user resource exposes role by key; resolve it to an id once roles load.
-  const currentRoleId = user?.role ? (roles.find((r) => r.key === user.role?.key)?.id ?? '') : ''
+  const startKey = user?.role?.key ?? roleKey
+  const currentRoleId = roles.find((r) => r.key === startKey)?.id ?? ''
 
   // Whether an MDA applies is a property of the ROLE, read from `/roles` so the
   // client never keeps its own list of which roles are MDA-scoped — one list on the
@@ -115,7 +118,7 @@ export function UserFormModal({ open, onClose, user }: UserFormModalProps) {
     <Modal
       open={open}
       onClose={onClose}
-      title={isEdit ? 'Edit user' : 'Create user'}
+      title={isEdit ? 'Edit user' : 'New user'}
       footer={
         <>
           <Button variant="tertiary" onClick={onClose} disabled={isSubmitting}>

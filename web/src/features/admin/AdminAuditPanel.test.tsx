@@ -3,8 +3,8 @@ import type { Mock } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { MemoryRouter } from 'react-router-dom'
-import { AdminAuditPage } from './AdminAuditPage'
+import { ToastProvider } from '@/components/Toast/ToastProvider'
+import { AdminAuditPanel } from './AdminAuditPanel'
 import { adminApi } from './api'
 import type { AuditEntry } from './types'
 
@@ -47,14 +47,14 @@ function renderPage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter>
-        <AdminAuditPage />
-      </MemoryRouter>
+      <ToastProvider>
+        <AdminAuditPanel />
+      </ToastProvider>
     </QueryClientProvider>,
   )
 }
 
-describe('Admin console — Audit & Security (read-only over the immutable log)', () => {
+describe('Settings: the audit log (read only over the immutable log)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     perms.value = ['dashboard.view', 'reporting.export']
@@ -63,11 +63,11 @@ describe('Admin console — Audit & Security (read-only over the immutable log)'
 
   /* ---------------------------------------------------------------- rendering */
 
-  it('lists audit events with actor, category, entity, IP and chain position', async () => {
+  it('lists who did what, from where, with the record number', async () => {
     renderPage()
 
-    expect(await screen.findByText('Auth login failed')).toBeInTheDocument()
-    expect(screen.getByText('Security')).toBeInTheDocument()
+    expect(await screen.findByText('Sign-in failed')).toBeInTheDocument()
+    expect(screen.getByText('MDA A')).toBeInTheDocument()
     expect(screen.getByText(/Ada Officer/)).toBeInTheDocument()
     expect(screen.getByText('10.0.0.1')).toBeInTheDocument()
     expect(screen.getByText('42')).toBeInTheDocument()
@@ -77,7 +77,7 @@ describe('Admin console — Audit & Security (read-only over the immutable log)'
 
   it('shows changed FIELD NAMES only — never recorded values', async () => {
     const { container } = renderPage()
-    await screen.findByText('Auth login failed')
+    await screen.findByText('Sign-in failed')
 
     // The names of what changed are shown...
     expect(screen.getByText('email, password, status')).toBeInTheDocument()
@@ -85,7 +85,6 @@ describe('Admin console — Audit & Security (read-only over the immutable log)'
     // ...and the surface exposes no value payloads at all.
     const text = container.textContent ?? ''
     expect(text).not.toMatch(/@example|hunter2|S3cret/)
-    expect(screen.getByText(/recorded values never leave the server/i)).toBeInTheDocument()
   })
 
   /* ------------------------------------------------------------------ filters */
@@ -93,9 +92,9 @@ describe('Admin console — Audit & Security (read-only over the immutable log)'
   it('filters by category', async () => {
     const user = userEvent.setup()
     renderPage()
-    await screen.findByText('Auth login failed')
+    await screen.findByText('Sign-in failed')
 
-    await user.selectOptions(screen.getByLabelText('Category'), 'service_request')
+    await user.selectOptions(screen.getByLabelText('All activity'), 'service_request')
 
     await waitFor(() =>
       expect(auditLogs).toHaveBeenLastCalledWith(expect.objectContaining({ category: 'service_request' })),
@@ -105,22 +104,21 @@ describe('Admin console — Audit & Security (read-only over the immutable log)'
   it('filters by date range', async () => {
     const user = userEvent.setup()
     renderPage()
-    await screen.findByText('Auth login failed')
+    await screen.findByText('Sign-in failed')
 
-    await user.type(screen.getByLabelText('From'), '2026-01-01')
+    await user.type(screen.getByLabelText('From date'), '2026-01-01')
 
     await waitFor(() => expect(auditLogs).toHaveBeenLastCalledWith(expect.objectContaining({ from: '2026-01-01' })))
   })
 
-  it('searches over the action/entity only', async () => {
+  it('searches once typing pauses', async () => {
     const user = userEvent.setup()
     renderPage()
-    await screen.findByText('Auth login failed')
+    await screen.findByText('Sign-in failed')
 
-    await user.type(screen.getByLabelText('Search action or entity'), 'auth')
-    await user.click(screen.getByRole('button', { name: /^search$/i }))
+    await user.type(screen.getByLabelText('Search by person'), 'ada')
 
-    await waitFor(() => expect(auditLogs).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'auth' })))
+    await waitFor(() => expect(auditLogs).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'ada' })))
   })
 
   /* ------------------------------------------------------------------- export */
@@ -128,9 +126,9 @@ describe('Admin console — Audit & Security (read-only over the immutable log)'
   it('exports the CURRENT filtered view through the export engine', async () => {
     const user = userEvent.setup()
     renderPage()
-    await screen.findByText('Auth login failed')
+    await screen.findByText('Sign-in failed')
 
-    await user.selectOptions(screen.getByLabelText('Category'), 'security')
+    await user.selectOptions(screen.getByLabelText('All activity'), 'security')
     await user.click(screen.getByRole('button', { name: /export csv/i }))
 
     await waitFor(() =>
@@ -141,16 +139,29 @@ describe('Admin console — Audit & Security (read-only over the immutable log)'
   it('hides export without reporting.export', async () => {
     perms.value = ['dashboard.view'] // no export permission
     renderPage()
-    await screen.findByText('Auth login failed')
+    await screen.findByText('Sign-in failed')
 
     expect(screen.queryByRole('button', { name: /export csv/i })).not.toBeInTheDocument()
   })
 
   /* --------------------------------------------------------- read-only + gating */
 
+  it('tells an empty search apart from an empty log', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('Sign-in failed')
+
+    auditLogs.mockResolvedValue(page([]))
+    await user.selectOptions(screen.getByLabelText('All activity'), 'permission')
+    expect(await screen.findByText('No matches')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }))
+    expect(await screen.findByText('Nothing recorded yet')).toBeInTheDocument()
+  })
+
   it('is read-only — no mutating controls over the log', async () => {
     renderPage()
-    await screen.findByText('Auth login failed')
+    await screen.findByText('Sign-in failed')
 
     expect(
       screen.queryByRole('button', { name: /delete|edit|save|remove|purge|clear|create/i }),

@@ -74,10 +74,13 @@ export function BuilderPanel({
   initialDataset,
   /** Copy for the "counts only" reassurance, which differs per console. */
   eyebrow = 'Counts only, no personal records',
+  /** The host has already asked for the subject, and wants no explanatory lines. */
+  plain = false,
 }: {
   datasets: AdHocDataset[]
   initialDataset?: string
   eyebrow?: string
+  plain?: boolean
 }) {
   const [datasetKey, setDatasetKey] = useState(initialDataset ?? datasets[0]?.key ?? '')
   const [groupBy, setGroupBy] = useState<string[]>([])
@@ -119,14 +122,16 @@ export function BuilderPanel({
 
   return (
     <div className={styles.page}>
-      <Card titleAs="h2" title="Build a report" eyebrow={eyebrow}>
+      <Card titleAs="h2" title={plain ? dataset?.label : 'Build a report'} eyebrow={plain ? undefined : eyebrow}>
         <div className={styles.filterBar}>
-          <SelectField
-            label="Subject"
-            value={datasetKey}
-            onChange={(e) => chooseDataset(e.target.value)}
-            options={datasets.map((d) => ({ value: d.key, label: d.label }))}
-          />
+          {!plain && (
+            <SelectField
+              label="Subject"
+              value={datasetKey}
+              onChange={(e) => chooseDataset(e.target.value)}
+              options={datasets.map((d) => ({ value: d.key, label: d.label }))}
+            />
+          )}
           <SelectField
             label="Format"
             value={format}
@@ -189,7 +194,7 @@ export function BuilderPanel({
         <Card
           titleAs="h2"
           title={result.title}
-          eyebrow={`${result.row_count.toLocaleString()} row${result.row_count === 1 ? '' : 's'} · ${result.scope.label}`}
+          eyebrow={`${result.row_count.toLocaleString()} row${result.row_count === 1 ? '' : 's'}, ${result.scope.label}`}
           flush
         >
           <DataTable
@@ -208,7 +213,7 @@ export function BuilderPanel({
       )}
 
       {result && (
-        <Card titleAs="h2" title="Save for scheduling" eyebrow="Saved reports can be scheduled and delivered">
+        <Card titleAs="h2" title={plain ? 'Save this report' : 'Save for scheduling'} eyebrow={plain ? undefined : 'Saved reports can be scheduled and delivered'}>
           <div className={styles.filterBar}>
             <TextField
               label="Report name"

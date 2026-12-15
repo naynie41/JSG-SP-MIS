@@ -1,7 +1,7 @@
 /*
  * Styles for the shared reporting panels (ReportPanels.tsx).
  *
- * These were extracted from admin.module.css when the panels moved out of
+ * These were extracted from the admin console when the panels moved out of
  * AdminReportsPage so the MDA console could compose the SAME builder, schedule and
  * run views rather than grow a second copy. Values are unchanged from that origin.
  */

@@ -38,7 +38,9 @@ vi.mock('@/features/admin/api', () => {
   const page = { items: [], pagination: { page: 1, per_page: 25, total: 0, total_pages: 0 } }
   return {
     adminApi: {
-      summary: vi.fn().mockResolvedValue({}),
+      // Rejected, not `{}`: the overview shows its error state rather than reading a
+      // shape the server never sends.
+      summary: vi.fn().mockRejectedValue(new Error('not under test')),
       loginActivity: vi.fn().mockResolvedValue(page),
       organizations: vi.fn().mockResolvedValue({ organizations: [] }),
       registryRules: vi.fn().mockResolvedValue({ fields: [] }),
@@ -201,8 +203,8 @@ describe('protected routing', () => {
     // rail IS the console's sections, and the generic operator rail is replaced rather
     // than merged.
     await expectRail(
-      ['User & Access', 'Organization', 'Audit & Security'],
-      ['Dashboard', 'Coverage map'],
+      ['Users & access', 'Organizations', 'Matching rules'],
+      ['Dashboard', 'Coverage map', 'Audit & Security'],
     )
   })
 
@@ -225,7 +227,7 @@ describe('protected routing', () => {
 
       expect(await screen.findByText('Choose a new password')).toBeInTheDocument()
       // And the console they would normally land on is NOT rendered.
-      expect(screen.queryByText('User & Access')).not.toBeInTheDocument()
+      expect(screen.queryByText('Users & access')).not.toBeInTheDocument()
     })
 
     it('keeps a flagged user there even when they aim at a specific page', async () => {

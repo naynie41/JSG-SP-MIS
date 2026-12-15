@@ -226,6 +226,14 @@ export const importApi = {
   duplicates(query: DuplicateQueueQuery = {}): Promise<DuplicateQueuePage> {
     return apiRequest<DuplicateQueuePage>({ method: 'GET', url: '/beneficiaries/duplicates', params: query })
   },
+  /** The same list narrowed by file name and status, for oversight. */
+  search(params: { page: number; per_page: number; status?: string; q?: string }): Promise<Paginated<ImportBatch>> {
+    return apiRequestList<ImportBatch>({
+      method: 'GET',
+      url: '/beneficiaries/imports',
+      params: { ...params, status: params.status || undefined, q: params.q || undefined },
+    })
+  },
   list(page?: number): Promise<Paginated<ImportBatch>> {
     return apiRequestList<ImportBatch>({ method: 'GET', url: '/beneficiaries/imports', params: { page } })
   },

@@ -22,6 +22,7 @@ export function useCreateUser() {
     mutationFn: (input: CreateUserInput) => userApi.create(input),
     onSuccess: (user) => {
       qc.invalidateQueries({ queryKey: USERS_KEY })
+      qc.invalidateQueries({ queryKey: ['admin-organizations'] })
       toast.success('User created', `${user.name} was added.`)
     },
   })
@@ -34,6 +35,7 @@ export function useUpdateUser() {
     mutationFn: ({ id, input }: { id: string; input: UpdateUserInput }) => userApi.update(id, input),
     onSuccess: (user) => {
       qc.invalidateQueries({ queryKey: USERS_KEY })
+      qc.invalidateQueries({ queryKey: ['admin-organizations'] })
       toast.success('User updated', `${user.name} was saved.`)
     },
   })
@@ -46,6 +48,7 @@ export function useUserStatus() {
     mutationFn: ({ id, action }: { id: string; action: UserStatusAction }) => userApi.changeStatus(id, action),
     onSuccess: (user) => {
       qc.invalidateQueries({ queryKey: USERS_KEY })
+      qc.invalidateQueries({ queryKey: ['admin-organizations'] })
       toast.success('User updated', `${user.name} is now ${user.status}.`)
     },
     onError: () => toast.error('Action failed', 'Please try again.'),
@@ -71,6 +74,7 @@ export function useUnlockUser() {
     mutationFn: (id: string) => userApi.unlock(id),
     onSuccess: (result) => {
       qc.invalidateQueries({ queryKey: USERS_KEY })
+      qc.invalidateQueries({ queryKey: ['admin-organizations'] })
       // The server's own words: it distinguishes "was locked, now unlocked" from
       // "was not locked, attempts cleared", and the admin should hear which happened.
       toast.success('Account unlocked', result.message)
@@ -86,6 +90,7 @@ export function useResetMfa() {
     mutationFn: (id: string) => userApi.resetMfa(id),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: USERS_KEY })
+      qc.invalidateQueries({ queryKey: ['admin-organizations'] })
       toast.success('MFA reset', 'The user will re-enrol at next sign-in if required.')
     },
     onError: () => toast.error('Action failed', 'Please try again.'),

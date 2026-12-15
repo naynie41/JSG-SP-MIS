@@ -124,12 +124,12 @@ function renderPage() {
 async function openDatasetBuilder(user: ReturnType<typeof userEvent.setup>, dataset: string) {
   await user.click(await screen.findByRole('tab', { name: 'Build a report' }))
   await user.selectOptions(
-    await screen.findByLabelText(/what are you reporting on/i),
+    await screen.findByLabelText('Report on'),
     dataset,
   )
 }
 
-describe('Admin console — Reports', () => {
+describe('Admin console: Reports', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     perms.value = ['reporting.view', 'reporting.export']
@@ -147,7 +147,7 @@ describe('Admin console — Reports', () => {
     renderPage()
     await user.click(await screen.findByRole('tab', { name: 'Build a report' }))
 
-    const picker = await screen.findByLabelText(/what are you reporting on/i)
+    const picker = await screen.findByLabelText('Report on')
     expect(within(picker).getByRole('option', { name: 'Users & access' })).toBeInTheDocument()
     expect(within(picker).getByRole('option', { name: 'Audit events' })).toBeInTheDocument()
     expect(within(picker).getByRole('option', { name: 'Import batches' })).toBeInTheDocument()
@@ -160,7 +160,7 @@ describe('Admin console — Reports', () => {
     await user.click(await screen.findByRole('tab', { name: 'Build a report' }))
 
     // `benefits` came back from the server but is not an admin dataset.
-    const picker = await screen.findByLabelText(/what are you reporting on/i)
+    const picker = await screen.findByLabelText('Report on')
     expect(within(picker).queryByRole('option', { name: 'Benefits delivered' })).not.toBeInTheDocument()
   })
 
@@ -260,7 +260,7 @@ describe('Admin console — Reports', () => {
     renderPage()
     await screen.findByRole('tab', { name: 'Dashboard' })
 
-    await user.click(screen.getByRole('tab', { name: /history/i }))
+    await user.click(screen.getByRole('tab', { name: 'Exports' }))
 
     expect(await screen.findByText('Weekly access review')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /pause|resume/i })).not.toBeInTheDocument()
@@ -274,7 +274,7 @@ describe('Admin console — Reports', () => {
     renderPage()
     await screen.findByRole('tab', { name: 'Dashboard' })
 
-    await user.click(screen.getByRole('tab', { name: /history/i }))
+    await user.click(screen.getByRole('tab', { name: 'Exports' }))
     expect(await screen.findByText('Weekly access review')).toBeInTheDocument()
     expect(screen.getByText('Weekly')).toBeInTheDocument()
 
@@ -290,11 +290,11 @@ describe('Admin console — Reports', () => {
     renderPage()
     await screen.findByRole('tab', { name: 'Dashboard' })
 
-    await user.click(screen.getByRole('tab', { name: /history/i }))
+    await user.click(screen.getByRole('tab', { name: 'Exports' }))
 
     const table = await screen.findByRole('table', { name: /recent exports/i })
-    expect(within(table).getByText('ready')).toBeInTheDocument()
-    expect(within(table).getByText('failed')).toBeInTheDocument()
+    expect(within(table).getByText('Ready')).toBeInTheDocument()
+    expect(within(table).getByText('Failed')).toBeInTheDocument()
     expect(within(table).getByText('Generation timed out')).toBeInTheDocument()
 
     // Only the ready run is downloadable.

@@ -62,25 +62,12 @@ function renderPanel() {
   )
 }
 
-/**
- * Choose an organisation. The options arrive from a query, so they have to be on the
- * page before they can be selected — selecting into an empty select is a test that
- * races the fetch, not a test of the panel.
- */
-async function choose(user: ReturnType<typeof userEvent.setup>, id: string, name: string | RegExp) {
-  await screen.findByRole('option', { name })
-  await user.selectOptions(screen.getByLabelText('Organisation'), id)
-}
+const choose = async (user: ReturnType<typeof userEvent.setup>, name: RegExp) =>
+  user.click(await screen.findByRole('button', { name }))
 
-/**
- * Choose Health, then wait for its assignments to land.
- *
- * Waits on the ticked box rather than the "1 of 3 assigned" line: that line puts the
- * figure in its own element, so a text matcher spanning both is brittle in a way that
- * says nothing about the panel. A checked box is also the thing every test below reads.
- */
+/** Choose Health, then wait for the ticked box every test below reads. */
 async function chooseHealth(user: ReturnType<typeof userEvent.setup>) {
-  await choose(user, 'm1', 'Ministry of Health')
+  await choose(user, /Ministry of Health/)
   await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Health Insurance' })).toBeChecked())
 }
 
@@ -111,11 +98,22 @@ describe('Programme assignment (admin console)', () => {
     })
   })
 
-  it('asks for nothing until an organisation is chosen', async () => {
+  it('opens on the first MDA', async () => {
     renderPanel()
 
-    expect(await screen.findByText(/choose an organisation/i)).toBeInTheDocument()
-    expect(forMda).not.toHaveBeenCalled()
+    expect(await screen.findByRole('button', { name: /Ministry of Health/ })).toHaveAttribute('aria-pressed', 'true')
+    await waitFor(() => expect(forMda).toHaveBeenCalledWith('m1'))
+  })
+
+  it('finds an MDA by name', async () => {
+    const user = userEvent.setup()
+    renderPanel()
+    await screen.findByRole('button', { name: /Ministry of Health/ })
+
+    await user.type(screen.getByLabelText('Find an MDA'), 'save')
+
+    expect(screen.getByRole('button', { name: /Save the Children/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Ministry of Health/ })).toBeNull()
   })
 
   it('shows what the organisation is assigned, out of the whole catalogue', async () => {
@@ -137,8 +135,7 @@ describe('Programme assignment (admin console)', () => {
 
     // Provenance matters at the moment someone is about to untick a row: an inventory
     // row is a weaker claim than a decision, and 2 activities will refuse the removal.
-    expect(screen.getByText('From inventory')).toBeInTheDocument()
-    expect(screen.getByText('2 activities')).toBeInTheDocument()
+    expect(screen.getByText('From inventory, 2 activities')).toBeInTheDocument()
   })
 
   it('sends the WHOLE list, not a diff', async () => {
@@ -147,7 +144,7 @@ describe('Programme assignment (admin console)', () => {
     await chooseHealth(user)
 
     await user.click(screen.getByRole('checkbox', { name: 'School Feeding' }))
-    await user.click(screen.getByRole('button', { name: /save assignments/i }))
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
 
     // Both the one already assigned and the one just ticked. A diff would be wrong the
     // moment two administrators had this page open at once.
@@ -162,11 +159,11 @@ describe('Programme assignment (admin console)', () => {
     renderPanel()
     await chooseHealth(user)
 
-    expect(screen.getByRole('button', { name: /save assignments/i })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled()
 
     await user.click(screen.getByRole('checkbox', { name: 'School Feeding' }))
-    expect(screen.getByRole('button', { name: /save assignments/i })).toBeEnabled()
-    expect(screen.getByText(/1 to assign.*not saved yet/i)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled()
+    expect(screen.getByText('1 to add')).toBeInTheDocument()
   })
 
   it('discards an edit without saving it', async () => {
@@ -175,7 +172,7 @@ describe('Programme assignment (admin console)', () => {
     await chooseHealth(user)
 
     await user.click(screen.getByRole('checkbox', { name: 'School Feeding' }))
-    await user.click(screen.getByRole('button', { name: /discard changes/i }))
+    await user.click(screen.getByRole('button', { name: 'Discard' }))
 
     expect(screen.getByRole('checkbox', { name: 'School Feeding' })).not.toBeChecked()
     expect(setAssignments).not.toHaveBeenCalled()
@@ -189,12 +186,12 @@ describe('Programme assignment (admin console)', () => {
     await user.click(screen.getByRole('checkbox', { name: 'School Feeding' }))
 
     forMda.mockResolvedValue({ mda: { id: 'm2', name: 'Save the Children' }, programmes: [] })
-    await choose(user, 'm2', /Save the Children/)
+    await choose(user, /Save the Children/)
 
     // Without this, saving would apply Health's ticks to the partner.
     await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Health Insurance' })).not.toBeChecked())
     expect(screen.getByRole('checkbox', { name: 'School Feeding' })).not.toBeChecked()
-    expect(screen.queryByRole('button', { name: /discard changes/i })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled()
   })
 
   it('warns that an organisation with nothing assigned cannot create work', async () => {
@@ -204,7 +201,7 @@ describe('Programme assignment (admin console)', () => {
     const user = userEvent.setup()
     renderPanel()
 
-    await choose(user, 'm2', /Save the Children/)
+    await choose(user, /Save the Children/)
 
     expect(await screen.findByText(/cannot create an activity or run an import/i)).toBeInTheDocument()
   })
@@ -220,7 +217,7 @@ describe('Programme assignment (admin console)', () => {
     await chooseHealth(user)
 
     await user.click(screen.getByRole('checkbox', { name: 'Health Insurance' }))
-    await user.click(screen.getByRole('button', { name: /save assignments/i }))
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
 
     // The blocking activity is on the page, not in a toast that says "failed": it is
     // the only part of the refusal anyone can act on.

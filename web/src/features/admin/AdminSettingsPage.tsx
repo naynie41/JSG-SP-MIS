@@ -1,433 +1,181 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Lock, Save, Send } from 'lucide-react'
-import { Badge } from '@/components/Badge/Badge'
+import { useState } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import { Button } from '@/components/Button/Button'
-import { Card } from '@/components/Card/Card'
-import { Checkbox } from '@/components/Field/Checkbox'
-import { SelectField } from '@/components/Field/SelectField'
+import { LoadError, Loading, Page, Panel } from '@/components/Console'
 import { TextField } from '@/components/Field/TextField'
 import { TextareaField } from '@/components/Field/TextareaField'
-import { Spinner } from '@/components/Spinner/Spinner'
-import { Tabs } from '@/components/Tabs/Tabs'
-import { useAuth } from '@/lib/auth/AuthProvider'
-import { usePermissionMatrix, useUpdateRolePermissions } from '@/features/access/hooks'
 import { ChangePasswordPanel } from '@/features/mda/MdaSettingsPage'
-import type { MatrixPermission, MatrixRole } from '@/features/access/types'
+import { sentence } from '@/lib/utils/text'
+import { AdminAuditPanel } from './AdminAuditPanel'
 import { useAdminSettings, useBroadcast } from './hooks'
-import type { SettingRow } from './types'
-import styles from './admin.module.css'
+import type { AdminSettings, SettingRow } from './types'
+import styles from './console.module.css'
 
-function Loading({ label }: { label: string }) {
-  return (
-    <div style={{ display: 'grid', placeItems: 'center', padding: 'var(--space-8)' }}>
-      <Spinner size={24} label={label} />
-    </div>
-  )
+/** Plain wording for the values the server reports, by the key that sets each one. */
+const LABELS: Record<string, string> = {
+  APP_LOCALE: 'Language',
+  APP_DEBUG: 'Debug mode',
+  MFA_ENFORCE: 'Two-factor sign-in',
+  MFA_ISSUER: 'Name in the authenticator app',
+  MFA_RECOVERY_CODE_COUNT: 'Recovery codes per person',
+  AUTH_LOCKOUT_MAX_ATTEMPTS: 'Failed attempts before lockout',
+  AUTH_LOCKOUT_MAX_MINUTES: 'Longest lockout',
+  SESSION_IDLE_TIMEOUT_MINUTES: 'Sign out when idle for',
+  SESSION_ABSOLUTE_LIFETIME_MINUTES: 'Longest session',
+  RATE_LIMIT_EXPORTS_PER_MINUTE: 'Exports allowed per minute',
+  PRIVACY_PROCESSING_REQUIRES_CONSENT: 'Consent needed to process records',
+  PRIVACY_RETENTION_ENABLED: 'Retention rules',
+  PRIVACY_RETENTION_DELETE_HARD: 'Delete records when retention ends',
 }
 
-/** A read-only list of effective values, each naming the key that sets it. */
-function ConfigList({ rows }: { rows: SettingRow[] }) {
+const ACRONYMS = /\b(nin|bvn|lga|mda)\b/gi
+
+const CHANNELS: Record<string, string> = { in_app: 'In the app', email: 'Email', sms: 'SMS', whatsapp: 'WhatsApp' }
+
+/** '480' → '8 hours'. */
+function minutes(value: string): string {
+  const total = Number(value)
+  if (!Number.isFinite(total) || total <= 0) return value
+  const [amount, unit] = total % 60 === 0 ? [total / 60, 'hour'] : [total, 'minute']
+  return `${amount} ${unit}${amount === 1 ? '' : 's'}`
+}
+
+function show({ value, source }: SettingRow): string {
+  if (source.endsWith('_MINUTES')) return minutes(value)
+  if (value === 'Enabled') return 'On'
+  if (value === 'Disabled') return 'Off'
+  return value
+}
+
+function Pairs({ items }: { items: [string, ReactNode][] }) {
   return (
-    <dl className={styles.configList}>
-      {rows.map((row) => (
-        <div key={row.label} className={styles.configRow}>
-          <dt className={styles.configLabel}>{row.label}</dt>
-          <dd className={styles.configValue}>
-            {row.value}
-            <span className={styles.configSource}>{row.source}</span>
-          </dd>
-        </div>
-      ))}
+    <dl className={styles.pairs}>
+      {items.flatMap(([label, value]) => [<dt key={label}>{label}</dt>, <dd key={`${label} value`}>{value}</dd>])}
     </dl>
   )
 }
 
-const READ_ONLY_NOTE =
-  'Read-only. These are the values in force for this deployment. Change them where they are set, then redeploy. The console keeps no settings of its own, so it can never disagree with the running configuration.'
+/** The server sends a dash for a value this deployment does not set; there is nothing to show. */
+const rows = (list: SettingRow[]) =>
+  list
+    .filter((row) => row.value !== '—')
+    .map((row): [string, string] => [LABELS[row.source] ?? row.label, show(row)])
 
-/* --------------------------------------------------------------- general */
+const fieldNames = (keys: string[]) =>
+  sentence(keys.join(', ')).replace(ACRONYMS, (word) => word.toUpperCase())
 
-function GeneralPanel({ rows }: { rows: SettingRow[] }) {
-  return (
-    <div className={styles.page}>
-      <Card titleAs="h2" title="Deployment" eyebrow="Effective configuration">
-        <ConfigList rows={rows} />
-        <p className={styles.footnote}>{READ_ONLY_NOTE}</p>
-      </Card>
-    </div>
-  )
-}
-
-/* ------------------------------------------------------- user & security */
-
-function SecurityPanel({
-  policy,
-  mfaRoles,
-}: {
-  policy: SettingRow[]
-  mfaRoles: { key: string; name: string; requires_mfa: boolean }[]
-}) {
-  return (
-    <div className={styles.page}>
-      <Card titleAs="h2" title="Authentication & session policy" eyebrow="Effective configuration">
-        <ConfigList rows={policy} />
-        <p className={styles.footnote}>{READ_ONLY_NOTE}</p>
-      </Card>
-
-      <Card titleAs="h2" title="Multi-factor authentication by role" eyebrow="Phase 1 role property">
-        <ul className={styles.plainList}>
-          {mfaRoles.map((role) => (
-            <li key={role.key} className={styles.plainRow}>
-              <span>{role.name}</span>
-              <Badge variant={role.requires_mfa ? 'success' : 'neutral'} dot>
-                {role.requires_mfa ? 'MFA required' : 'MFA optional'}
-              </Badge>
-            </li>
-          ))}
-        </ul>
-        <p className={styles.footnote}>
-          Individual accounts are administered in User &amp; Access. This is the role-level requirement
-        </p>
-      </Card>
-    </div>
-  )
-}
-
-/* -------------------------------------------------------------- registry */
-
-function RegistryPanel({
-  identityFields,
-  nonIdentityFields,
-  privacy,
-  purposes,
-}: {
-  identityFields: string[]
-  nonIdentityFields: string[]
-  privacy: SettingRow[]
-  purposes: { key: string; label: string; gate: string }[]
-}) {
-  return (
-    <div className={styles.page}>
-      <Card titleAs="h2" title="Identity validation" eyebrow="Locked, not administrator-editable">
-        <p className={styles.groupLabel}>Identity fields</p>
-        <div className={styles.choiceRow}>
-          {identityFields.map((field) => (
-            <Badge key={field} variant="neutral" mono>
-              {field}
-            </Badge>
-          ))}
-        </div>
-        <p className={styles.groupLabel}>Other profile fields</p>
-        <div className={styles.choiceRow}>
-          {nonIdentityFields.map((field) => (
-            <Badge key={field} variant="neutral" mono>
-              {field}
-            </Badge>
-          ))}
-        </div>
-        <p className={styles.footnote}>
-          Which fields identify a person is a locked decision. It governs matching and masking everywhere, so it is
-          reported here, never offered as a control
-        </p>
-      </Card>
-
-      <Card titleAs="h2" title="Privacy & retention" eyebrow="Effective configuration">
-        <ConfigList rows={privacy} />
-        <p className={styles.groupLabel}>Consent purposes</p>
-        <ul className={styles.plainList}>
-          {purposes.map((purpose) => (
-            <li key={purpose.key} className={styles.plainRow}>
-              <span>{purpose.label}</span>
-              <Badge variant="neutral" mono>
-                {purpose.gate}
-              </Badge>
-            </li>
-          ))}
-        </ul>
-        <p className={styles.footnote}>
-          Retention and consent are DPO-owned decisions set in configuration, not console toggles
-        </p>
-      </Card>
-    </div>
-  )
-}
-
-/* --------------------------------------------------------- notifications */
-
-const CHANNEL_LABELS: Record<string, string> = {
-  in_app: 'In-app inbox',
-  email: 'Email',
-  sms: 'SMS',
-  whatsapp: 'WhatsApp',
-}
-
-function NotificationsPanel({
-  channels,
-  canBroadcast,
-}: {
-  channels: { key: string; available: boolean }[]
-  canBroadcast: boolean
-}) {
+function NotificationsPanel({ channels }: { channels: AdminSettings['notifications'] }) {
   const [subject, setSubject] = useState('')
   const [body, setBody] = useState('')
   const broadcast = useBroadcast()
 
-  return (
-    <div className={styles.page}>
-      <Card titleAs="h2" title="Delivery channels" eyebrow="Registered with the notifier">
-        <ul className={styles.plainList}>
-          {channels.map((channel) => (
-            <li key={channel.key} className={styles.plainRow}>
-              <span>{CHANNEL_LABELS[channel.key] ?? channel.key}</span>
-              <Badge variant={channel.available ? 'success' : 'neutral'} dot>
-                {channel.available ? 'available' : 'not configured'}
-              </Badge>
-            </li>
-          ))}
-        </ul>
-        <p className={styles.footnote}>
-          A channel reports its own availability. An unconfigured provider is skipped at send time rather than
-          failing silently
-        </p>
-      </Card>
-
-      {canBroadcast && (
-        <Card titleAs="h2" title="Broadcast a system notification" eyebrow="Reaches every active user">
-          <TextField
-            label="Subject"
-            value={subject}
-            placeholder="e.g. Scheduled maintenance on Saturday"
-            onChange={(e) => setSubject(e.target.value)}
-          />
-          <TextareaField
-            label="Message"
-            value={body}
-            rows={4}
-            helper="Delivered to the in-app inbox for every active user, and by email where their preferences allow."
-            onChange={(e) => setBody(e.target.value)}
-          />
-          <div className={styles.filterActions}>
-            <Button
-              leftIcon={Send}
-              disabled={subject.trim() === ''}
-              loading={broadcast.isPending}
-              onClick={() =>
-                broadcast.mutate(
-                  { subject: subject.trim(), body: body.trim() || undefined },
-                  { onSuccess: () => { setSubject(''); setBody('') } },
-                )
-              }
-            >
-              Send broadcast
-            </Button>
-          </div>
-        </Card>
-      )}
-    </div>
-  )
-}
-
-/* ----------------------------------------------------- permission matrix */
-
-/**
- * The role × module × action editor. It edits the SAME `role_permission` pivot that
- * authorization reads, so a saved change is in force immediately — there is no second
- * permission store.
- *
- * The two locks come from the server with the matrix, not from rules restated here:
- * the System Administrator column is not editable (it holds everything implicitly),
- * and a permission marked `role_grantable: false` — `export.reveal_pii` — can never be
- * bundled into a role. The server rejects either attempt regardless of the UI.
- */
-function MatrixEditor() {
-  const { data, isLoading, error } = usePermissionMatrix()
-  const update = useUpdateRolePermissions()
-  const [roleKey, setRoleKey] = useState<string>('')
-  const [selected, setSelected] = useState<Set<string>>(new Set())
-
-  const role: MatrixRole | undefined = useMemo(
-    () => data?.roles.find((r) => r.key === roleKey) ?? data?.roles.find((r) => r.editable),
-    [data, roleKey],
-  )
-
-  // Re-seed the working set whenever the selected role (or the server's copy) changes.
-  useEffect(() => {
-    if (role) setSelected(new Set(role.permissions))
-  }, [role])
-
-  if (isLoading) return <Loading label="Loading the permission matrix" />
-  if (error || !data) return <p className={styles.muted}>Could not load the permission matrix. Please try again.</p>
-
-  const byModule = new Map<string, MatrixPermission[]>()
-  for (const permission of data.permissions) {
-    const list = byModule.get(permission.module) ?? []
-    list.push(permission)
-    byModule.set(permission.module, list)
-  }
-
-  const editable = role?.editable ?? false
-  const dirty =
-    role !== undefined &&
-    (selected.size !== role.permissions.length || role.permissions.some((k) => !selected.has(k)))
-
-  function toggle(key: string) {
-    setSelected((current) => {
-      const next = new Set(current)
-      if (next.has(key)) next.delete(key)
-      else next.add(key)
-      return next
-    })
+  function send(event: FormEvent) {
+    event.preventDefault()
+    broadcast.mutate(
+      { subject: subject.trim(), body: body.trim() },
+      {
+        onSuccess: () => {
+          setSubject('')
+          setBody('')
+        },
+      },
+    )
   }
 
   return (
-    <div className={styles.page}>
-      <Card titleAs="h2" title="Permission matrix" eyebrow="Role × module × action">
-        <div className={styles.filterBar}>
-          <SelectField
-            label="Role"
-            value={role?.key ?? ''}
-            onChange={(e) => setRoleKey(e.target.value)}
-            options={data.roles.map((r) => ({
-              value: r.key,
-              label: r.editable ? r.name : `${r.name} (locked)`,
-            }))}
-          />
-        </div>
-
-        {!editable && (
-          <p className={styles.policyNote}>
-            <span className={styles.policyLabel}>Locked</span>
-            <span className={styles.policyText}>
-              The System Administrator role holds every permission implicitly. It cannot be edited, because otherwise an
-              administrator could remove their own ability to administer.
-            </span>
-          </p>
-        )}
-
-        {[...byModule.entries()].map(([module, permissions]) => (
-          <div key={module}>
-            <p className={styles.groupLabel}>{module}</p>
-            <div className={styles.choiceRow}>
-              {permissions.map((permission) => (
-                <span key={permission.key} className={styles.permCell}>
-                  <Checkbox
-                    label={permission.action_label}
-                    title={permission.description ?? permission.key}
-                    checked={selected.has(permission.key)}
-                    disabled={!editable || !permission.role_grantable}
-                    onChange={() => toggle(permission.key)}
-                  />
-                  {!permission.role_grantable && (
-                    <Badge variant="warning" dot>
-                      never granted to a role
-                    </Badge>
-                  )}
-                  {permission.role_grantable && permission.sensitive && selected.has(permission.key) && (
-                    <Badge variant="warning" dot>
-                      DPO sign-off
-                    </Badge>
-                  )}
-                </span>
-              ))}
-            </div>
-          </div>
-        ))}
-
-        <div className={styles.filterActions}>
-          <Button
-            leftIcon={editable ? Save : Lock}
-            disabled={!editable || !dirty}
-            loading={update.isPending}
-            onClick={() => role && update.mutate({ roleId: role.id, permissions: [...selected] })}
-          >
-            Save permissions
+    <div className={styles.stack}>
+      <Panel title="Message every user">
+        <form className={styles.form} onSubmit={send}>
+          <TextField label="Subject" value={subject} onChange={(event) => setSubject(event.target.value)} />
+          <TextareaField label="Message" rows={4} value={body} onChange={(event) => setBody(event.target.value)} />
+          <Button type="submit" loading={broadcast.isPending} disabled={!subject.trim() || !body.trim()}>
+            Send to all users
           </Button>
-          {editable && dirty && (
-            <Button variant="tertiary" onClick={() => role && setSelected(new Set(role.permissions))}>
-              Discard changes
-            </Button>
-          )}
-        </div>
-
-        <p className={styles.footnote}>
-          Saving writes the same role → permission mapping authorization reads, and is audited as
-          role.permissions_updated. Granting an export permission is subject to DPO sign-off under NDPA/NDPR
-        </p>
-      </Card>
+        </form>
+      </Panel>
+      <Panel title="Channels">
+        <Pairs
+          items={channels.map(({ key, available }) => [CHANNELS[key] ?? sentence(key), available ? 'On' : 'Not set up'])}
+        />
+      </Panel>
     </div>
   )
 }
 
-/* ------------------------------------------------------------------ page */
-
 /**
- * Console Settings — reached from the gear affordance, deliberately NOT a navigation
- * link (the nav is the nine governance sections).
+ * Platform settings, opened from the account menu.
  *
- * Four of the five panels are read-only projections of configuration that already
- * exists (deployment, security policy, registry rules, notification channels); the two
- * things an administrator genuinely changes here are the PERMISSION MATRIX, which
- * writes the existing RBAC pivot, and a system BROADCAST, which goes out through the
- * Phase 5 notifier. Nothing on this page stores settings of its own.
+ * The configuration shown is read only: it is what this deployment is running with, and
+ * is changed where it is set. The exceptions are a broadcast, which goes out through the
+ * existing notifier, and the administrator's own password. Role permissions live under
+ * Users & access.
  */
 export function AdminSettingsPage() {
-  const { hasPermission } = useAuth()
-  const canEditRoles = hasPermission('role.edit')
-  const { data, isLoading, error } = useAdminSettings()
+  const { data, isLoading, refetch } = useAdminSettings()
+
+  // Only the configuration tabs wait for it; the audit log and password work without it.
+  const withSettings = (content: (settings: AdminSettings) => ReactNode) => {
+    if (data) return content(data)
+    return isLoading ? <Loading label="Loading settings" /> : <LoadError what="settings" onRetry={() => void refetch()} />
+  }
 
   return (
-    <div className={styles.page}>
-      <header className={styles.pageHead}>
-        <span className={styles.eyebrow}>Administration console</span>
-        <h1 className={styles.pageTitle}>Settings</h1>
-        <p className={styles.lead}>
-          The configuration in force for this deployment, and the two controls the console owns: who holds which
-          permissions, and system-wide announcements.
-        </p>
-      </header>
-
-      {isLoading && <Loading label="Loading settings" />}
-      {error && <p className={styles.muted}>Could not load settings. Please try again.</p>}
-
-      {!isLoading && !error && data && (
-        <Tabs
-          items={[
-            { id: 'general', label: 'General', content: <GeneralPanel rows={data.general} /> },
-            {
-              id: 'security',
-              label: 'User & security',
-              content: <SecurityPanel policy={data.security.policy} mfaRoles={data.security.mfa_roles} />,
-            },
-            {
-              id: 'registry',
-              label: 'Registry',
-              content: (
-                <RegistryPanel
-                  identityFields={data.registry.identity_fields}
-                  nonIdentityFields={data.registry.non_identity_fields}
-                  privacy={data.registry.privacy}
-                  purposes={data.registry.consent_purposes}
+    <Page
+      label="Settings"
+      layout="side"
+      tabs={[
+        {
+          id: 'general',
+          label: 'General',
+          content: withSettings((s) => (
+            <Panel title="General">
+              <Pairs items={rows(s.general)} />
+            </Panel>
+          )),
+        },
+        {
+          id: 'security',
+          label: 'Sign-in policy',
+          content: withSettings((s) => (
+            <div className={styles.stack}>
+              <Panel title="Sign-in policy">
+                <Pairs items={rows(s.security.policy)} />
+              </Panel>
+              <Panel title="Two-factor by role">
+                <Pairs
+                  items={s.security.mfa_roles.map((role) => [role.name, role.requires_mfa ? 'Required' : 'Not required'])}
                 />
-              ),
-            },
-            {
-              id: 'notifications',
-              label: 'Notifications',
-              content: <NotificationsPanel channels={data.notifications} canBroadcast />,
-            },
-            {
-              id: 'permissions',
-              label: 'Permission matrix',
-              content: canEditRoles ? (
-                <MatrixEditor />
-              ) : (
-                <p className={styles.muted}>Editing the permission matrix needs the role edit permission.</p>
-              ),
-            },
-            { id: 'password', label: 'Your password', content: <ChangePasswordPanel /> },
-          ]}
-        />
-      )}
-    </div>
+              </Panel>
+            </div>
+          )),
+        },
+        {
+          id: 'registry',
+          label: 'Registry',
+          content: withSettings((s) => (
+            <div className={styles.stack}>
+              <Panel title="Checked on every record">
+                <p>{fieldNames(s.registry.identity_fields)}</p>
+              </Panel>
+              <Panel title="Privacy">
+                <Pairs
+                  items={[
+                    ...rows(s.registry.privacy),
+                    ['Consent is asked for', s.registry.consent_purposes.map((purpose) => purpose.label).join(', ') || 'Nothing'],
+                  ]}
+                />
+              </Panel>
+            </div>
+          )),
+        },
+        {
+          id: 'notifications',
+          label: 'Notifications',
+          content: withSettings((s) => <NotificationsPanel channels={s.notifications} />),
+        },
+        { id: 'audit', label: 'Audit and security', content: <AdminAuditPanel /> },
+        { id: 'password', label: 'Your password', content: <ChangePasswordPanel /> },
+      ]}
+    />
   )
 }

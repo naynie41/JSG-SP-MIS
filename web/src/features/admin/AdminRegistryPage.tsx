@@ -1,221 +1,299 @@
-import { Card } from '@/components/Card/Card'
-import { Spinner } from '@/components/Spinner/Spinner'
-import { Tabs } from '@/components/Tabs/Tabs'
-import { useAuth } from '@/lib/auth/AuthProvider'
-import { ImportListPage } from '@/features/registry/ImportListPage'
+import { useEffect, useState } from 'react'
+import { DatabaseZap, FileUp, Users } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { Badge } from '@/components/Badge/Badge'
+import { statusVariant } from '@/components/Badge/statusVariant'
+import {
+  Blank,
+  BlankPanel,
+  consoleStyles,
+  FilterSelect,
+  ListTable,
+  LoadError,
+  Loading,
+  NoAccess,
+  Page,
+  Panel,
+  Stats,
+  TwoLine,
+} from '@/components/Console'
+import type { Column } from '@/components/DataTable/DataTable'
 import { useDashboard } from '@/features/dashboard/hooks'
-import type { DashboardMetrics } from '@/features/dashboard/types'
+import { useMdas } from '@/features/mdas/hooks'
+import { useImportSearch } from '@/features/registry/hooks'
+import type { ImportBatch } from '@/features/registry/types'
+import { countText } from '@/features/reports/counts'
+import { useAuth } from '@/lib/auth/AuthProvider'
+import { formatDay } from '@/lib/utils/datetime'
+import { BarPanel, COLOR, Meters, shareOf, Split } from './charts'
+import { AgePanel, GenderSplit, GrowthPanel, HouseholdPanel, LgaPanel, SourceSplit } from './figures'
 import { useAdminSummary } from './hooks'
-import type { AdminRegistrySnapshot } from './types'
-import styles from './admin.module.css'
+import styles from './console.module.css'
 
-const num = (n: number | null | undefined): string => (n ?? 0).toLocaleString()
-const pct = (rate: number | null | undefined): string =>
-  rate === null || rate === undefined ? '—' : `${Math.round(rate * 100)}%`
+const count = (value: number | null | undefined) => (value ?? 0).toLocaleString()
 
-const titleCase = (s: string): string => s.replace(/[_-]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+/* -------------------------------------------------------------------- people */
 
-/** Labelled magnitude bars for a small categorical breakdown (counts only). */
-function BarList({ map, empty }: { map: Record<string, number>; empty: string }) {
-  const rows = Object.entries(map).sort((a, b) => b[1] - a[1])
-  const max = Math.max(1, ...rows.map(([, v]) => v))
+function PeoplePanel() {
+  const { data, isLoading, refetch } = useDashboard()
 
-  if (rows.length === 0) return <p className={styles.muted}>{empty}</p>
+  if (isLoading) return <Loading label="Loading registry" />
+  if (!data) return <LoadError what="the registry" onRetry={() => void refetch()} />
 
-  return (
-    <div className={styles.bars}>
-      {rows.map(([key, value]) => (
-        <div key={key} className={styles.barRow}>
-          <span className={styles.barLabel}>{titleCase(key)}</span>
-          <span className={styles.barTrack}>
-            <span className={styles.barFill} style={{ width: `${Math.max(2, Math.round((value / max) * 100))}%` }} />
-          </span>
-          <span className={styles.barVal}>{num(value)}</span>
-        </div>
-      ))}
-    </div>
-  )
-}
+  const { metrics } = data
+  const minimum = data.min_cell_size ?? null
+  const { beneficiaries, households } = metrics.registry
+  const population = metrics.population
 
-function Figure({ label, value, hint }: { label: string; value: string; hint?: string }) {
-  return (
-    <div className={styles.figure}>
-      <span className={styles.figureLabel}>{label}</span>
-      <span className={styles.figureValue}>{value}</span>
-      {hint && <span className={styles.figureHint}>{hint}</span>}
-    </div>
-  )
-}
-
-/** A 0..1 quality meter. */
-function Meter({ label, rate, hint }: { label: string; rate: number | null | undefined; hint?: string }) {
-  const width = rate === null || rate === undefined ? 0 : Math.max(2, Math.round(rate * 100))
-  return (
-    <div className={styles.meter}>
-      <div className={styles.meterTop}>
-        <span className={styles.meterLabel}>{label}</span>
-        <span className={styles.meterVal}>{pct(rate)}</span>
-      </div>
-      <span className={styles.meterTrack}>
-        <span className={styles.meterFill} style={{ width: `${width}%` }} />
-      </span>
-      {hint && <span className={styles.meterHint}>{hint}</span>}
-    </div>
-  )
-}
-
-/**
- * Registry statistics + DATA-SOURCE monitoring, from the scoped reporting aggregates.
- * Counts by status, provenance and area — never a beneficiary record.
- */
-function RegistryPanel({ metrics }: { metrics: DashboardMetrics }) {
-  const b = metrics.registry.beneficiaries
-  const households = metrics.registry.households
-  const pop = metrics.population
-  const hh = metrics.household_size
+  if (beneficiaries.total === 0) return <BlankPanel icon={Users} title="No one is registered yet" />
 
   return (
-    <div className={styles.page}>
-      <div className={styles.figureGrid}>
-        <Figure label="Registered individuals" value={num(b.total)} hint="deduplicated registry" />
-        <Figure label="Registered households" value={num(households?.total ?? pop?.total_households)} />
-        <Figure label="Average household size" value={hh?.average_size ? hh.average_size.toFixed(2) : '—'} />
-        <Figure label="LGAs covered" value={num(pop?.lgas_covered)} />
-        <Figure label="Wards covered" value={num(pop?.wards_covered)} />
-        <Figure
-          label="New registrations"
-          value={num(pop?.new_registrations_period)}
-          hint={`last ${num(pop?.period_days)} days`}
-        />
-      </div>
-
-      <div className={styles.demoGrid}>
-        <Card titleAs="h2" eyebrow="Registry" title="By status">
-          <BarList map={b.by_status} empty="No records yet." />
-        </Card>
-        <Card titleAs="h2" eyebrow="Data sources" title="By provenance">
-          <BarList map={b.by_source} empty="No provenance recorded." />
-        </Card>
-      </div>
-
-      <Card titleAs="h2" eyebrow="Coverage" title="By LGA">
-        <BarList map={b.by_lga} empty="No areas recorded." />
-      </Card>
-
-      <p className={styles.footnote}>
-        Aggregate counts only. Every figure is de-identified, and no beneficiary record is read here
-      </p>
-    </div>
-  )
-}
-
-/**
- * DATA-QUALITY indicators (Phase 2 completeness) and DUPLICATE-DETECTION statistics
- * (Phase 3 matching). Completeness is field PRESENCE only — NIN coverage is measured
- * from the keyed hash, never the value itself (SECURITY.md §4).
- */
-function QualityPanel({ metrics, snapshot }: { metrics: DashboardMetrics; snapshot: AdminRegistrySnapshot }) {
-  const q = metrics.registry_quality
-  const dup = metrics.duplicates
-
-  return (
-    <div className={styles.page}>
-      <Card titleAs="h2" eyebrow="Data quality" title="Completeness &amp; coverage">
-        <div className={styles.meters}>
-          <Meter label="Data completeness" rate={q?.data_completeness} hint="across captured fields" />
-          <Meter label="NIN coverage" rate={q?.nin_completeness} hint="identity linkage (hash presence)" />
-          <Meter label="Phone coverage" rate={q?.phone_completeness} />
-          <Meter label="Row validation rate" rate={snapshot.validation_rate} hint="valid import rows" />
-        </div>
-      </Card>
-
-      <div className={styles.figureGrid}>
-        <Figure label="Verified" value={num(q?.verified)} hint="status: active" />
-        <Figure label="Pending review" value={num(q?.pending)} hint="flagged" />
-        <Figure label="Suspended" value={num(q?.suspended)} />
-        <Figure label="Rows rejected" value={num(snapshot.rows_invalid)} hint={`of ${num(snapshot.rows_total)} processed`} />
-        <Figure label="Duplicate rate" value={pct(snapshot.duplicate_rate)} hint="matches ÷ records" />
-        <Figure label="Duplicates pending" value={num(snapshot.duplicates_pending)} hint="awaiting adjudication" />
-      </div>
-
-      <Card titleAs="h2" eyebrow="Duplicate detection" title="Matching outcomes">
-        {dup === null || dup === undefined ? (
-          <p className={styles.muted}>No matching activity recorded.</p>
-        ) : (
-          <div className={styles.figureGrid}>
-            <Figure label="Matches surfaced" value={num(dup.matches_surfaced)} hint="exact + probable" />
-            <Figure label="Resolved as new" value={num(dup.resolved_new)} hint="distinct person" />
-            <Figure label="Resolved as served" value={num(dup.resolved_served)} hint="linked to existing" />
-            <Figure label="Skipped" value={num(dup.resolved_skipped)} />
-          </div>
-        )}
-      </Card>
-
-      <p className={styles.footnote}>
-        Completeness measures field PRESENCE, never values · NIN coverage is read from the keyed hash · no identifiers
-        are shown in this console
-      </p>
-    </div>
-  )
-}
-
-/**
- * Registry &amp; Data Quality (console section 5) — READ-ONLY oversight that COMPOSES
- * existing data:
- *
- *  - **Registry** and **Data quality** read the scoped reporting aggregates
- *    (`/dashboard`, which resolves state-wide for an administrator) plus the console's
- *    governance snapshot — aggregate counts only, so there is no PII to mask.
- *  - **Import history** renders the existing {@link ImportListPage} in read-only mode:
- *    the same batches, statuses and validation counts an MDA sees, minus the upload
- *    panel (bulk ingestion belongs to an acting MDA — Decisions §10).
- *
- * Nothing here re-implements registry, import or matching logic.
- */
-export function AdminRegistryPage() {
-  const { hasPermission } = useAuth()
-  const canView = hasPermission('dashboard.view')
-  const { data: dashboard, isLoading: dashboardLoading } = useDashboard(undefined, canView)
-  const { data: summary, isLoading: summaryLoading } = useAdminSummary(canView)
-
-  if (!canView) {
-    return (
-      <Card>
-        <p className={styles.forbidden}>You do not have permission to view registry oversight.</p>
-      </Card>
-    )
-  }
-
-  if (dashboardLoading || summaryLoading || !dashboard || !summary) {
-    return (
-      <div style={{ display: 'grid', placeItems: 'center', padding: 'var(--space-8)' }}>
-        <Spinner size={28} label="Loading registry oversight" />
-      </div>
-    )
-  }
-
-  return (
-    <div className={styles.page}>
-      <header className={styles.pageHead}>
-        <span className={styles.eyebrow}>Administration console</span>
-        <h1 className={styles.pageTitle}>Registry &amp; Data Quality</h1>
-        <p className={styles.lead}>
-          Read-only oversight of the shared registry: size and provenance, import throughput, validation results and
-          duplicate detection. Aggregates only. Beneficiary records stay with their owning MDA.
-        </p>
-      </header>
-
-      <Tabs
+    <>
+      <Stats
+        label="Registry"
         items={[
-          { id: 'registry', label: 'Registry', content: <RegistryPanel metrics={dashboard.metrics} /> },
+          { label: 'Beneficiaries', value: countText(beneficiaries.total, minimum) },
+          { label: 'Households', value: count(households?.total) },
+          { label: 'LGAs covered', value: count(population?.lgas_covered) },
+          { label: 'Wards covered', value: count(population?.wards_covered) },
           {
-            id: 'quality',
-            label: 'Data quality',
-            content: <QualityPanel metrics={dashboard.metrics} snapshot={summary.registry} />,
+            label: `New in ${population?.period_days ?? 30} days`,
+            value: countText(population?.new_registrations_period ?? 0, minimum),
           },
-          { id: 'imports', label: 'Import history', content: <ImportListPage readOnly embedded /> },
+        ]}
+      />
+      <div className={styles.grid}>
+        <GrowthPanel points={metrics.trends?.beneficiaries_cumulative} />
+        <AgePanel metrics={metrics} minimum={minimum} />
+        <LgaPanel metrics={metrics} minimum={minimum} />
+        <div className={styles.stack}>
+          <Panel title="Where records came from">
+            <SourceSplit bySource={beneficiaries.by_source} total={beneficiaries.total} />
+          </Panel>
+          <Panel title="Women and men">
+            <GenderSplit metrics={metrics} minimum={minimum} />
+          </Panel>
+          <HouseholdPanel metrics={metrics} minimum={minimum} />
+        </div>
+      </div>
+    </>
+  )
+}
+
+/* ------------------------------------------------------------------- quality */
+
+/** Completeness is whether a field is filled in, never what it holds (SECURITY.md §4). */
+function QualityPanel() {
+  const dashboard = useDashboard()
+  const summary = useAdminSummary()
+
+  if (dashboard.isLoading || summary.isLoading) return <Loading label="Loading data quality" />
+  if (!dashboard.data || !summary.data) {
+    return (
+      <LoadError
+        what="data quality"
+        onRetry={() => {
+          void dashboard.refetch()
+          void summary.refetch()
+        }}
+      />
+    )
+  }
+
+  const { registry, registry_quality: quality, duplicates } = dashboard.data.metrics
+  const imports = summary.data.registry
+
+  if (registry.beneficiaries.total === 0 && imports.imports_total === 0) {
+    return <BlankPanel icon={DatabaseZap} title="No records to check yet" />
+  }
+
+  const served = duplicates?.resolved_served ?? 0
+  const decided = Math.max(0, imports.duplicates_resolved - served)
+  const other =
+    imports.imports_total - imports.imports_completed - imports.imports_in_progress - imports.imports_failed
+
+  return (
+    <div className={`${styles.grid} ${styles.top}`}>
+      <Panel title="How complete records are">
+        <Meters
+          rows={[
+            { label: 'All fields', rate: quality?.data_completeness },
+            { label: 'Has a NIN', rate: quality?.nin_completeness },
+            { label: 'Has a phone number', rate: quality?.phone_completeness },
+            { label: 'Imported rows accepted', rate: imports.validation_rate },
+          ]}
+        />
+      </Panel>
+      <Panel
+        title="Rows imported"
+        aside={
+          <Link to="/admin/registry?tab=imports" className={styles.link}>
+            Imports
+          </Link>
+        }
+      >
+        <Split
+          title="Rows"
+          total={imports.rows_total}
+          parts={[
+            { label: 'accepted', value: imports.rows_valid, color: COLOR.main },
+            { label: 'rejected', value: imports.rows_invalid, color: COLOR.attention },
+          ]}
+        />
+      </Panel>
+      <Panel title="Possible duplicates">
+        <Split
+          title="Found"
+          total={imports.duplicates_surfaced}
+          parts={[
+            { label: 'already registered', value: served, color: COLOR.main },
+            { label: 'decided another way', value: decided, color: COLOR.second },
+            { label: 'waiting', value: imports.duplicates_pending, color: COLOR.attention },
+          ]}
+        />
+        {imports.duplicate_rate !== null && (
+          <p className={styles.rate}>
+            <strong>{shareOf(imports.duplicate_rate, 1)}</strong> of imported rows may already be registered
+          </p>
+        )}
+      </Panel>
+      <BarPanel
+        title="Import files by status"
+        unit="files"
+        rows={[
+          { label: 'Completed', value: imports.imports_completed },
+          { label: 'In progress', value: imports.imports_in_progress },
+          { label: 'Failed', value: imports.imports_failed },
+          { label: 'Not finished', value: Math.max(0, other) },
         ]}
       />
     </div>
+  )
+}
+
+/* ------------------------------------------------------------------- imports */
+
+const STATUS_LABELS: Record<string, string> = {
+  mapping_required: 'Needs column match',
+  pending: 'Waiting',
+  processing: 'Checking',
+  preview_ready: 'Ready to review',
+  committing: 'Saving',
+  completed: 'Completed',
+  failed: 'Failed',
+}
+const PER_PAGE = 10
+
+/** Every MDA's uploads. Read only: bulk ingestion belongs to an acting MDA (Decisions §10). */
+function ImportsPanel() {
+  const { hasPermission } = useAuth()
+  const canView = hasPermission('beneficiary.view')
+  const { data: mdas } = useMdas(hasPermission('mda.view'))
+
+  const [typed, setTyped] = useState('')
+  const [q, setQ] = useState('')
+  const [status, setStatus] = useState('')
+  const [page, setPage] = useState(1)
+
+  // The server does the searching, so wait for a pause in typing.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setQ(typed.trim())
+      setPage(1)
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [typed])
+
+  const { data, isLoading, refetch } = useImportSearch({ page, per_page: PER_PAGE, status, q }, canView)
+
+  if (!canView) return <NoAccess>You do not have permission to view imports.</NoAccess>
+  if (!isLoading && !data) return <LoadError what="imports" onRetry={() => void refetch()} />
+
+  const filtered = q !== '' || status !== ''
+  const columns: Column<ImportBatch>[] = [
+    {
+      key: 'file',
+      header: 'File',
+      render: (b) => <TwoLine main={b.original_filename} sub={mdas?.find((mda) => mda.id === b.owner_mda_id)?.name} />,
+    },
+    { key: 'uploaded', header: 'Uploaded', render: (b) => formatDay(b.created_at) },
+    { key: 'rows', header: 'Rows', align: 'right', render: (b) => count(b.summary.total_rows) },
+    { key: 'valid', header: 'Valid', align: 'right', render: (b) => count(b.summary.valid_rows) },
+    { key: 'saved', header: 'Saved', align: 'right', render: (b) => count(b.summary.committed_rows) },
+    {
+      key: 'status',
+      header: 'Status',
+      render: (b) => (
+        <Badge variant={b.status === 'mapping_required' ? 'warning' : statusVariant(`batch.${b.status}`)}>
+          {STATUS_LABELS[b.status] ?? b.status}
+        </Badge>
+      ),
+    },
+  ]
+
+  return (
+    <ListTable
+      caption="Imports"
+      columns={columns}
+      rows={data?.items ?? []}
+      getRowId={(b) => b.id}
+      loading={isLoading}
+      toolbar={
+        <>
+          <input
+            type="search"
+            className={`${consoleStyles.control} ${consoleStyles.search}`}
+            placeholder="Search files"
+            aria-label="Search files"
+            value={typed}
+            onChange={(event) => setTyped(event.target.value)}
+          />
+          <FilterSelect
+            label="All statuses"
+            options={Object.entries(STATUS_LABELS).map(([value, label]) => ({ value, label }))}
+            value={status}
+            onChange={(value) => {
+              setStatus(value)
+              setPage(1)
+            }}
+          />
+        </>
+      }
+      server={{
+        page,
+        perPage: PER_PAGE,
+        total: data?.pagination?.total ?? 0,
+        onPage: setPage,
+        onClear: filtered
+          ? () => {
+              setTyped('')
+              setQ('')
+              setStatus('')
+              setPage(1)
+            }
+          : undefined,
+      }}
+      empty={<Blank icon={FileUp} title="No imports yet" />}
+    />
+  )
+}
+
+/**
+ * The shared registry, read only and in aggregate: its size, how good its records are,
+ * and the files that fed it. No beneficiary record is read here.
+ */
+export function AdminRegistryPage() {
+  const { hasPermission } = useAuth()
+  if (!hasPermission('dashboard.view')) return <NoAccess>You do not have permission to view the registry.</NoAccess>
+
+  return (
+    <Page
+      label="Registry"
+      tabs={[
+        { id: 'people', label: 'People', content: <PeoplePanel /> },
+        { id: 'quality', label: 'Data quality', content: <QualityPanel /> },
+        { id: 'imports', label: 'Imports', content: <ImportsPanel /> },
+      ]}
+    />
   )
 }

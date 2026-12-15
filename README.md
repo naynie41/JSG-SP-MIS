@@ -339,10 +339,10 @@ gated by `reporting.export` — never PII) and **role tiering** all work within 
 ### Phase Admin — System Administrator Console
 
 A governance console at **`/admin`**, gated to the **System Administrator** role
-server-side. Nine sections — Overview · User & Access · Organization · Programme Catalog
-· Registry & Data Quality · Integrations · Matching Rules & Registry Config · Audit &
-Security · Reports — plus a **Settings** page reached from the gear affordance (not a
-nav link).
+server-side. Nine pages — Overview · Users & access · Organizations · Programme catalog ·
+Registry · Matching rules · Integrations · Reports · Resource library — plus a
+**Settings** page, which holds the audit log, reached from the gear affordance (not a nav
+link).
 
 It is a **composition layer**: every section renders an existing feature module and
 drives an existing endpoint, so there is one source of truth and no duplicated logic.

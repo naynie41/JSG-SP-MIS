@@ -70,7 +70,7 @@ function renderPage() {
   )
 }
 
-describe('Admin console — Programme Catalog (composes Phase 4 / v1.3)', () => {
+describe('Admin console: Programme catalog (composes Phase 4 / v1.3)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     perms.value = ['programme.view', 'programme.create', 'programme.edit']
@@ -88,53 +88,54 @@ describe('Admin console — Programme Catalog (composes Phase 4 / v1.3)', () => 
     expect(await screen.findByText('Conditional Cash Transfer')).toBeInTheDocument()
     expect(list).toHaveBeenCalled()
     // Create comes from the existing catalog page, gated by programme.create.
-    expect(screen.getAllByRole('button', { name: /create programme/i }).length).toBeGreaterThan(0)
+    expect(screen.getByRole('button', { name: 'New programme' })).toBeInTheDocument()
   })
 
-  it('surfaces the catalog attributes an administrator configures', async () => {
+  it('shows who each programme is for, its benefit, its use and its status', async () => {
     renderPage()
-    await screen.findByText('Conditional Cash Transfer')
 
-    // Programme category (type), benefit category and status all render.
-    expect(screen.getAllByText('individual').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('active').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('cash').length).toBeGreaterThan(0)
-  })
-
-  /* ------------------------------------------------------------------ usage */
-
-  it('reports cross-MDA usage per catalog programme', async () => {
-    const user = userEvent.setup()
-    renderPage()
-    await screen.findByText('Conditional Cash Transfer')
-
-    await user.click(screen.getByRole('tab', { name: /usage across agencies/i }))
-
-    expect(await screen.findByText('MDAs running it')).toBeInTheDocument()
+    const row = await screen.findByRole('row', { name: /School Feeding/ })
+    expect(within(row).getByText('Households')).toBeInTheDocument()
+    expect(within(row).getByText('Food')).toBeInTheDocument()
+    expect(within(row).getByText('Active')).toBeInTheDocument()
 
     // One global programme, run by 2 MDAs through 3 activities.
-    const row = screen.getAllByText('Conditional Cash Transfer').at(-1)?.closest('tr')
-    expect(row).not.toBeNull()
-    expect(within(row as HTMLElement).getByText('2')).toBeInTheDocument()
-    expect(within(row as HTMLElement).getByText('3')).toBeInTheDocument()
-
-    // A programme no MDA has adopted reads as such, rather than a bare zero.
-    const unusedRow = screen.getAllByText('Unused Programme').at(-1)?.closest('tr')
-    expect(within(unusedRow as HTMLElement).getByText('not adopted')).toBeInTheDocument()
+    const shared = screen.getByRole('row', { name: /Conditional Cash Transfer/ })
+    expect(within(shared).getByText('2')).toBeInTheDocument()
+    expect(within(shared).getByText('3')).toBeInTheDocument()
   })
 
-  it('summarises catalog adoption', async () => {
+  it('reads every page of the catalogue, not only the first', async () => {
+    list.mockImplementation((params: { page?: number }) =>
+      Promise.resolve({
+        items: params.page === 2 ? [programme({ id: 'p101', name: 'The hundred-and-first' })] : catalog,
+        pagination: { page: params.page ?? 1, per_page: 100, total: 101, total_pages: 2 },
+      }),
+    )
+    renderPage()
+
+    expect(await screen.findByText('The hundred-and-first')).toBeInTheDocument()
+  })
+
+  it('finds the programmes no MDA has taken up', async () => {
     const user = userEvent.setup()
     renderPage()
     await screen.findByText('Conditional Cash Transfer')
-    await user.click(screen.getByRole('tab', { name: /usage across agencies/i }))
 
-    expect(await screen.findByText('Catalog programmes')).toBeInTheDocument()
-    expect(screen.getByText('Adopted by an MDA')).toBeInTheDocument()
-    expect(screen.getByText('1 not yet adopted')).toBeInTheDocument()
-    // 3 + 1 + 0 activities reference the catalog.
-    expect(screen.getByText('Activities referencing the catalog')).toBeInTheDocument()
-    expect(screen.getByText('4')).toBeInTheDocument()
+    await user.selectOptions(screen.getByLabelText('Used or not'), 'unused')
+
+    expect(screen.getByText('Unused Programme')).toBeInTheDocument()
+    expect(screen.queryByText('School Feeding')).not.toBeInTheDocument()
+  })
+
+  it('charts how widely programmes are used', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(await screen.findByRole('button', { name: 'Charts' }))
+
+    const used = screen.getByRole('region', { name: 'Most used programmes' })
+    expect(within(used).getByText('Conditional Cash Transfer')).toBeInTheDocument()
+    expect(within(used).queryByText('Unused Programme')).not.toBeInTheDocument()
   })
 
   /* -------------------------------------------------------- permission gating */
@@ -144,7 +145,7 @@ describe('Admin console — Programme Catalog (composes Phase 4 / v1.3)', () => 
     renderPage()
     await screen.findByText('Conditional Cash Transfer')
 
-    expect(screen.queryByRole('button', { name: /create programme/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'New programme' })).not.toBeInTheDocument()
   })
 
   /* ------------------------------------------------------ approvals (§10 rev) */
@@ -177,7 +178,7 @@ describe('Admin console — Programme Catalog (composes Phase 4 / v1.3)', () => 
     await user.click(tab)
 
     expect(await screen.findByText('Maternal Cash Support')).toBeInTheDocument()
-    expect(screen.getByText('Ministry of Health')).toBeInTheDocument()
+    expect(screen.getByText(/Ministry of Health/)).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: /approve/i }))
     await waitFor(() => expect(programmeApi.approve).toHaveBeenCalledWith('p9', undefined))

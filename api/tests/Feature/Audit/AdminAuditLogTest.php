@@ -101,6 +101,15 @@ class AdminAuditLogTest extends TestCase
 
     /* ----------------------------------------------------------------- filters */
 
+    public function test_entries_can_be_searched_by_the_name_of_the_person_who_acted(): void
+    {
+        $this->users['officer']->forceFill(['name' => 'Halima Sani'])->saveQuietly();
+        $this->audit('household.updated');
+
+        $this->assertCount(1, $this->as('admin', 'GET', '/api/v1/admin/audit-logs?q=halima')->json('data'));
+        $this->assertCount(0, $this->as('admin', 'GET', '/api/v1/admin/audit-logs?q=nobody')->json('data'));
+    }
+
     public function test_entries_can_be_filtered_by_category(): void
     {
         $this->seedCategories();

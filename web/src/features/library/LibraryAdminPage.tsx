@@ -1,30 +1,32 @@
 import { useState } from 'react'
-import { ExternalLink, Eye, EyeOff, FileText, Pencil, Plus, Trash2 } from 'lucide-react'
+import { BookOpen, ExternalLink, Eye, EyeOff, FileText, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Badge } from '@/components/Badge/Badge'
 import { Button } from '@/components/Button/Button'
-import { Card } from '@/components/Card/Card'
-import { DataTable } from '@/components/DataTable/DataTable'
+import { Blank, ListTable, LoadError, Muted, NoAccess, PageActions, Who } from '@/components/Console'
 import type { Column } from '@/components/DataTable/DataTable'
-import { Icon } from '@/components/Icon/Icon'
 import { Menu } from '@/components/Menu/Menu'
 import type { MenuAction } from '@/components/Menu/Menu'
 import { ConfirmDialog } from '@/components/Modal/ConfirmDialog'
 import { useAuth } from '@/lib/auth/AuthProvider'
+import { formatDay } from '@/lib/utils/datetime'
 import { LibraryFormModal } from './LibraryFormModal'
-import { fileKindLabel, formatBytes, formatPublished } from './format'
+import { fileKindLabel, formatBytes } from './format'
 import { useDeleteResource, useLibraryAdmin, useResourceStatus } from './hooks'
 import type { LibraryCategory, LibraryResource } from './types'
-import layout from '@/features/shared/formLayout.module.css'
-import styles from './library.module.css'
+import consolePage from '@/features/admin/console.module.css'
+
+const STATUSES = [
+  { value: 'published', label: 'Published' },
+  { value: 'draft', label: 'Draft' },
+  { value: 'archived', label: 'Withdrawn' },
+]
+const STATUS_VARIANT = { published: 'success', draft: 'warning', archived: 'neutral' } as const
 
 /**
- * Resource library administration — the tenth section of the System Administrator
- * console (FR-RES-02/03).
+ * Resource library administration (FR-RES-02/03).
  *
- * What makes this screen different from the rest of the console: everything on it
- * is one click from being public. So the status column is not decoration, the
- * publish and withdraw actions are separated from Edit, and the empty state says
- * where the result will appear.
+ * Everything here is one click from being public, so the status has its own column and
+ * the public page is one click away.
  */
 export function LibraryAdminPage() {
   const { hasPermission } = useAuth()
@@ -32,73 +34,56 @@ export function LibraryAdminPage() {
   const canCreate = hasPermission('library.create')
   const canEdit = hasPermission('library.edit')
 
-  const { data, isLoading } = useLibraryAdmin(canView)
+  const { data, isLoading, refetch } = useLibraryAdmin(canView)
   const statusMutation = useResourceStatus()
   const deleteMutation = useDeleteResource()
 
   const [form, setForm] = useState<{ open: boolean; resource: LibraryResource | null }>({ open: false, resource: null })
   const [confirmDelete, setConfirmDelete] = useState<LibraryResource | null>(null)
 
-  if (!canView) {
-    return (
-      <Card>
-        <p className={layout.forbidden}>You do not have permission to manage the resource library.</p>
-      </Card>
-    )
-  }
+  if (!canView) return <NoAccess>You do not have permission to manage the resource library.</NoAccess>
+  if (!isLoading && !data) return <LoadError what="resources" onRetry={() => void refetch()} />
 
-  const rows = data?.items ?? []
   const categories: LibraryCategory[] = Object.entries(data?.categories ?? {}).map(([key, label]) => ({ key, label }))
 
   const columns: Column<LibraryResource>[] = [
     {
       key: 'title',
-      header: 'Resource',
+      header: 'Title',
       render: (r) => (
-        <div className={styles.cellTitle}>
-          <span className={styles.cellName}>
-            {r.title}
-            {r.featured && <Badge variant="accent">Key</Badge>}
-          </span>
-          <span className={styles.cellMeta}>
-            <Icon icon={r.kind === 'file' ? FileText : ExternalLink} size={12} />
-            {r.kind === 'file'
-              ? `${fileKindLabel(r.original_filename)} · ${formatBytes(r.size_bytes)}`
-              : 'External link'}
-          </span>
-        </div>
+        <Who
+          icon={r.kind === 'file' ? FileText : ExternalLink}
+          name={r.title}
+          sub={
+            r.kind === 'file' ? `${fileKindLabel(r.original_filename)} · ${formatBytes(r.size_bytes)}` : 'Website link'
+          }
+        />
       ),
     },
     { key: 'category', header: 'Category', render: (r) => r.category_label },
-    {
-      key: 'status',
-      header: 'Status',
-      // Published is the one that carries consequence, so it is the only one that
-      // gets a strong colour — a page of green badges would say nothing.
-      render: (r) => (
-        <Badge variant={r.status === 'published' ? 'success' : r.status === 'archived' ? 'neutral' : 'warning'} dot>
-          {r.status_label}
-        </Badge>
-      ),
-    },
-    {
-      key: 'published',
-      header: 'Published',
-      render: (r) => formatPublished(r.published_at) || <span className={layout.cellSub}>—</span>,
-    },
+    { key: 'key', header: 'Key document', render: (r) => (r.featured ? 'Yes' : <Muted>No</Muted>) },
+    { key: 'published', header: 'Published', render: (r) => formatDay(r.published_at) || <Muted>Never</Muted> },
     {
       key: 'downloads',
       header: 'Downloads',
       align: 'right',
-      render: (r) => (r.kind === 'file' ? r.download_count.toLocaleString() : <span className={layout.cellSub}>—</span>),
+      render: (r) => (r.kind === 'file' ? r.download_count.toLocaleString() : ''),
     },
     {
+      key: 'status',
+      header: 'Status',
+      render: (r) => (
+        <Badge variant={STATUS_VARIANT[r.status]}>{STATUSES.find((s) => s.value === r.status)?.label}</Badge>
+      ),
+    },
+  ]
+
+  if (canEdit) {
+    columns.push({
       key: 'actions',
       header: '',
       align: 'right',
       render: (r) => {
-        if (!canEdit) return null
-
         const actions: MenuAction[] = [
           { label: 'Edit', icon: Pencil, onSelect: () => setForm({ open: true, resource: r }) },
           r.status === 'published'
@@ -117,37 +102,40 @@ export function LibraryAdminPage() {
 
         return <Menu label={`Actions for ${r.title}`} actions={actions} />
       },
-    },
-  ]
+    })
+  }
+
+  const add = canCreate && (
+    <Button leftIcon={Plus} onClick={() => setForm({ open: true, resource: null })}>
+      Add resource
+    </Button>
+  )
 
   return (
-    <div>
-      <div className={`${layout.pageHead} ${layout.pageHeadEmbedded}`}>
-        <p className={styles.adminLede}>
-          Policies, guidelines, tools and reports. Anything published here appears on the public{' '}
-          <strong>Resources</strong> page and can be downloaded by anyone, without signing in.
-        </p>
-        {canCreate && (
-          <Button leftIcon={Plus} onClick={() => setForm({ open: true, resource: null })}>
-            Add resource
-          </Button>
-        )}
-      </div>
+    <>
+      <PageActions>
+        <a className={consolePage.link} href="/resources" target="_blank" rel="noreferrer">
+          View public page
+        </a>
+        {add}
+      </PageActions>
 
-      <DataTable
-        caption="Library resources"
+      <ListTable
+        caption="Resources"
         columns={columns}
-        rows={rows}
+        rows={data?.items ?? []}
         getRowId={(r) => r.id}
         loading={isLoading}
-        emptyTitle="No resources yet"
-        emptyAction={
-          canCreate ? (
-            <Button size="sm" leftIcon={Plus} onClick={() => setForm({ open: true, resource: null })}>
-              Add the first resource
-            </Button>
-          ) : undefined
-        }
+        search={{ label: 'Search resources', text: (r) => `${r.title} ${r.description ?? ''}` }}
+        filters={[
+          {
+            label: 'All categories',
+            options: categories.map(({ key, label }) => ({ value: key, label })),
+            test: (r, value) => r.category === value,
+          },
+          { label: 'All statuses', options: STATUSES, test: (r, value) => r.status === value },
+        ]}
+        empty={<Blank icon={BookOpen} title="Nothing published yet" />}
       />
 
       <LibraryFormModal
@@ -181,6 +169,6 @@ export function LibraryAdminPage() {
           )}
         </>
       </ConfirmDialog>
-    </div>
+    </>
   )
 }

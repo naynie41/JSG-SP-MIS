@@ -243,7 +243,10 @@ class AdminSummaryService
      */
     private function recentActivity(): array
     {
+        // Sign-ins have their own page and would otherwise crowd out every real change.
         $entries = AuditLog::query()
+            ->where('action', 'not like', 'auth.%')
+            ->where('action', 'not like', 'mfa.%')
             ->orderByDesc('created_at')
             ->limit(self::RECENT_LIMIT)
             ->get(['id', 'actor_id', 'actor_mda_id', 'action', 'entity_type', 'created_at']);

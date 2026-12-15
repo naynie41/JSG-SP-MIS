@@ -5,33 +5,6 @@
 
 /* ------------------------------------------------------------ administration */
 
-.adminLede {
-  margin: 0;
-  max-width: 62ch;
-  color: var(--text-muted-strong);
-  font-size: var(--fs-ui);
-}
-
-.cellTitle {
-  display: grid;
-  gap: 2px;
-}
-.cellName {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  font-weight: 600;
-  color: var(--ink);
-}
-.cellMeta {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  font-size: var(--fs-caption);
-  color: var(--text-muted-strong);
-}
-
 .featuredRow {
   display: grid;
   gap: var(--space-1);

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Mock } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
@@ -8,6 +8,7 @@ import { ToastProvider } from '@/components/Toast/ToastProvider'
 import { AdminRegistryPage } from './AdminRegistryPage'
 import { adminApi } from './api'
 import { dashboardApi } from '@/features/dashboard/api'
+import { importApi } from '@/features/registry/api'
 
 // Compose, don't reimplement: mock the EXISTING data layers (reporting aggregates +
 // Phase 2 imports) and assert the section drives them.
@@ -15,7 +16,9 @@ vi.mock('@/features/dashboard/api', () => ({
   dashboardApi: { get: vi.fn(), opsMetrics: vi.fn(), export: vi.fn() },
   filterParams: () => ({}),
 }))
-vi.mock('./api', () => ({ adminApi: { summary: vi.fn(), loginActivity: vi.fn(), organizations: vi.fn() } }))
+vi.mock('@/features/registry/api', () => ({ importApi: { search: vi.fn() } }))
+vi.mock('@/features/mdas/api', () => ({ mdaApi: { list: vi.fn() } }))
+vi.mock('./api', () => ({ adminApi: { summary: vi.fn() } }))
 
 const perms = { value: [] as string[] }
 vi.mock('@/lib/auth/AuthProvider', () => ({
@@ -27,16 +30,18 @@ vi.mock('@/lib/auth/AuthProvider', () => ({
 
 const getDashboard = dashboardApi.get as Mock
 const getSummary = adminApi.summary as Mock
+const searchImports = importApi.search as Mock
 
 const dashboardPayload = {
   scope: { kind: 'state_wide', label: 'State-wide', tier: 'statewide' as const },
   computed_at: new Date().toISOString(),
+  min_cell_size: 5,
   metrics: {
     registry: {
       beneficiaries: {
         total: 15_402,
         by_status: { active: 15_000, flagged: 380, suspended: 22 },
-        by_source: { import: 12_000, api: 2_402, manual: 1_000 },
+        by_source: { excel: 14_402, manual: 1_000 },
         by_lga: { dutse: 8_000, hadejia: 7_402 },
       },
       households: { total: 4_120, by_lga: { dutse: 2_500 } },
@@ -70,7 +75,7 @@ const summaryPayload = {
   registry: {
     imports_total: 30, imports_completed: 26, imports_failed: 3, imports_in_progress: 1,
     rows_total: 1_000, rows_valid: 940, rows_invalid: 60, validation_rate: 0.94,
-    duplicates_surfaced: 240, duplicates_resolved: 225, duplicates_pending: 15,
+    duplicates_surfaced: 240, duplicates_resolved: 225, duplicates_pending: 15, duplicate_rate: 0.24,
   },
   alerts: [],
   recent_activity: [],
@@ -89,101 +94,112 @@ function renderPage() {
   )
 }
 
-describe('Admin console — Registry & Data Quality (read-only oversight)', () => {
+describe('Admin console: Registry (read-only oversight)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     perms.value = ['dashboard.view', 'beneficiary.view', 'beneficiary.create']
     getDashboard.mockResolvedValue(dashboardPayload)
     getSummary.mockResolvedValue(summaryPayload)
+    searchImports.mockResolvedValue({
+      items: [
+        {
+          id: 'b1', original_filename: 'health.xlsx', status: 'completed', owner_mda_id: 'm1', created_at: '2026-12-01T08:00:00Z',
+          summary: { total_rows: 180, valid_rows: 125, committed_rows: 120 },
+        },
+      ],
+      pagination: { page: 1, per_page: 10, total: 1, total_pages: 1 },
+    })
   })
 
-  /* ------------------------------------------------------------- composition */
+  /* ------------------------------------------------------------------ people */
 
-  it('reads the EXISTING reporting aggregates — no parallel registry query', async () => {
+  it('shows the registry from the existing reporting aggregates', async () => {
     renderPage()
 
-    expect(await screen.findByText('Registered individuals')).toBeInTheDocument()
+    expect(await screen.findByText('LGAs covered')).toBeInTheDocument()
     expect(getDashboard).toHaveBeenCalled()
-    expect(getSummary).toHaveBeenCalled()
+    expect(screen.getByText('4,120')).toBeInTheDocument()
+    expect(screen.getByText('New in 30 days')).toBeInTheDocument()
+
+    const sources = screen.getByRole('region', { name: 'Where records came from' })
+    expect(sources).toHaveTextContent('14,402 Excel upload')
+    expect(sources).toHaveTextContent('1,000 Typed in')
   })
 
-  /* ---------------------------------------------------------- registry stats */
-
-  it('renders accurate registry statistics and data-source monitoring', async () => {
-    renderPage()
-    await screen.findByText('Registered individuals')
-
-    expect(screen.getByText('15,402')).toBeInTheDocument()  // individuals
-    expect(screen.getByText('4,120')).toBeInTheDocument()   // households
-    expect(screen.getByText('4.25')).toBeInTheDocument()    // average household size
-    expect(screen.getByText('12')).toBeInTheDocument()      // LGAs covered
-
-    // Data-source monitoring — provenance breakdown from registration_source.
-    expect(screen.getByText('By provenance')).toBeInTheDocument()
-    expect(screen.getByText('Import')).toBeInTheDocument()
-    expect(screen.getByText('Api')).toBeInTheDocument()
-    expect(screen.getByText('12,000')).toBeInTheDocument()
-  })
-
-  /* ----------------------------------------------------------- data quality */
-
-  it('renders quality indicators and duplicate-detection statistics', async () => {
+  it('switches the map between people, benefits and value', async () => {
     const user = userEvent.setup()
     renderPage()
-    await screen.findByText('Registered individuals')
 
-    await user.click(screen.getByRole('tab', { name: /data quality/i }))
-
-    // Completeness / coverage, rounded from the aggregate rates.
-    expect(await screen.findByText('Data completeness')).toBeInTheDocument()
-    expect(screen.getByText('88%')).toBeInTheDocument()
-    expect(screen.getByText('NIN coverage')).toBeInTheDocument()
-    expect(screen.getByText('82%')).toBeInTheDocument()
-    expect(screen.getByText('91%')).toBeInTheDocument()   // phone
-    expect(screen.getByText('94%')).toBeInTheDocument()   // row validation rate
-
-    // Phase 3 duplicate-detection outcomes.
-    expect(screen.getByText('Matches surfaced')).toBeInTheDocument()
-    expect(screen.getByText('240')).toBeInTheDocument()
-    expect(screen.getByText('Resolved as served')).toBeInTheDocument()
-    expect(screen.getByText('70')).toBeInTheDocument()
-    expect(screen.getByText('Duplicates pending')).toBeInTheDocument()
-    expect(screen.getByText('15')).toBeInTheDocument()
+    expect(await screen.findByRole('group', { name: 'Map of people by LGA' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Benefits' }))
+    expect(screen.getByRole('button', { name: 'Benefits' })).toHaveAttribute('aria-pressed', 'true')
   })
 
-  /* ------------------------------------------------------- read-only + PII */
+  it('says so when no one is registered', async () => {
+    const empty = structuredClone(dashboardPayload)
+    empty.metrics.registry.beneficiaries.total = 0
+    getDashboard.mockResolvedValue(empty)
+    renderPage()
 
-  it('is READ-ONLY — import history offers no upload and no mutating controls', async () => {
+    expect(await screen.findByText('No one is registered yet')).toBeInTheDocument()
+  })
+
+  /* ----------------------------------------------------------------- quality */
+
+  it('shows how complete records are and what duplicate checks found', async () => {
     const user = userEvent.setup()
     renderPage()
-    await screen.findByText('Registered individuals')
+    await user.click(await screen.findByRole('tab', { name: 'Data quality' }))
 
-    await user.click(screen.getByRole('tab', { name: /import history/i }))
+    const complete = await screen.findByRole('region', { name: 'How complete records are' })
+    expect(complete).toHaveTextContent(/All fields.*88%/)
+    expect(complete).toHaveTextContent(/Has a NIN.*82%/)
+    expect(complete).toHaveTextContent(/Has a phone number.*91%/)
+    expect(complete).toHaveTextContent(/Imported rows accepted.*94%/)
 
-    // The admin holds beneficiary.create, yet the upload panel is suppressed: bulk
-    // ingestion belongs to an acting MDA, not the console.
-    expect(screen.queryByText('Upload a file')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /upload/i })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /delete|edit|approve|resolve|merge/i })).not.toBeInTheDocument()
+    const duplicates = screen.getByRole('region', { name: 'Possible duplicates' })
+    expect(duplicates).toHaveTextContent('70 already registered')
+    expect(duplicates).toHaveTextContent('15 waiting')
+    expect(duplicates).toHaveTextContent('24% of imported rows')
   })
 
-  it('shows aggregates only — no beneficiary identifiers anywhere in the section', async () => {
+  /* ----------------------------------------------------------------- imports */
+
+  it('is read only: the import list offers no upload and no changes', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(await screen.findByRole('tab', { name: 'Imports' }))
+
+    expect(await screen.findByText('health.xlsx')).toBeInTheDocument()
+    // The admin holds beneficiary.create, yet nothing here uploads: bulk ingestion
+    // belongs to an acting MDA, not the console.
+    expect(screen.queryByRole('button', { name: /upload|delete|edit|approve|resolve|merge/i })).not.toBeInTheDocument()
+  })
+
+  it('searches and filters every import on the server', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(await screen.findByRole('tab', { name: 'Imports' }))
+    await screen.findByText('health.xlsx')
+
+    await user.selectOptions(screen.getByLabelText('All statuses'), 'failed')
+    await waitFor(() => expect(searchImports).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'failed', page: 1 })))
+
+    await user.type(screen.getByLabelText('Search files'), 'women')
+    await waitFor(() => expect(searchImports).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'women' })))
+  })
+
+  it('shows aggregates only: no beneficiary identifiers anywhere', async () => {
     const user = userEvent.setup()
     const { container } = renderPage()
-    await screen.findByText('Registered individuals')
+    await screen.findByText('LGAs covered')
 
-    for (const tab of [/registry/i, /data quality/i]) {
-      await user.click(screen.getAllByRole('tab', { name: tab })[0]!)
-      // No NIN/BVN/phone/name columns — this section never reads a beneficiary record.
-      expect(screen.queryByText(/\bNIN\b(?! coverage)|\bBVN\b|Phone number|Full name|Date of birth/i)).toBeNull()
+    for (const name of ['People', 'Data quality']) {
+      await user.click(screen.getByRole('tab', { name }))
+      expect(screen.queryByText(/\bBVN\b|Full name|Date of birth/i)).toBeNull()
       // No 11-digit identifier-looking strings rendered.
       expect(container.textContent ?? '').not.toMatch(/\b\d{11}\b/)
     }
-
-    // Completeness is explicitly framed as field presence, not values.
-    await user.click(screen.getAllByRole('tab', { name: /data quality/i })[0]!)
-    const note = await screen.findByText(/field PRESENCE, never values/i)
-    expect(within(note).getByText(/keyed hash/i)).toBeInTheDocument()
   })
 
   /* -------------------------------------------------------- permission gating */

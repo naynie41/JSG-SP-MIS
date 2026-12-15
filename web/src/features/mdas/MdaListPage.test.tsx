@@ -56,10 +56,10 @@ describe('MdaListPage — create flow', () => {
     renderPage(<MdaListPage />)
 
     // Empty state shown once the (empty) list loads.
-    expect(await screen.findByText('No agencies yet')).toBeInTheDocument()
+    expect(await screen.findByText('No MDAs yet')).toBeInTheDocument()
 
     // Open the create modal from the header action.
-    await user.click(screen.getAllByRole('button', { name: /add agency/i })[0]!)
+    await user.click(screen.getAllByRole('button', { name: 'New MDA' })[0]!)
 
     const dialog = await screen.findByRole('dialog')
     await user.type(within(dialog).getByLabelText('Name'), 'Ministry of Health')
@@ -83,8 +83,8 @@ describe('MdaListPage — create flow', () => {
 
     const user = userEvent.setup()
     renderPage(<MdaListPage />)
-    await screen.findByText('No agencies yet')
-    await user.click(screen.getAllByRole('button', { name: /add agency/i })[0]!)
+    await screen.findByText('No MDAs yet')
+    await user.click(screen.getAllByRole('button', { name: 'New MDA' })[0]!)
 
     const dialog = await screen.findByRole('dialog')
     await user.type(within(dialog).getByLabelText('Name'), 'Duplicate MDA')

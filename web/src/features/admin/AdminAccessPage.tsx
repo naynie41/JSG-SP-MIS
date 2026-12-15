@@ -1,152 +1,142 @@
+import { LogIn } from 'lucide-react'
 import { Badge } from '@/components/Badge/Badge'
-import { Card } from '@/components/Card/Card'
-import { DataTable } from '@/components/DataTable/DataTable'
+import { Blank, ListTable, LoadError, Loading, Muted, Page, Stats, TwoLine } from '@/components/Console'
 import type { Column } from '@/components/DataTable/DataTable'
-import { Spinner } from '@/components/Spinner/Spinner'
-import { Tabs } from '@/components/Tabs/Tabs'
-import { useAuth } from '@/lib/auth/AuthProvider'
-import { PermissionsPage } from '@/features/access/PermissionsPage'
-import { RolesPage } from '@/features/access/RolesPage'
 import { UserListPage } from '@/features/users/UserListPage'
+import { useUsers } from '@/features/users/hooks'
+import { useAuth } from '@/lib/auth/AuthProvider'
+import { formatDateTime, formatDay } from '@/lib/utils/datetime'
+import { groupBy } from '@/lib/utils/groupBy'
+import { AdminRolesPanel } from './AdminRolesPanel'
+import { auditAction } from './auditActions'
+import { ChartPanel, COLOR, Columns, Stacked } from './charts'
 import { useLoginActivity } from './hooks'
-import type { LoginActivityEntry } from './types'
-import styles from './admin.module.css'
+import type { LoginActivity, LoginActivityEntry } from './types'
+import { useStartNew } from './useStartNew'
+import styles from './console.module.css'
 
-const OUTCOME_VARIANT = { success: 'success', failure: 'danger', security: 'warning' } as const
+const OUTCOME = {
+  success: { label: 'Success', variant: 'success' },
+  failure: { label: 'Failed', variant: 'danger' },
+  security: { label: 'Security', variant: 'warning' },
+} as const
 
-/** 'auth.login_failed' → 'Auth login failed'. */
-function humanize(action: string): string {
-  const text = action.replace(/[._]/g, ' ')
-  return text.charAt(0).toUpperCase() + text.slice(1)
+const SIGN_IN_COLUMNS: Column<LoginActivityEntry>[] = [
+  { key: 'at', header: 'When', render: (entry) => formatDateTime(entry.at) },
+  { key: 'actor', header: 'Account', render: (entry) => <TwoLine main={entry.actor} sub={entry.actor_mda} /> },
+  { key: 'action', header: 'Event', render: (entry) => auditAction(entry.action) },
+  {
+    key: 'outcome',
+    header: 'Result',
+    render: (entry) => <Badge variant={OUTCOME[entry.outcome].variant}>{OUTCOME[entry.outcome].label}</Badge>,
+  },
+  { key: 'ip', header: 'IP address', render: (entry) => entry.ip_address ?? <Muted>Not recorded</Muted> },
+]
+
+/** Sign-ins by day. */
+function DailyPanel({ daily }: { daily: LoginActivity['daily'] }) {
+  return (
+    <ChartPanel
+      title="Sign-ins by day"
+      note={`Last ${daily.length} days`}
+      table={{ columns: ['Day', 'Sign-ins'], rows: daily.map((day) => [formatDay(day.date), String(day.logins)]) }}
+    >
+      <Columns
+        unit="sign-ins"
+        height={150}
+        points={daily.map((day) => ({
+          key: day.date,
+          label: String(Number(day.date.slice(8))),
+          title: formatDay(day.date),
+          value: day.logins,
+        }))}
+      />
+    </ChartPanel>
+  )
 }
 
-function when(iso: string | null): string {
-  if (!iso) return '—'
-  const d = new Date(iso)
-  return Number.isNaN(d.getTime())
-    ? '—'
-    : d.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
-}
+function TwoFactorPanel() {
+  const { hasPermission } = useAuth()
+  const { data: users } = useUsers(hasPermission('user.view'))
+  if (!users) return null
 
-/**
- * Login activity — a read-only projection of the EXISTING audit trail (`auth.*`,
- * `mfa.*`), not a second login log. Shows the envelope only: who, what, from where,
- * when. Audit before/after payloads never reach the client.
- */
-function LoginActivityPanel() {
-  const { data, isLoading } = useLoginActivity()
-
-  if (isLoading || !data) {
-    return (
-      <div style={{ display: 'grid', placeItems: 'center', padding: 'var(--space-8)' }}>
-        <Spinner size={24} label="Loading login activity" />
-      </div>
-    )
-  }
-
-  const columns: Column<LoginActivityEntry>[] = [
-    { key: 'action', header: 'Event', render: (e) => <strong>{humanize(e.action)}</strong> },
-    {
-      key: 'outcome',
-      header: 'Outcome',
-      render: (e) => (
-        <Badge variant={OUTCOME_VARIANT[e.outcome]} dot>
-          {e.outcome}
-        </Badge>
-      ),
-    },
-    {
-      key: 'actor',
-      header: 'Account',
-      render: (e) => (
-        <>
-          {e.actor}
-          {e.actor_mda && <span className={styles.activityMeta}> · {e.actor_mda}</span>}
-        </>
-      ),
-    },
-    { key: 'ip', header: 'IP address', render: (e) => e.ip_address ?? '—' },
-    { key: 'at', header: 'When', align: 'right', render: (e) => when(e.at) },
-  ]
-
-  const s = data.summary
-  const figures = [
-    { label: 'Successful logins', value: s.logins },
-    { label: 'Failed logins', value: s.failed_logins },
-    { label: 'Lockouts', value: s.lockouts },
-    { label: 'MFA resets', value: s.mfa_resets },
-  ]
+  const roles = groupBy(users, (user) => user.role?.name ?? 'No role')
+  const rows = [...roles]
+    .map(([label, people]) => {
+      const on = people.filter((person) => person.mfa_enabled).length
+      return { label, parts: [on, people.length - on] }
+    })
+    .sort((a, b) => b.parts[0] + b.parts[1] - a.parts[0] - a.parts[1])
 
   return (
-    <div className={styles.page}>
-      <div className={styles.figureGrid}>
-        {figures.map((f) => (
-          <div key={f.label} className={styles.figure}>
-            <span className={styles.figureLabel}>{f.label}</span>
-            <span className={styles.figureValue}>{f.value.toLocaleString()}</span>
-            <span className={styles.figureHint}>last {data.window_days} days</span>
-          </div>
-        ))}
-      </div>
-
-      <Card flush>
-        <DataTable
-          rows={data.entries}
-          columns={columns}
-          getRowId={(e) => e.id}
-          caption="Authentication activity from the audit log"
-        />
-      </Card>
-
-      <p className={styles.footnote}>
-        Projected from the append-only audit log · audit payloads are never shown here
-      </p>
-    </div>
+    <ChartPanel
+      title="Two-factor by role"
+      table={{
+        columns: ['Role', 'On', 'Off'],
+        rows: rows.map((row) => [row.label, ...row.parts.map(String)]),
+      }}
+    >
+      <Stacked
+        rows={rows}
+        series={[
+          { label: 'On', color: COLOR.main },
+          { label: 'Off', color: COLOR.attention },
+        ]}
+      />
+    </ChartPanel>
   )
 }
 
 /**
- * User &amp; Access (console section 2) — COMPOSES the Phase 1 capability rather than
- * reimplementing it:
- *
- *  - **Users** renders the existing {@link UserListPage} (create/edit, MDA + role
- *    assignment, suspend/deactivate/activate, force password reset, reset MFA) — the
- *    same component, endpoints and policies MDA administration already uses.
- *  - **Roles** renders {@link RolesPage}, which already surfaces each role's MFA
- *    requirement — the enforcement policy is role-driven (FR-UAM-04), so there is no
- *    per-user "enforce" toggle to offer.
- *  - **Permissions** renders {@link PermissionsPage} (module catalogue + role matrix).
- *  - **Login activity** is the only new view, and it merely projects the audit trail.
- *
- * Every action remains gated by its Phase 1 permission (`user.create`, `user.edit`, …);
- * the console adds a role gate on top, never a bypass.
+ * Sign-in history, read from the audit log rather than a log of its own. It carries who,
+ * what, where and when; recorded values never reach the browser.
  */
-export function AdminAccessPage() {
-  const { hasPermission } = useAuth()
+function SignInsPanel() {
+  const { data, isLoading, refetch } = useLoginActivity()
+
+  if (isLoading) return <Loading label="Loading sign-ins" />
+  if (!data) return <LoadError what="sign-ins" onRetry={() => void refetch()} />
+
+  const { summary } = data
 
   return (
-    <div className={styles.page}>
-      <header className={styles.pageHead}>
-        <span className={styles.eyebrow}>Administration console</span>
-        <h1 className={styles.pageTitle}>User &amp; Access</h1>
-        <p className={styles.lead}>
-          Accounts, roles, permissions and authentication activity, backed by the existing access module.
-        </p>
-      </header>
-
-      <Tabs
+    <>
+      <Stats
+        label="Sign-ins"
         items={[
-          { id: 'users', label: 'Users', content: <UserListPage embedded /> },
-          { id: 'roles', label: 'Roles', content: <RolesPage /> },
-          {
-            id: 'permissions',
-            label: 'Permissions',
-            content: <PermissionsPage />,
-            disabled: !hasPermission('permission.view'),
-          },
-          { id: 'activity', label: 'Login activity', content: <LoginActivityPanel /> },
+          { label: 'Signed in', value: summary.logins.toLocaleString(), note: `Last ${data.window_days} days` },
+          { label: 'Failed', value: summary.failed_logins.toLocaleString() },
+          { label: 'Locked out', value: summary.lockouts.toLocaleString() },
+          { label: 'Two-factor resets', value: summary.mfa_resets.toLocaleString() },
         ]}
       />
-    </div>
+      <div className={`${styles.grid} ${styles.above}`}>
+        <DailyPanel daily={data.daily} />
+        <TwoFactorPanel />
+      </div>
+      <ListTable
+        caption="Sign-in history"
+        columns={SIGN_IN_COLUMNS}
+        rows={data.entries}
+        getRowId={(entry) => entry.id}
+        empty={<Blank icon={LogIn} title="No sign-ins yet" />}
+      />
+    </>
+  )
+}
+
+/** Users, what each role may do, and who has been signing in. */
+export function AdminAccessPage() {
+  const startNew = useStartNew()
+
+  return (
+    <Page
+      label="Users and access"
+      tabs={[
+        { id: 'users', label: 'Users', content: <UserListPage embedded startNew={startNew} /> },
+        { id: 'roles', label: 'Roles', content: <AdminRolesPanel /> },
+        { id: 'signins', label: 'Sign-ins', content: <SignInsPanel /> },
+      ]}
+    />
   )
 }

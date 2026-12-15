@@ -35,7 +35,6 @@ const AdminOrganizationPage = lazy(() => import('@/features/admin/AdminOrganizat
 const AdminCatalogPage = lazy(() => import('@/features/admin/AdminCatalogPage').then((m) => ({ default: m.AdminCatalogPage })))
 const AdminRegistryPage = lazy(() => import('@/features/admin/AdminRegistryPage').then((m) => ({ default: m.AdminRegistryPage })))
 const AdminMatchingPage = lazy(() => import('@/features/admin/AdminMatchingPage').then((m) => ({ default: m.AdminMatchingPage })))
-const AdminAuditPage = lazy(() => import('@/features/admin/AdminAuditPage').then((m) => ({ default: m.AdminAuditPage })))
 const AdminIntegrationsPage = lazy(() => import('@/features/admin/AdminIntegrationsPage').then((m) => ({ default: m.AdminIntegrationsPage })))
 const AdminReportsPage = lazy(() => import('@/features/admin/AdminReportsPage').then((m) => ({ default: m.AdminReportsPage })))
 const AdminSettingsPage = lazy(() => import('@/features/admin/AdminSettingsPage').then((m) => ({ default: m.AdminSettingsPage })))
@@ -213,7 +212,8 @@ export function App() {
           <Route path="registry" element={<AdminRegistryPage />} />
           <Route path="integrations" element={<AdminIntegrationsPage />} />
           <Route path="matching" element={<AdminMatchingPage />} />
-          <Route path="audit" element={<AdminAuditPage />} />
+          {/* Audit moved into Settings; the old address still opens it. */}
+          <Route path="audit" element={<Navigate to="/admin/settings?tab=audit" replace />} />
           <Route path="reports" element={<AdminReportsPage />} />
           <Route path="library" element={<LibraryAdminPage />} />
           <Route path="settings" element={<AdminSettingsPage />} />

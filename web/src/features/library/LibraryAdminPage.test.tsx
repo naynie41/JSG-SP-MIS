@@ -86,11 +86,19 @@ describe('LibraryAdminPage', () => {
     expect(within(row).getByText(/PDF · 2.4 MB/)).toBeInTheDocument()
   })
 
-  /** The administrator has to know this screen is not internal. */
-  it('says plainly that published resources are public', async () => {
+  it('links to the page the public sees', async () => {
     renderPage()
 
-    expect(await screen.findByText(/downloaded by anyone, without signing in/i)).toBeInTheDocument()
+    await screen.findByText('State Social Protection Policy')
+    expect(screen.getByRole('link', { name: 'View public page' })).toHaveAttribute('href', '/resources')
+  })
+
+  it('offers the way to add a resource when there are none', async () => {
+    list.mockResolvedValue({ items: [], categories: { policy: 'Policies' } })
+    renderPage()
+
+    expect(await screen.findByText('Nothing published yet')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add resource' })).toBeInTheDocument()
   })
 
   it('withdraws a published resource without deleting it', async () => {

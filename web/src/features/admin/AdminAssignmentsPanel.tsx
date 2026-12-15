@@ -1,20 +1,20 @@
-import { useMemo, useState } from 'react'
-import { AlertTriangle } from 'lucide-react'
+import { useState } from 'react'
+import { LibraryBig } from 'lucide-react'
 import { Badge } from '@/components/Badge/Badge'
 import { Button } from '@/components/Button/Button'
+import { Blank, BlankPanel, consoleStyles, LoadError, Loading, NoAccess, Panel } from '@/components/Console'
 import { Checkbox } from '@/components/Field/Checkbox'
-import { SearchableSelectField } from '@/components/Field/SearchableSelectField'
-import { TextField } from '@/components/Field/TextField'
-import { Icon } from '@/components/Icon/Icon'
-import { Spinner } from '@/components/Spinner/Spinner'
-import { useAuth } from '@/lib/auth/AuthProvider'
+import { AGENCY_TYPE_LABELS } from '@/features/mdas/agency'
 import { useMdas } from '@/features/mdas/hooks'
-import { useMdaAssignments, useProgrammes, useSaveMdaAssignments } from '@/features/programmes/hooks'
+import type { Mda } from '@/features/mdas/types'
+import { useAllProgrammes, useMdaAssignments, useSaveMdaAssignments } from '@/features/programmes/hooks'
 import type { AssignmentSource, Programme } from '@/features/programmes/types'
+import { useAuth } from '@/lib/auth/AuthProvider'
+import { plural } from '@/lib/utils/text'
 import { ApiError } from '@/types/api'
-import styles from './admin.module.css'
+import styles from './console.module.css'
 
-/** What each provenance means, in the words an administrator needs before unticking. */
+/** Where an assignment came from, in the words an administrator needs before unticking. */
 const SOURCE_LABEL: Record<AssignmentSource, string> = {
   inventory: 'From inventory',
   derived: 'Already running it',
@@ -22,259 +22,199 @@ const SOURCE_LABEL: Record<AssignmentSource, string> = {
   assignment: 'Assigned here',
 }
 
-const SOURCE_HINT: Record<AssignmentSource, string> = {
-  inventory: 'Came from the MDA programme inventory the catalogue was built from.',
-  derived: 'Recorded because this organisation already had activities under it.',
-  mda: 'A programme they created themselves, cleared by the System Administrator.',
-  assignment: 'Chosen by a catalogue administrator.',
-}
-
 /**
- * Programme assignment — which catalogue programmes an organisation offers
- * (§10, revised 2026-11-05).
+ * Which catalogue programmes an MDA may deliver (Decisions §10, revised 2026-11-05).
  *
- * The state catalogue runs to 115 programmes and no MDA delivers more than nineteen
- * of them. Until this existed, every MDA saw all 115 in every programme dropdown, so
- * an officer at Health scrolled past the agriculture inventory to find a health
- * programme. What is ticked here is what that organisation can select, anywhere.
- *
- * Administrator-push only. There is no request queue and no self-service: an MDA that
- * wants a programme it has not been assigned either asks an administrator, or creates
- * one of its own and submits it for approval — which is a separate, pre-existing flow
- * this screen does not touch.
+ * What is ticked is what that MDA can choose, anywhere. Administrators push; there is no
+ * self-service and no request queue here.
  */
-export function AdminAssignmentsPanel() {
+export function AdminAssignmentsPanel({ startWith = '' }: { startWith?: string }) {
   const { hasPermission } = useAuth()
   const canAssign = hasPermission('programme.edit')
-
-  const [mdaId, setMdaId] = useState('')
+  const mdas = useMdas(canAssign)
+  const [chosen, setChosen] = useState(startWith)
   const [search, setSearch] = useState('')
-  // Null until the administrator touches something: the saved list IS the state
-  // until then, so a refetch while they are reading does not look like an edit.
+
+  if (!canAssign) return <NoAccess>You do not have permission to assign programmes.</NoAccess>
+  if (mdas.isLoading) return <Loading label="Loading MDAs" />
+  if (!mdas.data) return <LoadError what="MDAs" onRetry={() => void mdas.refetch()} />
+  if (mdas.data.length === 0) return <BlankPanel icon={LibraryBig} title="Add an MDA first" />
+
+  const mda = mdas.data.find((entry) => entry.id === chosen) ?? mdas.data[0]
+  const term = search.trim().toLowerCase()
+  const found = mdas.data.filter((entry) => entry.name.toLowerCase().includes(term))
+
+  return (
+    <div className={styles.duo}>
+      <div>
+        <input
+          type="search"
+          className={`${consoleStyles.control} ${styles.wide}`}
+          placeholder="Find an MDA"
+          aria-label="Find an MDA"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+        {found.length > 0 ? (
+          <div className={`${styles.pick} ${styles.pickTall}`} role="group" aria-label="MDAs">
+            {found.map((entry) => (
+              <button key={entry.id} type="button" aria-pressed={entry === mda} onClick={() => setChosen(entry.id)}>
+                <span>
+                  {entry.name}
+                  <small>{AGENCY_TYPE_LABELS[entry.type]}</small>
+                </span>
+              </button>
+            ))}
+          </div>
+        ) : (
+          <p className={`${styles.note} ${styles.below}`}>No MDA matches</p>
+        )}
+      </div>
+      {/* Remounted per MDA: one MDA's draft must never be saved to another. */}
+      <MdaProgrammes key={mda.id} mda={mda} />
+    </div>
+  )
+}
+
+function MdaProgrammes({ mda }: { mda: Mda }) {
+  const catalogue = useAllProgrammes()
+  const assignments = useMdaAssignments(mda.id)
+
+  if (catalogue.isLoading || assignments.isLoading) return <Loading label="Loading programmes" />
+  if (!catalogue.data || !assignments.data) {
+    return (
+      <LoadError
+        what="programmes"
+        onRetry={() => {
+          void catalogue.refetch()
+          void assignments.refetch()
+        }}
+      />
+    )
+  }
+  if (catalogue.data.length === 0) return <BlankPanel icon={LibraryBig} title="No programmes yet" />
+
+  return <Editor mda={mda} programmes={catalogue.data} assigned={assignments.data.programmes} />
+}
+
+function Editor({ mda, programmes, assigned }: { mda: Mda; programmes: Programme[]; assigned: Programme[] }) {
+  const save = useSaveMdaAssignments()
+  const [search, setSearch] = useState('')
+  // Null until something is ticked: until then the saved list is the state, so a refetch
+  // while someone is reading does not look like an edit.
   const [draft, setDraft] = useState<Set<string> | null>(null)
   const [blocking, setBlocking] = useState<string[]>([])
 
-  const mdas = useMdas(canAssign)
-  // The whole catalogue, which an administrator sees unnarrowed by definition.
-  const catalogue = useProgrammes({ per_page: 100 }, canAssign)
-  const assignments = useMdaAssignments(mdaId || undefined, canAssign)
-  const save = useSaveMdaAssignments()
+  const saved = new Map(assigned.map((programme) => [programme.id, programme]))
+  const selected = draft ?? new Set(saved.keys())
+  const added = [...selected].filter((id) => !saved.has(id)).length
+  const removed = [...saved.keys()].filter((id) => !selected.has(id)).length
+  const dirty = added + removed > 0
 
-  const assigned = useMemo(
-    () => new Set((assignments.data?.programmes ?? []).map((p) => p.id)),
-    [assignments.data],
-  )
-  const selected = draft ?? assigned
-
-  const sourceById = useMemo(() => {
-    const map = new Map<string, AssignmentSource>()
-    for (const p of assignments.data?.programmes ?? []) {
-      if (p.assignment) map.set(p.id, p.assignment.source)
-    }
-    return map
-  }, [assignments.data])
-
-  const activityCountById = useMemo(() => {
-    const map = new Map<string, number>()
-    for (const p of assignments.data?.programmes ?? []) map.set(p.id, p.activities_count ?? 0)
-    return map
-  }, [assignments.data])
-
-  // Memoised off the query result, not off a fresh `?? []` literal: a new array every
-  // render would make the sort below re-run on every keystroke anywhere on the page.
-  const programmes = useMemo(() => catalogue.data?.items ?? [], [catalogue.data])
   const term = search.trim().toLowerCase()
-  const visible = useMemo(() => {
-    const rows = term === '' ? programmes : programmes.filter((p) => p.name.toLowerCase().includes(term))
-    // Assigned first, then alphabetical: the administrator is auditing what this
-    // organisation offers, so the answer should not be scattered through 115 rows.
-    return [...rows].sort((a, b) => {
-      const mine = Number(selected.has(b.id)) - Number(selected.has(a.id))
-      return mine !== 0 ? mine : a.name.localeCompare(b.name)
-    })
-  }, [programmes, term, selected])
+  // Saved ones first, so what the MDA offers is not scattered through the catalogue. By
+  // what is saved, not ticked: a row must not jump away from the pointer.
+  const visible = programmes
+    .filter((programme) => programme.name.toLowerCase().includes(term))
+    .sort((a, b) => Number(saved.has(b.id)) - Number(saved.has(a.id)) || a.name.localeCompare(b.name))
 
-  const added = [...selected].filter((id) => !assigned.has(id))
-  const removed = [...assigned].filter((id) => !selected.has(id))
-  const dirty = added.length > 0 || removed.length > 0
-
-  if (!canAssign) {
-    return <p className={styles.muted}>You do not have permission to assign programmes.</p>
-  }
-
-  function toggle(programme: Programme, on: boolean) {
-    setBlocking([])
+  function toggle(id: string) {
     const next = new Set(selected)
-    if (on) next.add(programme.id)
-    else next.delete(programme.id)
+    if (!next.delete(id)) next.add(id)
+    setBlocking([])
     setDraft(next)
   }
 
-  function chooseMda(id: string) {
-    setMdaId(id)
-    // The draft belonged to the previous organisation. Carrying it over would apply
-    // one MDA's catalogue to another on the next save.
-    setDraft(null)
-    setBlocking([])
-    setSearch('')
-  }
-
   function submit() {
-    if (!mdaId) return
     setBlocking([])
     save.mutate(
-      { mdaId, programmeIds: [...selected] },
+      { mdaId: mda.id, programmeIds: [...selected] },
       {
         onSuccess: () => setDraft(null),
         onError: (error) => {
-          // 409: the organisation still runs something being unticked. The response
-          // names those activities, and they are the only part anyone can act on, so
-          // they go on the page rather than into a toast that says "failed".
+          // 409: the MDA still runs something being unticked. The response names those
+          // activities, the only part anyone can act on, so they go on the page.
           if (error instanceof ApiError && error.code === 'PROGRAMME_ASSIGNMENT_IN_USE') {
-            setBlocking(error.details.map((d) => d.message))
+            setBlocking(error.details.map((detail) => detail.message))
           }
         },
       },
     )
   }
 
-  const organisation = mdas.data?.find((m) => m.id === mdaId)
-
   return (
-    <div className={styles.stack}>
-      <div className={styles.sectionHead}>
-        <h2 className={styles.sectionTitle}>What each organisation offers</h2>
-        <p className={styles.sectionSub}>
-          Tick the catalogue programmes this organisation delivers. That is what its officers can choose when creating
-          an activity, running an import or recording delivery — the rest of the catalogue stays invisible to them.
-        </p>
-      </div>
-
-      <div className={styles.filterBar}>
-        <SearchableSelectField
-          label="Organisation"
-          value={mdaId}
-          placeholder="Select an organisation"
-          onChange={(e) => chooseMda(e.target.value)}
-          options={(mdas.data ?? []).map((m) => ({
-            value: m.id,
-            label: m.is_government === false ? `${m.name} (partner)` : m.name,
-          }))}
-          helper="Partner organisations are never narrowed — they read the whole catalogue."
-        />
-        {mdaId !== '' && (
-          <TextField
-            label="Find a programme"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={`Search ${programmes.length} catalogue programmes`}
-          />
-        )}
-      </div>
-
-      {mdaId === '' ? (
-        <p className={styles.muted}>Choose an organisation to see and change what it offers.</p>
-      ) : assignments.isLoading || catalogue.isLoading ? (
-        <div style={{ display: 'grid', placeItems: 'center', padding: 'var(--space-8)' }}>
-          <Spinner size={24} label="Loading assignments" />
-        </div>
-      ) : (
-        <>
-          <div className={styles.assignSummary}>
-            <p className={styles.assignCount}>
-              <strong>{selected.size}</strong> of {programmes.length} assigned
-              {organisation ? ` to ${organisation.name}` : ''}
-            </p>
-            {selected.size === 0 && (
-              // Confirmed with the owner: an organisation with nothing assigned offers
-              // nothing and cannot create work. Saying so is the difference between a
-              // deliberate state and a screen that looks broken.
-              <p className={styles.assignWarn}>
-                <Icon icon={AlertTriangle} size={14} /> With nothing assigned, this organisation cannot create an
-                activity or run an import at all.
-              </p>
-            )}
-            {dirty && (
-              <p className={styles.assignDirty}>
-                {added.length > 0 && `${added.length} to assign`}
-                {added.length > 0 && removed.length > 0 && ' · '}
-                {removed.length > 0 && `${removed.length} to remove`}
-                {' — not saved yet'}
-              </p>
-            )}
-          </div>
-
-          {blocking.length > 0 && (
-            <div className={styles.alert} role="alert">
-              <Icon icon={AlertTriangle} size={16} className={styles.alertIcon} />
-              <div className={styles.alertBody}>
-                <p className={styles.alertTitle}>Nothing was changed — these are still running</p>
-                <ul className={styles.plainList}>
-                  {blocking.map((message) => (
-                    <li key={message} className={styles.alertDetail}>
-                      {message}
-                    </li>
-                  ))}
-                </ul>
-                <p className={styles.alertDetail}>
-                  Complete or archive them first. Removing the assignment would leave them under a programme this
-                  organisation can no longer see.
-                </p>
-              </div>
-            </div>
-          )}
-
-          <ul className={styles.assignList}>
-            {visible.map((programme) => {
-              const on = selected.has(programme.id)
-              const source = sourceById.get(programme.id)
-              const running = activityCountById.get(programme.id) ?? 0
-
-              return (
-                <li key={programme.id} className={styles.assignRow} data-on={on || undefined}>
-                  <Checkbox
-                    label={programme.name}
-                    checked={on}
-                    onChange={(e) => toggle(programme, e.target.checked)}
-                  />
-                  <div className={styles.assignMeta}>
-                    {programme.is_central === false && <Badge variant="info">Their own</Badge>}
-                    {on && source && (
-                      <span className={styles.assignSource} title={SOURCE_HINT[source]}>
-                        {SOURCE_LABEL[source]}
-                      </span>
-                    )}
-                    {running > 0 && (
-                      <span className={styles.assignRunning}>
-                        {running} {running === 1 ? 'activity' : 'activities'}
-                      </span>
-                    )}
-                  </div>
-                </li>
-              )
-            })}
+    <Panel title={mda.name} aside={`${selected.size} of ${programmes.length} programmes`}>
+      {blocking.length > 0 && (
+        <div className={styles.alert} role="alert">
+          <strong>Nothing was changed. These activities are still running:</strong>
+          <ul>
+            {blocking.map((message) => (
+              <li key={message}>{message}</li>
+            ))}
           </ul>
-
-          {visible.length === 0 && <p className={styles.muted}>No programme matches “{search}”.</p>}
-
-          <div className={styles.actionBar}>
-            <Button onClick={submit} disabled={!dirty || save.isPending}>
-              {save.isPending ? 'Saving…' : 'Save assignments'}
-            </Button>
-            {dirty && (
-              <Button variant="tertiary" onClick={() => setDraft(null)} disabled={save.isPending}>
-                Discard changes
-              </Button>
-            )}
-          </div>
-        </>
+        </div>
       )}
 
-      <p className={styles.footnote}>
-        An assignment is not ownership. One catalogue programme may be assigned to several organisations, each running
-        it through its own activities. Removing an assignment removes permission to start new work — never the
-        programme, and never the history under it
-      </p>
-    </div>
+      <input
+        type="search"
+        className={`${consoleStyles.control} ${styles.wide}`}
+        placeholder="Find a programme"
+        aria-label="Find a programme"
+        value={search}
+        onChange={(event) => setSearch(event.target.value)}
+      />
+
+      {selected.size === 0 && (
+        <p className={styles.warn}>With no programmes, this MDA cannot create an activity or run an import.</p>
+      )}
+
+      {visible.length === 0 ? (
+        <Blank icon={LibraryBig} title="No matches" />
+      ) : (
+        <ul className={styles.ticks}>
+          {visible.map((programme) => {
+            const before = saved.get(programme.id)
+            const running = before?.activities_count ?? 0
+            const notes = [
+              before?.assignment && SOURCE_LABEL[before.assignment.source],
+              running > 0 && plural(running, 'activity', 'activities'),
+            ].filter(Boolean)
+
+            return (
+              <li key={programme.id}>
+                <Checkbox
+                  label={programme.name}
+                  checked={selected.has(programme.id)}
+                  onChange={() => toggle(programme.id)}
+                />
+                {programme.is_central === false && <Badge variant="info">Their own</Badge>}
+                {notes.length > 0 && <small>{notes.join(', ')}</small>}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+
+      <div className={styles.save}>
+        <Button disabled={!dirty} loading={save.isPending} onClick={submit}>
+          Save changes
+        </Button>
+        <Button
+          variant="tertiary"
+          disabled={!dirty || save.isPending}
+          onClick={() => {
+            setBlocking([])
+            setDraft(null)
+          }}
+        >
+          Discard
+        </Button>
+        {dirty && (
+          <span className={styles.note} role="status">
+            {[added > 0 && `${added} to add`, removed > 0 && `${removed} to remove`].filter(Boolean).join(', ')}
+          </span>
+        )}
+      </div>
+    </Panel>
   )
 }

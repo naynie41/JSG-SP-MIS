@@ -35,8 +35,8 @@ const mdaRecords = [
 
 const rollup: AdminOrganizations = {
   mdas: [
-    { id: 'm1', name: 'Ministry of Health', type: 'ministry', status: 'active', users_total: 3, mda_admins: 2, activities_total: 2, activities_active: 1 },
-    { id: 'm2', name: 'Women Affairs', type: 'ministry', status: 'inactive', users_total: 1, mda_admins: 0, activities_total: 1, activities_active: 1 },
+    { id: 'm1', name: 'Ministry of Health', type: 'ministry', status: 'active', users_total: 3, mda_admins: 2, programmes_assigned: 7, activities_total: 2, activities_active: 1 },
+    { id: 'm2', name: 'Women Affairs', type: 'ministry', status: 'inactive', users_total: 1, mda_admins: 0, programmes_assigned: 0, activities_total: 1, activities_active: 1 },
   ],
   partners: [
     { id: 'p1', name: 'World Bank', email: 'wb@example.test', status: 'active', is_active: true, funded_activities: 2, funded_programmes: 1, implementing_mdas: 2 },
@@ -57,7 +57,7 @@ function renderPage() {
   )
 }
 
-describe('Admin console — Organization (composes Phase 1 + Phase 4)', () => {
+describe('Admin console: Organizations (composes Phase 1 + Phase 4)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     perms.value = ['mda.view', 'mda.create', 'mda.edit']
@@ -74,7 +74,7 @@ describe('Admin console — Organization (composes Phase 1 + Phase 4)', () => {
     // The section drove the Phase 1 api layer.
     expect(listMdas).toHaveBeenCalled()
     // Create/edit affordances come from that existing page.
-    expect(screen.getAllByRole('button', { name: /add agency/i }).length).toBeGreaterThan(0)
+    expect(screen.getByRole('button', { name: 'New MDA' })).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: /actions for/i }).length).toBeGreaterThan(0)
   })
 
@@ -95,38 +95,43 @@ describe('Admin console — Organization (composes Phase 1 + Phase 4)', () => {
 
   /* ------------------------------------------------------------- allocation */
 
-  it('reports user allocation and activities per organization', async () => {
+  it('puts each MDA’s users, programmes and activities beside it', async () => {
+    renderPage()
+
+    const row = await screen.findByRole('row', { name: /Ministry of Health/ })
+    expect(await within(row).findByText('3')).toBeInTheDocument()
+    expect(within(row).getByText('7')).toBeInTheDocument()
+    expect(within(row).getByText('1 of 2')).toBeInTheDocument()
+    expect(organizations).toHaveBeenCalled()
+  })
+
+  it('still lists the MDAs when the roll-up cannot be read', async () => {
+    organizations.mockRejectedValue(new Error('offline'))
+    renderPage()
+
+    expect(await screen.findByText('Ministry of Health')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Charts' })).not.toBeInTheDocument()
+  })
+
+  it('compares MDAs as charts', async () => {
     const user = userEvent.setup()
     renderPage()
-    await screen.findByText('Ministry of Health')
+    await user.click(await screen.findByRole('button', { name: 'Charts' }))
 
-    await user.click(screen.getByRole('tab', { name: /allocation & activity/i }))
-
-    expect(await screen.findByText('Users allocated')).toBeInTheDocument()
-    expect(screen.getByText('MDA admins')).toBeInTheDocument()
-
-    // Health's row: 3 users, 2 admins, 1 of 2 activities active.
-    const row = screen.getAllByText('Ministry of Health').at(-1)?.closest('tr')
-    expect(row).not.toBeNull()
-    expect(within(row as HTMLElement).getByText('3')).toBeInTheDocument()
-    expect(within(row as HTMLElement).getByText('2')).toBeInTheDocument()
-    expect(within(row as HTMLElement).getByText('of 2')).toBeInTheDocument()
-
-    // Platform accounts (no MDA) are surfaced so allocation reconciles.
-    expect(screen.getByText('Platform accounts')).toBeInTheDocument()
-    expect(organizations).toHaveBeenCalled()
+    const programmes = screen.getByRole('region', { name: 'Programmes by MDA' })
+    expect(within(programmes).getByText('Ministry of Health')).toBeInTheDocument()
+    expect(within(programmes).queryByText('Women Affairs')).not.toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Activities by MDA' })).toBeInTheDocument()
   })
 
   it('shows development partners with the delivery they fund', async () => {
     const user = userEvent.setup()
     renderPage()
-    await screen.findByText('Ministry of Health')
+    await user.click(await screen.findByRole('tab', { name: 'Development partners' }))
 
-    await user.click(screen.getByRole('tab', { name: /development partners/i }))
-
-    expect(await screen.findByText('World Bank')).toBeInTheDocument()
-    expect(screen.getByText('Funded programmes')).toBeInTheDocument()
-    expect(screen.getByText('Implementing agencies')).toBeInTheDocument()
+    const row = await screen.findByRole('row', { name: /World Bank/ })
+    expect(within(row).getByText('2 MDAs')).toBeInTheDocument()
+    expect(within(row).getByText('Active')).toBeInTheDocument()
   })
 
   /* --------------------------------------------------------- permission gating */
@@ -136,7 +141,7 @@ describe('Admin console — Organization (composes Phase 1 + Phase 4)', () => {
     renderPage()
     await screen.findByText('Ministry of Health')
 
-    expect(screen.queryByRole('button', { name: /add agency/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'New MDA' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /actions for/i })).not.toBeInTheDocument()
   })
 

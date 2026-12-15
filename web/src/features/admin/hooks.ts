@@ -14,7 +14,7 @@ export function useAdminSummary(enabled = true) {
   })
 }
 
-/** Authentication activity from the audit log (User & Access § login activity). */
+/** Authentication activity from the audit log (Users & access, Sign-ins). */
 export function useLoginActivity(enabled = true) {
   return useQuery({
     queryKey: ['admin-login-activity'],

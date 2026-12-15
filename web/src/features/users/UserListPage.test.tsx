@@ -63,7 +63,7 @@ describe('UserListPage — create flow', () => {
     renderPage(<UserListPage />)
 
     expect(await screen.findByText('No users yet')).toBeInTheDocument()
-    await user.click(screen.getAllByRole('button', { name: /create user/i })[0]!)
+    await user.click(screen.getAllByRole('button', { name: 'New user' })[0]!)
 
     const dialog = await screen.findByRole('dialog')
     await user.type(within(dialog).getByLabelText('Full name'), 'Amina Bello')
@@ -102,7 +102,7 @@ describe('UserListPage — create flow', () => {
     const user = userEvent.setup()
     renderPage(<UserListPage />)
     await screen.findByText('No users yet')
-    await user.click(screen.getAllByRole('button', { name: /create user/i })[0]!)
+    await user.click(screen.getAllByRole('button', { name: 'New user' })[0]!)
 
     const dialog = await screen.findByRole('dialog')
     await user.type(within(dialog).getByLabelText('Full name'), 'Amina Bello')
