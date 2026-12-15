@@ -93,11 +93,11 @@ export const SERVICE_STATUS_LABELS: Record<string, string> = {
 }
 
 export const COMPARATOR_OPTIONS: SelectOption[] = [
-  { value: 'exact', label: 'Exact' },
-  { value: 'jaro_winkler', label: 'Jaro–Winkler' },
-  { value: 'levenshtein', label: 'Levenshtein' },
-  { value: 'phonetic', label: 'Phonetic (Hausa)' },
-  { value: 'date_proximity', label: 'Date proximity' },
+  { value: 'exact', label: 'Same' },
+  { value: 'jaro_winkler', label: 'Similar spelling' },
+  { value: 'levenshtein', label: 'Few letters different' },
+  { value: 'phonetic', label: 'Sounds alike (Hausa)' },
+  { value: 'date_proximity', label: 'Close date' },
 ]
 
 export const MATCH_FIELD_OPTIONS: SelectOption[] = [
@@ -109,6 +109,7 @@ export const MATCH_FIELD_OPTIONS: SelectOption[] = [
   { value: 'last_name', label: 'Last name' },
   { value: 'date_of_birth', label: 'Date of birth' },
   { value: 'gender', label: 'Gender' },
+  { value: 'address', label: 'Address' },
   { value: 'lga', label: 'LGA' },
   { value: 'ward', label: 'Ward' },
 ]
@@ -123,6 +124,6 @@ export const MATCH_FIELD_LABELS: Record<string, string> = {
 }
 
 export const EXACT_BEHAVIOUR_OPTIONS: SelectOption[] = [
-  { value: 'confirm', label: 'Confirm: a human confirms each exact match' },
-  { value: 'auto_link', label: 'Auto-link: treat exact matches as the same person' },
+  { value: 'confirm', label: 'Ask an officer to confirm' },
+  { value: 'auto_link', label: 'Link the records automatically' },
 ]

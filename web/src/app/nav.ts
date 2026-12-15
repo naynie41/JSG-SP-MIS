@@ -11,7 +11,6 @@ import {
   LifeBuoy,
   MapPinned,
   Plug,
-  ShieldCheck,
   SlidersHorizontal,
   Split,
   UserSquare2,
@@ -129,17 +128,16 @@ export const NAV_CONFIG: NavConfigSection[] = [
     roles: ['system_administrator'],
     items: [
       { label: 'Overview', to: '/admin', icon: GaugeCircle, end: true },
-      { label: 'User & Access', to: '/admin/access', icon: Users },
-      { label: 'Organization', to: '/admin/organization', icon: Building2 },
-      { label: 'Programme Catalog', to: '/admin/catalog', icon: LibraryBig },
-      { label: 'Registry & Data Quality', to: '/admin/registry', icon: DatabaseZap },
+      { label: 'Users & access', to: '/admin/access', icon: Users },
+      { label: 'Organizations', to: '/admin/organization', icon: Building2 },
+      { label: 'Programme catalog', to: '/admin/catalog', icon: LibraryBig },
+      { label: 'Registry', to: '/admin/registry', icon: DatabaseZap },
+      { label: 'Matching rules', to: '/admin/matching', icon: SlidersHorizontal },
       { label: 'Integrations', to: '/admin/integrations', icon: Plug },
-      { label: 'Matching Rules & Registry Config', to: '/admin/matching', icon: SlidersHorizontal },
-      { label: 'Audit & Security', to: '/admin/audit', icon: ShieldCheck },
       { label: 'Reports', to: '/admin/reports', icon: FileBarChart },
       // The only console section whose output is PUBLIC, hence last and named for
       // what a visitor sees rather than for the table behind it.
-      { label: 'Resource Library', to: '/admin/library', icon: FolderOpen, permission: 'library.view' },
+      { label: 'Resource library', to: '/admin/library', icon: FolderOpen, permission: 'library.view' },
     ],
   },
 ]

@@ -214,6 +214,20 @@ class AdminSummaryTest extends TestCase
         $this->assertStringNotContainsString('08012345678', $json);
     }
 
+    public function test_recent_activity_leaves_sign_ins_to_their_own_page(): void
+    {
+        foreach (['user.created', 'auth.login', 'mfa.enrolled', 'user.mfa_reset'] as $action) {
+            AuditLog::create(['actor_id' => $this->users['admin']->id, 'action' => $action]);
+        }
+
+        $actions = array_column($this->send('admin')->assertOk()->json('data.recent_activity'), 'action');
+
+        $this->assertContains('user.created', $actions);
+        $this->assertContains('user.mfa_reset', $actions);
+        $this->assertNotContains('auth.login', $actions);
+        $this->assertNotContains('mfa.enrolled', $actions);
+    }
+
     public function test_the_console_carries_no_infrastructure_telemetry(): void
     {
         $data = $this->send('admin')->assertOk()->json('data');

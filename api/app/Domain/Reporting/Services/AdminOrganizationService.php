@@ -55,6 +55,9 @@ class AdminOrganizationService
         $activeByMda = (clone $activityBase)->where('status', ActivityStatus::Active->value)
             ->selectRaw('owner_mda_id, count(*) as c')->groupBy('owner_mda_id')->pluck('c', 'owner_mda_id');
 
+        $programmesByMda = DB::table('mda_programme')
+            ->selectRaw('mda_id, count(*) as c')->groupBy('mda_id')->pluck('c', 'mda_id');
+
         $rows = [];
         foreach ($mdas as $mda) {
             $rows[] = [
@@ -64,6 +67,7 @@ class AdminOrganizationService
                 'status' => $mda->status->value,
                 'users_total' => (int) ($usersByMda[$mda->id] ?? 0),
                 'mda_admins' => (int) ($adminsByMda[$mda->id] ?? 0),
+                'programmes_assigned' => (int) ($programmesByMda[$mda->id] ?? 0),
                 'activities_total' => (int) ($activitiesByMda[$mda->id] ?? 0),
                 'activities_active' => (int) ($activeByMda[$mda->id] ?? 0),
             ];

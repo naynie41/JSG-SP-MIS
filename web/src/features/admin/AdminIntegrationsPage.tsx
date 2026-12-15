@@ -1,16 +1,11 @@
 import { useState } from 'react'
-import { Columns3, PlugZap, Power, PowerOff, RefreshCw } from 'lucide-react'
+import { Columns3, History, PlugZap, Power, PowerOff } from 'lucide-react'
 import { Badge } from '@/components/Badge/Badge'
-import { Button } from '@/components/Button/Button'
-import { Card } from '@/components/Card/Card'
-import { DataTable } from '@/components/DataTable/DataTable'
-import type { Column } from '@/components/DataTable/DataTable'
-import { Icon } from '@/components/Icon/Icon'
-import { Spinner } from '@/components/Spinner/Spinner'
-import { Tabs } from '@/components/Tabs/Tabs'
 import { statusVariant } from '@/components/Badge/statusVariant'
-import { useAuth } from '@/lib/auth/AuthProvider'
-import { ImportListPage } from '@/features/registry/ImportListPage'
+import { Button } from '@/components/Button/Button'
+import { Blank, BlankPanel, ListTable, LoadError, Muted, Page, TwoLine } from '@/components/Console'
+import type { Column } from '@/components/DataTable/DataTable'
+import { Menu } from '@/components/Menu/Menu'
 import { ConnectorMappingModal } from '@/features/sync/ConnectorMappingModal'
 import {
   isSyncUnavailable,
@@ -20,300 +15,168 @@ import {
   useTriggerSync,
 } from '@/features/sync/hooks'
 import type { SyncConnector, SyncRun } from '@/features/sync/types'
-import syncStyles from '@/features/sync/sync.module.css'
-import styles from './admin.module.css'
+import { useAuth } from '@/lib/auth/AuthProvider'
+import { formatDateTime } from '@/lib/utils/datetime'
+import { sentence } from '@/lib/utils/text'
+import styles from './console.module.css'
 
-const num = (n: number | null | undefined): string => (n ?? 0).toLocaleString()
-const sentenceCase = (s: string): string => {
-  const words = s.replace(/[_-]/g, ' ')
-  return words.charAt(0).toUpperCase() + words.slice(1)
-}
+const count = (value: number | null | undefined) => (value ?? 0).toLocaleString()
 
-function when(iso: string | null): string {
-  if (!iso) return 'never'
-  const d = new Date(iso)
-  return Number.isNaN(d.getTime())
-    ? '—'
-    : d.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+/** Synchronization is not running on this deployment (or not for this account). */
+function SyncOff() {
+  return <BlankPanel icon={PlugZap} title="Connections are not turned on" />
 }
 
 /**
- * The honest empty state when the Phase 7 synchronization engine is not enabled in this
- * deployment. It fabricates nothing — no zeroed counters, no placeholder connectors.
+ * A connector's column match (Decisions §11). "Needs review" is kept apart from "Not
+ * configured": the first was working and has stopped, the second was never set up.
  */
-function SyncPending({ what }: { what: string }) {
+function ColumnsCell({ mapping }: { mapping: SyncConnector['mapping'] }) {
+  if (mapping.status === 'confirmed') return <>Confirmed</>
+  if (mapping.status === 'never_configured') return <Badge variant="neutral">Not configured</Badge>
   return (
-    <div className={styles.scaffold}>
-      <Icon icon={PlugZap} size={22} />
-      <p className={styles.scaffoldTitle}>Available when synchronization (Phase 7) is enabled</p>
-      <p className={styles.scaffoldNote}>
-        {what} will appear here once the synchronization engine is switched on for this deployment. Nothing is shown in
-        the meantime. This console never displays placeholder sync data.
-      </p>
-    </div>
+    <>
+      <Badge variant="warning">Needs review</Badge>
+      <TwoLine main={null} sub={mapping.stale_reason ?? 'The source’s fields changed'} />
+    </>
   )
 }
 
-/**
- * A connector's standing mapping state (Decisions §11).
- *
- * `stale` is shown distinctly from `never configured`, because they demand different
- * actions: one connector has never been set up, the other WAS working and has stopped.
- * Collapsing them into "not ready" would hide a broken feed among unfinished setup.
- */
-function MappingStatusCell({ connector }: { connector: SyncConnector }) {
-  const { status, confirmed_at, confirmed_by, stale_reason } = connector.mapping
-
-  if (status === 'never_configured') {
-    return (
-      <Badge variant="neutral" dot>
-        Not configured
-      </Badge>
-    )
-  }
-
-  if (status === 'stale') {
-    return (
-      <div className={syncStyles.statusCell}>
-        <Badge variant="warning" dot>
-          Needs review
-        </Badge>
-        <span className={styles.muted}>{stale_reason ?? 'The source’s fields changed.'}</span>
-      </div>
-    )
-  }
-
-  return (
-    <div className={syncStyles.statusCell}>
-      <Badge variant="success" dot>
-        Confirmed
-      </Badge>
-      <span className={styles.muted}>
-        {confirmed_by ? `by ${confirmed_by}` : ''} {when(confirmed_at)}
-      </span>
-    </div>
-  )
-}
-
-/** Connected systems — the configured connectors and their status. */
-function ConnectorsPanel({ canRun }: { canRun: boolean }) {
-  const { data, isLoading, error } = useSyncConnectors()
+function SystemsPanel() {
+  const { hasPermission } = useAuth()
+  const canRun = hasPermission('sync.run')
+  const { data, isLoading, error, refetch } = useSyncConnectors()
   const trigger = useTriggerSync()
   const setEnabled = useSetConnectorEnabled()
   const [mapping, setMapping] = useState<SyncConnector | null>(null)
 
-  if (isSyncUnavailable(error)) return <SyncPending what="Connected systems" />
-  if (isLoading) {
-    return (
-      <div style={{ display: 'grid', placeItems: 'center', padding: 'var(--space-8)' }}>
-        <Spinner size={24} label="Loading connected systems" />
-      </div>
-    )
-  }
-  if (error) return <p className={styles.muted}>Could not load connected systems. Please try again.</p>
-
-  const connectors = data ?? []
+  if (isSyncUnavailable(error)) return <SyncOff />
+  if (error) return <LoadError what="connected systems" onRetry={() => void refetch()} />
 
   const columns: Column<SyncConnector>[] = [
-    { key: 'name', header: 'System', render: (c) => <strong>{c.name}</strong> },
-    { key: 'source', header: 'Source', render: (c) => <Badge variant="neutral" mono>{c.source}</Badge> },
-    { key: 'mda', header: 'Owning agency', render: (c) => c.owner_mda?.name ?? '—' },
+    { key: 'name', header: 'System', render: (c) => <TwoLine main={c.name} sub={sentence(c.source)} /> },
+    { key: 'mda', header: 'MDA', render: (c) => c.owner_mda?.name ?? <Muted>None</Muted> },
+    { key: 'columns', header: 'Columns', render: (c) => <ColumnsCell mapping={c.mapping} /> },
+    { key: 'runs', header: 'Runs', render: (c) => (c.schedule ? sentence(c.schedule) : 'By hand') },
     {
-      key: 'enabled',
+      key: 'last',
+      header: 'Last run',
+      render: (c) => (c.last_run_at ? formatDateTime(c.last_run_at) : <Muted>Never</Muted>),
+    },
+    {
+      key: 'status',
       header: 'Status',
-      render: (c) => (
-        <Badge variant={c.enabled ? 'success' : 'neutral'} dot>
-          {c.enabled ? 'enabled' : 'disabled'}
-        </Badge>
-      ),
+      render: (c) => <Badge variant={c.enabled ? 'success' : 'neutral'}>{c.enabled ? 'On' : 'Off'}</Badge>,
     },
-    {
-      key: 'mapping',
-      header: 'Column mapping',
-      render: (c) => <MappingStatusCell connector={c} />,
-    },
-    { key: 'policy', header: 'Conflict policy', render: (c) => sentenceCase(c.conflict_policy) },
-    { key: 'schedule', header: 'Schedule', render: (c) => c.schedule ?? 'manual only' },
-    { key: 'last', header: 'Last run', render: (c) => when(c.last_run_at) },
     {
       key: 'actions',
       header: '',
       align: 'right',
       render: (c) =>
-        canRun ? (
-          <div className={styles.rowActions}>
-            <Button size="sm" variant="tertiary" leftIcon={Columns3} onClick={() => setMapping(c)}>
-              {c.mapping.status === 'never_configured' ? 'Map columns' : 'Review mapping'}
-            </Button>
+        canRun && (
+          <div className={styles.actions}>
             <Button
               size="sm"
-              variant="secondary"
-              leftIcon={c.enabled ? PowerOff : Power}
-              loading={setEnabled.isPending}
-              // Enabling is refused server-side while the mapping is unconfirmed or
-              // stale; disabling is always allowed, so an administrator is never
-              // trapped with a feed they cannot stop.
-              disabled={!c.enabled && !c.mapping.can_enable}
-              onClick={() => setEnabled.mutate({ id: c.id, enabled: !c.enabled })}
-            >
-              {c.enabled ? 'Disable' : 'Enable'}
-            </Button>
-            <Button
-              size="sm"
-              variant="secondary"
-              leftIcon={RefreshCw}
+              variant="tertiary"
               disabled={!c.enabled || c.mapping.status !== 'confirmed' || trigger.isPending}
               onClick={() => trigger.mutate(c.id)}
             >
               Sync now
             </Button>
+            <Menu
+              label={`Actions for ${c.name}`}
+              actions={[
+                { label: 'Match columns', icon: Columns3, onSelect: () => setMapping(c) },
+                c.enabled
+                  ? {
+                      label: 'Turn off',
+                      icon: PowerOff,
+                      onSelect: () => setEnabled.mutate({ id: c.id, enabled: false }),
+                    }
+                  : {
+                      label: 'Turn on',
+                      icon: Power,
+                      // Refused by the server too until the columns are confirmed. Turning
+                      // off is always allowed, so nobody is stuck with a feed they cannot stop.
+                      disabled: !c.mapping.can_enable,
+                      onSelect: () => setEnabled.mutate({ id: c.id, enabled: true }),
+                    },
+              ]}
+            />
           </div>
-        ) : null,
+        ),
     },
   ]
 
   return (
-    <div className={styles.page}>
-      <Card flush>
-        <DataTable rows={connectors} columns={columns} getRowId={(c) => c.id} caption="Connected systems" />
-      </Card>
-      <p className={styles.footnote}>
-        Manual synchronization is queued and idempotent. Re-running a connector never double-inserts a record.
-        A connector syncs only once its NIN, BVN, name and phone columns have been confirmed, and holds again
-        if the source’s fields change.
-      </p>
-
+    <>
+      <ListTable
+        caption="Connected systems"
+        columns={columns}
+        rows={data ?? []}
+        getRowId={(c) => c.id}
+        loading={isLoading}
+        empty={<Blank icon={PlugZap} title="No connected systems" />}
+      />
       {/* Keyed per connector so one connector's answers never carry into another's. */}
       {mapping !== null && (
         <ConnectorMappingModal key={mapping.id} connector={mapping} onClose={() => setMapping(null)} />
       )}
-    </div>
+    </>
   )
 }
 
-/** Synchronization status + integration history — the run log. */
-function RunsPanel() {
-  const { data, isLoading, error } = useSyncRuns()
+const RUN_COLUMNS: Column<SyncRun>[] = [
+  { key: 'when', header: 'When', render: (run) => formatDateTime(run.started_at ?? run.created_at) },
+  { key: 'source', header: 'Source', render: (run) => (run.source ? sentence(run.source) : <Muted>Unknown</Muted>) },
+  { key: 'trigger', header: 'Started by', render: (run) => sentence(run.trigger) },
+  {
+    key: 'status',
+    header: 'Status',
+    render: (run) => (
+      <>
+        <Badge variant={statusVariant(`batch.${run.status}`)}>{sentence(run.status)}</Badge>
+        {run.error && <TwoLine main={null} sub={run.error} />}
+      </>
+    ),
+  },
+  { key: 'fetched', header: 'Fetched', align: 'right', render: (run) => count(run.summary.fetched) },
+  { key: 'created', header: 'Created', align: 'right', render: (run) => count(run.summary.created) },
+  { key: 'updated', header: 'Updated', align: 'right', render: (run) => count(run.summary.updated) },
+  { key: 'flagged', header: 'Flagged', align: 'right', render: (run) => count(run.summary.flagged) },
+  { key: 'errors', header: 'Errors', align: 'right', render: (run) => count(run.summary.errors) },
+]
 
-  if (isSyncUnavailable(error)) return <SyncPending what="Synchronization history" />
-  if (isLoading) {
-    return (
-      <div style={{ display: 'grid', placeItems: 'center', padding: 'var(--space-8)' }}>
-        <Spinner size={24} label="Loading synchronization history" />
-      </div>
-    )
-  }
-  if (error) return <p className={styles.muted}>Could not load synchronization history. Please try again.</p>
+function HistoryPanel() {
+  const { data, isLoading, error, refetch } = useSyncRuns()
 
-  const runs = data?.items ?? []
-  const succeeded = runs.filter((r) => r.status === 'completed').length
-  const failed = runs.filter((r) => r.status === 'failed').length
-
-  const columns: Column<SyncRun>[] = [
-    { key: 'started', header: 'Started', render: (r) => when(r.started_at ?? r.created_at) },
-    {
-      key: 'source',
-      header: 'Source',
-      render: (r) =>
-        r.source ? (
-          <Badge variant="neutral" mono>
-            {r.source}
-          </Badge>
-        ) : (
-          '—'
-        ),
-    },
-    { key: 'trigger', header: 'Trigger', render: (r) => sentenceCase(r.trigger) },
-    {
-      key: 'status',
-      header: 'Status',
-      render: (r) => (
-        <div className={styles.stack2}>
-          <Badge variant={statusVariant(r.status)} dot>
-            {r.status}
-          </Badge>
-          {r.error ? <span className={styles.muted}>{r.error}</span> : null}
-        </div>
-      ),
-    },
-    { key: 'fetched', header: 'Fetched', align: 'right', render: (r) => num(r.summary.fetched) },
-    { key: 'created', header: 'Created', align: 'right', render: (r) => num(r.summary.created) },
-    { key: 'updated', header: 'Updated', align: 'right', render: (r) => num(r.summary.updated) },
-    { key: 'flagged', header: 'Flagged', align: 'right', render: (r) => num(r.summary.flagged) },
-    { key: 'errors', header: 'Errors', align: 'right', render: (r) => num(r.summary.errors) },
-  ]
+  if (isSyncUnavailable(error)) return <SyncOff />
+  if (error) return <LoadError what="sync history" onRetry={() => void refetch()} />
 
   return (
-    <div className={styles.page}>
-      <div className={styles.figureGrid}>
-        <div className={styles.figure}>
-          <span className={styles.figureLabel}>Runs shown</span>
-          <span className={styles.figureValue}>{num(runs.length)}</span>
-        </div>
-        <div className={styles.figure}>
-          <span className={styles.figureLabel}>Succeeded</span>
-          <span className={styles.figureValue}>{num(succeeded)}</span>
-        </div>
-        <div className={styles.figure}>
-          <span className={styles.figureLabel}>Failed</span>
-          <span className={styles.figureValue}>{num(failed)}</span>
-        </div>
-      </div>
-
-      <Card flush>
-        <DataTable rows={runs} columns={columns} getRowId={(r) => r.id} caption="Synchronization history" />
-      </Card>
-
-      <p className={styles.footnote}>
-        Every synced record runs the SAME validation, duplicate and ownership pipeline as a bulk import
-      </p>
-    </div>
+    <ListTable
+      caption="Sync history"
+      columns={RUN_COLUMNS}
+      rows={data?.items ?? []}
+      getRowId={(run) => run.id}
+      loading={isLoading}
+      empty={<Blank icon={History} title="No syncs yet" />}
+    />
   )
 }
 
-/**
- * Integrations (console section 8) — connected systems, synchronization status and
- * history, manual synchronization, and import logs.
- *
- * Phase 7 presence is decided at RUNTIME: the sync panels compose `/sync/*` when the
- * engine answers, and fall back to an explicit "available when synchronization is
- * enabled" state when it does not. No sync data is ever fabricated and no parallel sync
- * engine exists here. Import logs reuse the Phase 2 import history immediately.
- */
+/** Systems that feed the registry, and what each sync brought in. */
 export function AdminIntegrationsPage() {
   const { hasPermission } = useAuth()
-  const canViewSync = hasPermission('sync.view')
-  const canRunSync = hasPermission('sync.run')
-
-  const syncTab = (content: React.ReactNode, what: string) =>
-    canViewSync ? content : <SyncPending what={what} />
+  const canView = hasPermission('sync.view')
 
   return (
-    <div className={styles.page}>
-      <header className={styles.pageHead}>
-        <span className={styles.eyebrow}>Administration console</span>
-        <h1 className={styles.pageTitle}>Integrations</h1>
-        <p className={styles.lead}>
-          Systems feeding the registry: connectors and their synchronization runs, plus the bulk-import history. Every
-          inbound record passes the same validation, duplicate and ownership checks as a manual import.
-        </p>
-      </header>
-
-      <Tabs
-        items={[
-          {
-            id: 'systems',
-            label: 'Connected systems',
-            content: syncTab(<ConnectorsPanel canRun={canRunSync} />, 'Connected systems'),
-          },
-          {
-            id: 'history',
-            label: 'Sync status & history',
-            content: syncTab(<RunsPanel />, 'Synchronization history'),
-          },
-          { id: 'imports', label: 'Import logs', content: <ImportListPage readOnly embedded /> },
-        ]}
-      />
-    </div>
+    <Page
+      label="Integrations"
+      tabs={[
+        { id: 'systems', label: 'Connected systems', content: canView ? <SystemsPanel /> : <SyncOff /> },
+        { id: 'history', label: 'Sync history', content: canView ? <HistoryPanel /> : <SyncOff /> },
+      ]}
+    />
   )
 }

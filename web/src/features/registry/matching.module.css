@@ -1,0 +1,247 @@
+/* The matching-rules editor. Cards and controls come from components/Console. */
+
+.alert {
+  margin-bottom: var(--space-4);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.stack {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.off {
+  color: var(--danger-ink);
+  font-weight: 600;
+}
+
+.scroll {
+  position: relative;
+  margin-bottom: var(--space-3);
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table th,
+.table td {
+  padding: var(--space-2) var(--space-3) var(--space-2) 0;
+  text-align: left;
+}
+
+.table th {
+  color: var(--text-muted-strong);
+  font-size: var(--fs-label);
+  font-weight: 500;
+}
+
+.table select {
+  width: 100%;
+  min-width: 130px;
+}
+
+.weight {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.weight input,
+.limit input {
+  min-width: 0;
+  accent-color: var(--forest);
+}
+
+.weight input {
+  width: 120px;
+}
+
+.weight output,
+.limit output {
+  min-width: 40px;
+  font-weight: 500;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.remove {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--text-muted-strong);
+  cursor: pointer;
+}
+
+.remove:hover {
+  background: var(--danger-soft);
+  color: var(--danger-ink);
+}
+
+.rules {
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.rules li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 48px;
+  border-bottom: 1px solid var(--border);
+  font-weight: 500;
+}
+
+.rules + button {
+  margin-bottom: var(--space-5);
+}
+
+.fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0;
+}
+
+.field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px 0 12px;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--surface-mint);
+  font-size: var(--fs-label);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.field:hover {
+  background: var(--danger-soft);
+}
+
+.add {
+  width: 72px;
+  height: 32px;
+  border: 0;
+  background: none;
+  color: var(--text-muted-strong);
+  font-size: var(--fs-label);
+}
+
+/* Where a score lands: new person, review, accepted. */
+.score {
+  display: flex;
+  gap: 2px;
+  height: 40px;
+  margin-bottom: var(--space-4);
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+}
+
+.score span {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--fs-caption);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.score span:nth-child(1) {
+  background: var(--surface-mint);
+}
+
+.score span:nth-child(2) {
+  background: var(--warning-soft);
+  color: var(--warning-ink);
+}
+
+.score span:nth-child(3) {
+  background: var(--forest);
+  color: var(--surface);
+}
+
+.limit {
+  display: grid;
+  grid-template-columns: 116px minmax(0, 1fr) 44px;
+  gap: var(--space-3);
+  align-items: center;
+  min-height: 40px;
+}
+
+.publish {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.publish input {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (max-width: 1180px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 480px) {
+  /* Each field becomes two lines, so the weight slider is never off screen. */
+  .table thead {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .table tbody tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr 36px;
+    padding: var(--space-2) 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .table tbody td {
+    min-width: 0;
+    padding: var(--space-1) var(--space-2) var(--space-1) 0;
+  }
+  .table tbody td:nth-child(3) {
+    grid-row: 2;
+    grid-column: 1 / 3;
+  }
+  .table tbody td:nth-child(4) {
+    grid-row: 1;
+    grid-column: 3;
+    padding-right: 0;
+  }
+  .table select {
+    min-width: 0;
+  }
+  .weight input {
+    flex: 1;
+    width: auto;
+  }
+  .publish {
+    flex-direction: column;
+  }
+  .publish input {
+    flex: none;
+  }
+}

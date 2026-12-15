@@ -12,6 +12,7 @@ use App\Domain\Programme\Models\Activity;
 use App\Domain\Programme\Models\Programme;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
@@ -128,6 +129,10 @@ class AdminOrganizationTest extends TestCase
     {
         $data = $this->as('admin', 'GET', '/api/v1/admin/organizations')->assertOk()->json('data');
         $byName = collect($data['mdas'])->keyBy('name');
+        $assigned = fn (Mda $mda): int => DB::table('mda_programme')->where('mda_id', $mda->id)->count();
+        $this->assertSame($assigned($this->health), $byName['Ministry of Health']['programmes_assigned']);
+        $this->assertSame($assigned($this->women), $byName['Women Affairs']['programmes_assigned']);
+        $this->assertGreaterThan(0, $byName['Ministry of Health']['programmes_assigned']);
 
         $health = $byName['Ministry of Health'];
         $this->assertSame('active', $health['status']);

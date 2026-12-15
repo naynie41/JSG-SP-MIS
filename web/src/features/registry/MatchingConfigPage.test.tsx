@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Mock } from 'vitest'
 import type { ReactNode } from 'react'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -32,7 +32,10 @@ function makeConfig(): MatchingConfig {
     version: 1,
     is_active: true,
     deterministic_rules: [['nin'], ['bvn']],
-    fuzzy_fields: [{ field: 'last_name', comparator: 'phonetic', weight: 0.25 }],
+    fuzzy_fields: [
+      { field: 'last_name', comparator: 'phonetic', weight: 0.6 },
+      { field: 'first_name', comparator: 'phonetic', weight: 0.4 },
+    ],
     review_threshold: 0.75,
     auto_accept_threshold: 0.92,
     exact_match_behaviour: 'confirm',
@@ -57,19 +60,24 @@ function renderPage(ui: ReactNode) {
 describe('MatchingConfigPage', () => {
   beforeEach(() => vi.clearAllMocks())
 
-  it('edits the review threshold and publishes a new confirmed version', async () => {
+  /** A range input has no typing to simulate; it reports the value it was dragged to. */
+  const drag = (label: string, value: number) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value: String(value) } })
+
+  it('changes the review limit and publishes a new confirmed version', async () => {
     getConfig.mockResolvedValue(makeConfig())
     publish.mockResolvedValue({ ...makeConfig(), id: 'cfg-2', version: 2, review_threshold: 0.8 })
     const user = userEvent.setup()
     renderPage(<MatchingConfigPage />)
 
-    const review = await screen.findByLabelText('Review threshold')
-    await user.clear(review)
-    await user.type(review, '0.8')
+    const button = await screen.findByRole('button', { name: 'Publish version 2' })
+    // Nothing has changed, so there is nothing to publish.
+    expect(button).toBeDisabled()
 
-    await user.click(screen.getByRole('button', { name: /publish new version/i }))
-    // Confirmation dialog names the consequence.
-    expect(await screen.findByText(/new active version/i)).toBeInTheDocument()
+    drag('Review from', 80)
+    await user.click(button)
+    // The dialog names the consequence.
+    expect(await screen.findByText(/new imports are checked with these rules/i)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Publish' }))
 
     await waitFor(() =>
@@ -83,18 +91,30 @@ describe('MatchingConfigPage', () => {
     )
   })
 
-  it('blocks publishing when auto-accept is below the review threshold', async () => {
+  it('blocks publishing when auto-accept starts below the review limit', async () => {
     getConfig.mockResolvedValue(makeConfig())
     const user = userEvent.setup()
     renderPage(<MatchingConfigPage />)
 
-    const autoAccept = await screen.findByLabelText('Auto-accept threshold')
-    await user.clear(autoAccept)
-    await user.type(autoAccept, '0.5')
+    const button = await screen.findByRole('button', { name: 'Publish version 2' })
+    drag('Auto-accept from', 50)
+    await user.click(button)
 
-    await user.click(screen.getByRole('button', { name: /publish new version/i }))
-
-    expect(await screen.findByText(/at least the review threshold/i)).toBeInTheDocument()
+    expect(await screen.findByText('Auto-accept must start at or above the review limit.')).toBeInTheDocument()
     expect(publish).not.toHaveBeenCalled()
+  })
+
+  it('blocks publishing until the weights add up to 100%', async () => {
+    getConfig.mockResolvedValue(makeConfig())
+    renderPage(<MatchingConfigPage />)
+
+    const button = await screen.findByRole('button', { name: 'Publish version 2' })
+    drag('Weight for Last name', 70)
+
+    expect(screen.getByText('Total 110%')).toBeInTheDocument()
+    expect(button).toBeDisabled()
+
+    drag('Weight for First name', 30)
+    expect(button).toBeEnabled()
   })
 })

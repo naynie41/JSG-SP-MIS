@@ -79,6 +79,10 @@ export function AppLayout() {
     mainRef.current?.focus()
   }, [location.pathname, currentLabel])
 
+  // The administration console names its page in the top bar, so the pages themselves
+  // start with their content instead of repeating the title.
+  const inConsole = roleKey === 'system_administrator' && location.pathname.startsWith('/admin')
+
   async function handleLogout() {
     await logout()
     navigate('/login', { replace: true })
@@ -103,7 +107,13 @@ export function AppLayout() {
 
       <div className={styles.main}>
         <TopBar
-          left={<Breadcrumbs items={[{ label: 'JIG-SPOTS', to: '/' }, { label: currentLabel }]} />}
+          left={
+            inConsole ? (
+              <h1 className={styles.pageTitle}>{currentLabel}</h1>
+            ) : (
+              <Breadcrumbs items={[{ label: 'JIG-SPOTS', to: '/' }, { label: currentLabel }]} />
+            )
+          }
           userName={user?.name ?? 'User'}
           userRole={workspaceIdentity(user).roleName}
           userMda={user?.mda?.name}

@@ -7,7 +7,6 @@ import { MemoryRouter } from 'react-router-dom'
 import { ToastProvider } from '@/components/Toast/ToastProvider'
 import { AdminIntegrationsPage } from './AdminIntegrationsPage'
 import { syncApi } from '@/features/sync/api'
-import { importApi } from '@/features/registry/api'
 import { ApiError } from '@/types/api'
 import type { SyncConnector, SyncRun } from '@/features/sync/types'
 
@@ -16,9 +15,6 @@ vi.mock('@/features/sync/api', () => ({
     connectors: vi.fn(), runs: vi.fn(), trigger: vi.fn(),
     mapping: vi.fn(), confirmMapping: vi.fn(), setEnabled: vi.fn(),
   },
-}))
-vi.mock('@/features/registry/api', () => ({
-  importApi: { list: vi.fn(), get: vi.fn(), upload: vi.fn() },
 }))
 
 const perms = { value: [] as string[] }
@@ -33,7 +29,6 @@ const connectors = syncApi.connectors as Mock
 const runs = syncApi.runs as Mock
 const trigger = syncApi.trigger as Mock
 const mappingProposal = syncApi.mapping as Mock
-const listImports = importApi.list as Mock
 
 /** A connector whose standing mapping is approved and current (Decisions §11). */
 const confirmedMapping: SyncConnector['mapping'] = {
@@ -100,13 +95,12 @@ function renderPage() {
   )
 }
 
-describe('Admin console — Integrations', () => {
+describe('Admin console: Integrations', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     perms.value = ['sync.view', 'sync.run', 'beneficiary.view']
     connectors.mockResolvedValue(connectorRows)
     runs.mockResolvedValue({ items: runRows, pagination: { page: 1, per_page: 20, total: 2, total_pages: 1 } })
-    listImports.mockResolvedValue({ items: [], pagination: { page: 1, per_page: 25, total: 0, total_pages: 1 } })
   })
 
   /* ------------------------------------------------ WIRED: Phase 7 present */
@@ -116,9 +110,8 @@ describe('Admin console — Integrations', () => {
 
     expect(await screen.findByText('SOCU feed')).toBeInTheDocument()
     expect(screen.getByText('Legacy registry')).toBeInTheDocument()
-    expect(screen.getByText('enabled')).toBeInTheDocument()
-    expect(screen.getByText('disabled')).toBeInTheDocument()
-    expect(screen.getByText('Flag for review')).toBeInTheDocument()
+    expect(screen.getByText('On')).toBeInTheDocument()
+    expect(screen.getByText('Off')).toBeInTheDocument()
     expect(connectors).toHaveBeenCalled()
   })
 
@@ -127,13 +120,12 @@ describe('Admin console — Integrations', () => {
     renderPage()
     await screen.findByText('SOCU feed')
 
-    await user.click(screen.getByRole('tab', { name: /sync status & history/i }))
+    await user.click(screen.getByRole('tab', { name: 'Sync history' }))
 
-    expect(await screen.findByText('Synchronization history')).toBeInTheDocument()
-    expect(screen.getByText('completed')).toBeInTheDocument()
-    expect(screen.getByText('failed')).toBeInTheDocument()
+    expect(await screen.findByText('Completed')).toBeInTheDocument()
+    expect(screen.getByText('Failed')).toBeInTheDocument()
+    expect(screen.getByText('Connection refused')).toBeInTheDocument()
     expect(screen.getByText('120')).toBeInTheDocument() // fetched
-    expect(screen.getByText('Succeeded')).toBeInTheDocument()
     expect(runs).toHaveBeenCalled()
   })
 
@@ -151,12 +143,11 @@ describe('Admin console — Integrations', () => {
 
   /* ------------------------------- the connector's standing mapping (§11) */
 
-  it('shows each connector’s mapping status, and who confirmed it', async () => {
+  it('shows whether each connector’s columns are confirmed', async () => {
     renderPage()
     await screen.findByText('SOCU feed')
 
     expect(screen.getByText('Confirmed')).toBeInTheDocument()
-    expect(screen.getByText(/by Amina Bello/)).toBeInTheDocument()
     // Never-configured is shown distinctly — it needs a first mapping, not a review.
     expect(screen.getByText('Not configured')).toBeInTheDocument()
   })
@@ -188,8 +179,9 @@ describe('Admin console — Integrations', () => {
 
     // c2 is disabled AND unmapped — enabling is refused server-side, so the control is
     // disabled rather than inviting a click that 422s.
-    const enable = screen.getByRole('button', { name: /^enable$/i })
-    expect(enable).toBeDisabled()
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Actions for Legacy registry' }))
+    expect(await screen.findByRole('menuitem', { name: 'Turn on' })).toBeDisabled()
   })
 
   it('does not offer manual sync for a connector that is not mapped', async () => {
@@ -218,7 +210,8 @@ describe('Admin console — Integrations', () => {
     renderPage()
     await screen.findByText('Legacy registry')
 
-    await user.click(screen.getByRole('button', { name: /map columns/i }))
+    await user.click(screen.getByRole('button', { name: 'Actions for Legacy registry' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Match columns' }))
 
     expect(await screen.findByRole('dialog')).toBeInTheDocument()
     expect(mappingProposal).toHaveBeenCalledWith('c2')
@@ -239,13 +232,12 @@ describe('Admin console — Integrations', () => {
     runs.mockImplementation(notBuilt)
     renderPage()
 
-    expect(await screen.findByText(/Available when synchronization \(Phase 7\) is enabled/i)).toBeInTheDocument()
+    expect(await screen.findByText('Connections are not turned on')).toBeInTheDocument()
 
     // No fabricated connectors, counters or runs.
     expect(screen.queryByText('SOCU feed')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /sync now/i })).not.toBeInTheDocument()
-    expect(screen.queryByText('Succeeded')).not.toBeInTheDocument()
-    expect(screen.getByText(/never displays placeholder sync data/i)).toBeInTheDocument()
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
   })
 
   it('shows the pending state on the history tab too when sync is absent', async () => {
@@ -253,12 +245,12 @@ describe('Admin console — Integrations', () => {
     runs.mockImplementation(notBuilt)
     const user = userEvent.setup()
     renderPage()
-    await screen.findByText(/Available when synchronization/i)
+    await screen.findByText('Connections are not turned on')
 
-    await user.click(screen.getByRole('tab', { name: /sync status & history/i }))
+    await user.click(screen.getByRole('tab', { name: 'Sync history' }))
 
-    expect(await screen.findByText(/Available when synchronization/i)).toBeInTheDocument()
-    expect(screen.queryByText('Synchronization history')).not.toBeInTheDocument()
+    expect(await screen.findByText('Connections are not turned on')).toBeInTheDocument()
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
   })
 
   it('treats a permission failure as an error, not as "not built"', async () => {
@@ -270,7 +262,7 @@ describe('Admin console — Integrations', () => {
 
     // A real error is retried by the hook (an absent engine is not), so allow for the backoff.
     expect(await screen.findByText(/Could not load connected systems/i, {}, { timeout: 8000 })).toBeInTheDocument()
-    expect(screen.queryByText(/Available when synchronization/i)).not.toBeInTheDocument()
+    expect(screen.queryByText('Connections are not turned on')).not.toBeInTheDocument()
     expect(connectors).toHaveBeenCalledTimes(3) // initial + 2 retries
   })
 
@@ -278,25 +270,7 @@ describe('Admin console — Integrations', () => {
     perms.value = ['beneficiary.view']
     renderPage()
 
-    expect(await screen.findByText(/Available when synchronization/i)).toBeInTheDocument()
+    expect(await screen.findByText('Connections are not turned on')).toBeInTheDocument()
     expect(connectors).not.toHaveBeenCalled()
-  })
-
-  /* ------------------------------------------------- import logs (Phase 2) */
-
-  it('reuses the Phase 2 import history for import logs, read-only', async () => {
-    perms.value = ['sync.view', 'beneficiary.view', 'beneficiary.create']
-    const user = userEvent.setup()
-    renderPage()
-    await screen.findByText('SOCU feed')
-
-    await user.click(screen.getByRole('tab', { name: /import logs/i }))
-
-    await waitFor(() => expect(listImports).toHaveBeenCalled())
-    // Read-only: no upload panel even though the admin holds beneficiary.create.
-    expect(screen.queryByText('Upload a file')).not.toBeInTheDocument()
-    // Embedded: the host page owns the heading, so the import page's own header is gone.
-    expect(screen.queryByRole('heading', { name: 'Bulk import' })).not.toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Integrations' })).toBeInTheDocument()
   })
 })

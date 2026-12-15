@@ -11,6 +11,11 @@ export function formatCount(count: number, minimum: number | null = null): strin
   return isHeld(count, minimum) ? `< ${minimum}` : count.toLocaleString()
 }
 
+/** The same withholding, worded for the administration console: 'Under 5'. */
+export function countText(count: number, minimum: number | null = null): string {
+  return isHeld(count, minimum) ? `Under ${minimum}` : count.toLocaleString()
+}
+
 /**
  * One labelled count in a breakdown — the row shape every count chart and count list
  * takes. It lives beside the suppression helpers because whether a row may be printed

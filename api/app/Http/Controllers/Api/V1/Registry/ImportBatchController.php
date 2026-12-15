@@ -26,6 +26,7 @@ use App\Support\ApiResponse;
 use DomainException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 /**
  * Bulk import of beneficiaries from Excel/CSV (PRD FR-REG-02/06).
@@ -43,8 +44,16 @@ class ImportBatchController extends Controller
     {
         $this->authorize('viewAny', ImportBatch::class);
 
+        $filters = $request->validate([
+            'status' => ['nullable', Rule::enum(ImportStatus::class)],
+            'q' => ['nullable', 'string', 'max:120'],
+        ]);
+
         $perPage = min(max($request->integer('per_page', 25), 1), 100);
-        $page = ImportBatch::query()->latest('created_at')->paginate($perPage);
+        $page = ImportBatch::query()
+            ->when($filters['status'] ?? null, fn ($query, $status) => $query->where('status', $status))
+            ->when($filters['q'] ?? null, fn ($query, $q) => $query->whereLike('original_filename', "%{$q}%"))
+            ->latest('created_at')->paginate($perPage);
 
         return ApiResponse::paginated(ImportBatchResource::collection($page->items())->resolve(), $page);
     }

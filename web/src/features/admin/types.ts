@@ -87,6 +87,8 @@ export interface LoginActivityEntry {
 export interface LoginActivity {
   window_days: number
   summary: { logins: number; failed_logins: number; lockouts: number; mfa_resets: number }
+  /** One entry per day, oldest first, with no day missing. */
+  daily: { date: string; logins: number }[]
   entries: LoginActivityEntry[]
 }
 
@@ -102,6 +104,8 @@ export interface OrganizationRow {
   mda_admins: number
   activities_total: number
   activities_active: number
+  /** Catalogue programmes assigned to this MDA. */
+  programmes_assigned: number
 }
 
 /** A Development Partner and the delivery it funds (Phase 6P attribution). */

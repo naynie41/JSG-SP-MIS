@@ -1,15 +1,11 @@
 import { Outlet } from 'react-router-dom'
-import { Card } from '@/components/Card/Card'
+import { NoAccess } from '@/components/Console'
 import { useAuth } from '@/lib/auth/AuthProvider'
-import styles from './admin.module.css'
+import styles from './console.module.css'
 
 /**
- * System Administrator console shell (governance/administration).
- *
- * The nine sections are peer pages reached from the side rail (Overview · User & Access ·
- * Organization · Programme Catalog · Registry & Data Quality · Integrations · Matching
- * Rules & Registry Config · Audit & Security · Reports); Settings opens from the
- * gear/account affordance in the top bar, not the rail.
+ * System Administrator console shell. Its pages are listed in app/nav.ts; Settings, which
+ * holds the audit log, opens from the account menu.
  *
  * This guard is UX only — every admin endpoint is gated server-side by
  * `role:system_administrator` (SECURITY.md §3: the server is the security boundary).
@@ -19,13 +15,7 @@ export function AdminLayout() {
   const { user } = useAuth()
 
   if (user?.role?.key !== 'system_administrator') {
-    return (
-      <Card>
-        <p className={styles.forbidden}>
-          The administration console is available to System Administrators only.
-        </p>
-      </Card>
-    )
+    return <NoAccess>The administration console is available to System Administrators only.</NoAccess>
   }
 
   return (

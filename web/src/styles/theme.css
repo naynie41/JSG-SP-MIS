@@ -91,6 +91,32 @@
   --chart-6: #eb6834;
   --chart-other: #9a9c93;
 
+  /* Console charts: the same roles drawn from the brand's own greens. Checked for
+     colour-blind separation as a pair; amber always carries a visible label. */
+  --console-chart-1: #55751c;
+  --console-chart-2: #1f84b0;
+  --console-chart-3: #c98a22;
+  --chart-track: #e9eedb; /* the empty part of a meter */
+  --chart-rest: #e3ead0; /* the remaining part of a whole */
+
+  /* One hue, light to dark: areas on a white map, then areas on the forest panel. */
+  --ramp-1: #dfe8c6;
+  --ramp-2: #b3c97c;
+  --ramp-3: #7f9e3c;
+  --ramp-4: #55751c;
+  --ramp-5: #33480f;
+  --ramp-dark-1: #4d5d22;
+  --ramp-dark-2: #73882c;
+  --ramp-dark-3: #9dbd31;
+  --ramp-dark-4: #c6f135;
+
+  /* Neutral washes under the pointer, and quiet text on the forest panel. */
+  --hover-wash: #ebece5;
+  --row-wash: #f6f7f1;
+  --on-forest: #e4e8d8;
+  --on-forest-muted: #b9c2a3;
+  --on-forest-line: rgba(255, 255, 255, 0.14);
+
   /* Forest gradient stops [inferred] — dark-panel gradients interpolate through
      these rather than through literal hexes scattered across feature CSS. */
   --forest-tint: #384318;

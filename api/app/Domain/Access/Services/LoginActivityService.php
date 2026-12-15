@@ -35,6 +35,9 @@ class LoginActivityService
         'user.password_reset_cli',
     ];
 
+    /** Days covered by the sign-ins-per-day series. */
+    private const DAILY_DAYS = 14;
+
     /** Actions that represent a failed or security-relevant attempt. */
     private const FAILURE_ACTIONS = ['auth.login_failed', 'mfa.challenge_failed'];
 
@@ -87,6 +90,16 @@ class LoginActivityService
         // Window totals are counted over the whole window, not just the returned page.
         $counts = (clone $base)->selectRaw('action, count(*) as c')->groupBy('action')->pluck('c', 'action');
 
+        // One row per day, quiet days included, so the series has no gaps to misread.
+        $perDay = (clone $base)->where('action', 'auth.login')
+            ->where('created_at', '>=', Carbon::today()->subDays(self::DAILY_DAYS - 1))
+            ->selectRaw('date(created_at) as d, count(*) as c')->groupByRaw('date(created_at)')->pluck('c', 'd');
+        $daily = [];
+        for ($i = self::DAILY_DAYS - 1; $i >= 0; $i--) {
+            $date = Carbon::today()->subDays($i)->toDateString();
+            $daily[] = ['date' => $date, 'logins' => (int) ($perDay[$date] ?? 0)];
+        }
+
         return [
             'window_days' => $windowDays,
             'summary' => [
@@ -95,6 +108,7 @@ class LoginActivityService
                 'lockouts' => (int) ($counts['auth.account_locked'] ?? 0),
                 'mfa_resets' => (int) ($counts['user.mfa_reset'] ?? 0),
             ],
+            'daily' => $daily,
             'entries' => $rows,
         ];
     }

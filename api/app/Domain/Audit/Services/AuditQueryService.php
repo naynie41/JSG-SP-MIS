@@ -114,12 +114,16 @@ class AuditQueryService
             $query->whereDate('created_at', '<=', $filters['to']);
         }
 
-        // Free-text search runs over the action and entity type only — never over the
-        // before/after payloads, so a search can never surface a personal value.
+        // Free-text search runs over the action, the entity type and the name of the
+        // account that acted — never over the before/after payloads, so a search can
+        // never surface a recorded personal value.
         $term = $filters['q'] ?? null;
         if (is_string($term) && trim($term) !== '') {
-            $like = '%'.trim($term).'%';
-            $query->where(fn (Builder $w) => $w->where('action', 'like', $like)->orWhere('entity_type', 'like', $like));
+            $like = '%'.mb_strtolower(trim($term)).'%';
+            $query->where(fn (Builder $w) => $w
+                ->whereRaw('lower(action) like ?', [$like])
+                ->orWhereRaw('lower(entity_type) like ?', [$like])
+                ->orWhereIn('actor_id', User::query()->select('id')->whereRaw('lower(name) like ?', [$like])));
         }
 
         return $query;

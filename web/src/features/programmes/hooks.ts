@@ -11,6 +11,25 @@ export function useProgrammes(params: ProgrammeListParams, enabled = true) {
   return useQuery({ queryKey: ['programmes', params], queryFn: () => programmeApi.list(params), enabled })
 }
 
+/**
+ * Every programme, however many pages that takes. The API serves at most 100 a page, so a
+ * screen that filters or counts the whole catalogue cannot stop at the first one.
+ */
+export function useAllProgrammes(enabled = true) {
+  return useQuery({
+    queryKey: ['programmes', 'all'],
+    queryFn: async () => {
+      const first = await programmeApi.list({ page: 1, per_page: 100 })
+      const pages = first.pagination?.total_pages ?? 1
+      const rest = await Promise.all(
+        Array.from({ length: pages - 1 }, (_, index) => programmeApi.list({ page: index + 2, per_page: 100 })),
+      )
+      return [first, ...rest].flatMap((page) => page.items)
+    },
+    enabled,
+  })
+}
+
 export function useProgramme(id: string | undefined, enabled = true) {
   return useQuery({ queryKey: ['programme', id], queryFn: () => programmeApi.get(id!), enabled: enabled && Boolean(id) })
 }
@@ -69,6 +88,7 @@ export function useSaveMdaAssignments() {
       assignmentApi.set(mdaId, programmeIds),
     onSuccess: (result) => {
       qc.invalidateQueries({ queryKey: ['mda-assignments', result.mda.id] })
+      qc.invalidateQueries({ queryKey: ['admin-organizations'] })
       qc.invalidateQueries({ queryKey: ['programmes'] })
       qc.invalidateQueries({ queryKey: ['programme-catalog'] })
 
@@ -81,7 +101,7 @@ export function useSaveMdaAssignments() {
       const parts = []
       if (added > 0) parts.push(`${added} assigned`)
       if (removed > 0) parts.push(`${removed} removed`)
-      toast.success(`${result.mda.name} updated`, `${parts.join(', ')} · now offering ${result.total}.`)
+      toast.success(`${result.mda.name} updated`, `${parts.join(', ')}. Now offering ${result.total}.`)
     },
   })
 }

@@ -92,7 +92,7 @@ export function AreaTrendChart({ label, points, format, axisFormat }: AreaTrendC
         ))}
 
         {series.map((entry, index) =>
-          index % labelEvery === 0 || index === last ? (
+          (last - index) % labelEvery === 0 ? (
             <text key={entry.month} x={x(index)} y={HEIGHT - 8} textAnchor="middle" className={styles.axisText}>
               {monthShort(entry.month)}
             </text>

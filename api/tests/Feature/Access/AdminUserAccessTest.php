@@ -169,6 +169,11 @@ class AdminUserAccessTest extends TestCase
         $this->assertSame(1, $data['summary']['lockouts']);
         $this->assertSame(1, $data['summary']['mfa_resets']);
 
+        // The daily series is gap-free, ends today, and counts successful sign-ins only.
+        $this->assertCount(14, $data['daily']);
+        $this->assertSame(['date' => now()->toDateString(), 'logins' => 1], $data['daily'][13]);
+        $this->assertSame(1, array_sum(array_column($data['daily'], 'logins')));
+
         $actions = array_column($data['entries'], 'action');
         $this->assertCount(4, $actions);
         $this->assertNotContains('beneficiary.created', $actions);

@@ -1,17 +1,18 @@
 import { useState } from 'react'
-import { Ban, CheckCircle2, KeyRound, LockOpen, PauseCircle, Pencil, Plus, ShieldOff } from 'lucide-react'
+import { Ban, CheckCircle2, KeyRound, LockOpen, PauseCircle, Pencil, Plus, ShieldOff, Users } from 'lucide-react'
 import { Button } from '@/components/Button/Button'
 import { Badge } from '@/components/Badge/Badge'
 import { statusVariant } from '@/components/Badge/statusVariant'
-import { Card } from '@/components/Card/Card'
-import { DataTable } from '@/components/DataTable/DataTable'
+import { Blank, ListTable, LoadError, Muted, NoAccess, PageActions, TwoLine, Who } from '@/components/Console'
 import type { Column } from '@/components/DataTable/DataTable'
 import { Menu } from '@/components/Menu/Menu'
 import type { MenuAction } from '@/components/Menu/Menu'
 import { ConfirmDialog } from '@/components/Modal/ConfirmDialog'
 import { Modal } from '@/components/Modal/Modal'
 import { useAuth } from '@/lib/auth/AuthProvider'
-import { ApiError } from '@/types/api'
+import { formatDateTime } from '@/lib/utils/datetime'
+import { groupBy } from '@/lib/utils/groupBy'
+import { sentence } from '@/lib/utils/text'
 import { UserFormModal } from './UserFormModal'
 import { useForcePasswordReset, useResetMfa, useUnlockUser, useUserStatus, useUsers } from './hooks'
 import type { ManagedUser } from './types'
@@ -28,36 +29,37 @@ interface ConfirmState {
 
 export interface UserListPageProps {
   /** Rendered inside a host page that owns the heading (the administration console).
-   *  Suppresses this page's own title block so the document keeps a single h1. */
+   *  Suppresses this page's own title so the document keeps a single h1. */
   embedded?: boolean
+  /** Open on an empty create form. */
+  startNew?: boolean
 }
 
-export function UserListPage({ embedded = false }: UserListPageProps = {}) {
+const STATUSES = ['active', 'suspended', 'deactivated'].map((value) => ({ value, label: sentence(value) }))
+
+export function UserListPage({ embedded = false, startNew = false }: UserListPageProps = {}) {
   const { hasPermission } = useAuth()
   const canView = hasPermission('user.view')
   const canCreate = hasPermission('user.create')
   const canEdit = hasPermission('user.edit')
 
-  const { data: users = [], isLoading, error } = useUsers(canView)
+  const { data: users = [], isLoading, error, refetch } = useUsers(canView)
   const statusMutation = useUserStatus()
   const passwordReset = useForcePasswordReset()
   const resetMfa = useResetMfa()
   const unlockMutation = useUnlockUser()
 
-  const [formState, setFormState] = useState<{ open: boolean; user: ManagedUser | null }>({ open: false, user: null })
+  const [formState, setFormState] = useState<{ open: boolean; user: ManagedUser | null }>({
+    open: startNew && canCreate,
+    user: null,
+  })
   const [confirm, setConfirm] = useState<ConfirmState | null>(null)
   // A temporary password is returned exactly once by the API; it lives here only
   // until the administrator dismisses the dialog.
   const [issued, setIssued] = useState<{ name: string; password: string } | null>(null)
   const busy = statusMutation.isPending || passwordReset.isPending || resetMfa.isPending || unlockMutation.isPending
 
-  if (!canView) {
-    return (
-      <Card>
-        <p className={layout.forbidden}>You do not have permission to view users.</p>
-      </Card>
-    )
-  }
+  if (!canView) return <NoAccess>You do not have permission to view users.</NoAccess>
 
   function buildActions(user: ManagedUser): MenuAction[] {
     const actions: MenuAction[] = [
@@ -184,18 +186,26 @@ export function UserListPage({ embedded = false }: UserListPageProps = {}) {
   }
 
   const columns: Column<ManagedUser>[] = [
+    { key: 'name', header: 'Name', render: (u) => <Who name={u.name} sub={u.email} /> },
     {
-      key: 'name',
-      header: 'Name',
-      render: (u) => (
-        <span className={layout.cellStack}>
-          <span>{u.name}</span>
-          <span className={layout.cellSub}>{u.email}</span>
-        </span>
-      ),
+      key: 'role',
+      header: 'Role',
+      render: (u) => <TwoLine main={u.role?.name ?? 'No role'} sub={u.mda?.name} />,
     },
-    { key: 'mda', header: 'MDA', render: (u) => u.mda?.name ?? <span className={layout.cellSub}>—</span> },
-    { key: 'role', header: 'Role', render: (u) => (u.role ? <Badge variant="dark">{u.role.name}</Badge> : '—') },
+    { key: 'seen', header: 'Last sign-in', render: (u) => (u.last_login_at ? formatDateTime(u.last_login_at) : <Muted>Never</Muted>) },
+    {
+      key: 'mfa',
+      header: 'Two-factor',
+      // Off while the role requires it is the gap an administrator needs to see.
+      render: (u) =>
+        u.mfa_enabled ? (
+          <Badge variant="success">On</Badge>
+        ) : u.mfa_required ? (
+          <Badge variant="warning">Required</Badge>
+        ) : (
+          <Badge variant="neutral">Off</Badge>
+        ),
+    },
     {
       key: 'status',
       header: 'Status',
@@ -203,35 +213,15 @@ export function UserListPage({ embedded = false }: UserListPageProps = {}) {
       // can be `active` yet temporarily locked after failed sign-in attempts.
       render: (u) => (
         <>
-          <Badge variant={statusVariant(u.status)} dot>
-            {u.status}
-          </Badge>
+          <Badge variant={statusVariant(u.status)}>{sentence(u.status)}</Badge>
           {u.is_locked && (
             <>
               {' '}
-              <Badge variant="danger" dot>
-                locked
-              </Badge>
+              <Badge variant="danger">Locked</Badge>
             </>
           )}
         </>
       ),
-    },
-    {
-      key: 'mfa',
-      header: 'MFA',
-      // Enrolment vs the role-driven requirement: "Required" with MFA off is a
-      // compliance gap the administrator needs to see.
-      render: (u) =>
-        u.mfa_enabled ? (
-          <Badge variant="success">On</Badge>
-        ) : u.mfa_required ? (
-          <Badge variant="warning" dot>
-            Required
-          </Badge>
-        ) : (
-          <Badge variant="neutral">Off</Badge>
-        ),
     },
     {
       key: 'actions',
@@ -241,41 +231,48 @@ export function UserListPage({ embedded = false }: UserListPageProps = {}) {
     },
   ]
 
-  return (
-    <div>
-      <div className={embedded ? `${layout.pageHead} ${layout.pageHeadEmbedded}` : layout.pageHead}>
-        {!embedded && (
-          <div className={layout.pageTitle}>
-            <span className="eyebrow">02 · Administration</span>
-            <h1 className="t-h1">Users</h1>
-          </div>
-        )}
-        {canCreate && (
-          <Button leftIcon={Plus} onClick={() => setFormState({ open: true, user: null })}>
-            Create user
-          </Button>
-        )}
-      </div>
+  const roles = [...groupBy(users, (u) => u.role?.key ?? '')]
+    .filter(([key]) => key !== '')
+    .map(([key, people]) => ({ value: key, label: people[0].role?.name ?? key }))
 
-      {error instanceof ApiError && error.status === 403 ? (
-        <Card>
-          <p className={layout.forbidden}>You do not have permission to view users.</p>
-        </Card>
+  const newUser = canCreate && (
+    <Button leftIcon={Plus} onClick={() => setFormState({ open: true, user: null })}>
+      New user
+    </Button>
+  )
+
+  return (
+    <>
+      {!embedded && <h1 className="sr-only">Users</h1>}
+      <PageActions>{newUser}</PageActions>
+
+      {error ? (
+        <LoadError what="users" onRetry={() => void refetch()} />
       ) : (
-        <DataTable
+        <ListTable
           caption="Users"
           columns={columns}
           rows={users}
           getRowId={(u) => u.id}
           loading={isLoading}
-          emptyTitle="No users yet"
-          emptyAction={
-            canCreate ? (
-              <Button size="sm" leftIcon={Plus} onClick={() => setFormState({ open: true, user: null })}>
-                Create user
-              </Button>
-            ) : undefined
-          }
+          search={{ label: 'Search name or email', text: (u) => `${u.name} ${u.email}` }}
+          filters={[
+            { label: 'All roles', options: roles, test: (u, role) => u.role?.key === role },
+            {
+              label: 'All statuses',
+              options: [...STATUSES, { value: 'locked', label: 'Locked' }],
+              test: (u, status) => (status === 'locked' ? u.is_locked === true : u.status === status),
+            },
+            {
+              label: 'Any two-factor',
+              options: [
+                { value: 'on', label: 'Two-factor on' },
+                { value: 'off', label: 'Two-factor off' },
+              ],
+              test: (u, state) => u.mfa_enabled === (state === 'on'),
+            },
+          ]}
+          empty={<Blank icon={Users} title="No users yet" action={newUser} />}
         />
       )}
 
@@ -330,6 +327,6 @@ export function UserListPage({ embedded = false }: UserListPageProps = {}) {
           Copy to clipboard
         </Button>
       </Modal>
-    </div>
+    </>
   )
 }

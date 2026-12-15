@@ -1,303 +1,362 @@
-import { useNavigate } from 'react-router-dom'
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import {
-  AlertTriangle,
-  Bell,
+  ArrowRight,
   Building2,
-  Database,
-  FileWarning,
+  Check,
+  FileUp,
   HandCoins,
-  Info,
-  Layers,
+  History,
   LibraryBig,
-  RefreshCw,
-  ScrollText,
-  ShieldCheck,
-  SlidersHorizontal,
+  Megaphone,
+  Plus,
   UserPlus,
   Users,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
+import { Button } from '@/components/Button/Button'
+import { LoadError, Loading, Panel } from '@/components/Console'
 import { Icon } from '@/components/Icon/Icon'
-import { Spinner } from '@/components/Spinner/Spinner'
-import { ReportingSummaryCard } from '@/features/dashboard/ReportingSummaryCard'
+import { Menu } from '@/components/Menu/Menu'
+import { useDashboard } from '@/features/dashboard/hooks'
+import type { DashboardMetrics } from '@/features/dashboard/types'
+import { JIGAWA_LGAS, JIGAWA_VIEWBOX } from '@/features/public/jigawaLgas'
+import { countText } from '@/features/reports/counts'
+import { formatDateTime, formatDay } from '@/lib/utils/datetime'
+import { auditAction } from './auditActions'
+import { COLOR, Split } from './charts'
+import { GrowthPanel, ValuePanel } from './figures'
 import { useAdminSummary } from './hooks'
-import type { AdminSummary } from './types'
-import styles from './admin.module.css'
+import { byLga, classLabel, classOf, lgaClasses } from './lgaScale'
+import type { AdminKpis, AdminRegistrySnapshot } from './types'
+import styles from './console.module.css'
 
-const num = (n: number | null | undefined): string => (n ?? 0).toLocaleString()
-const pct = (rate: number | null | undefined): string =>
-  rate === null || rate === undefined ? '—' : `${Math.round(rate * 100)}%`
+const num = (value: number | null | undefined) => (value ?? 0).toLocaleString()
 
-function when(iso: string | null): string {
-  if (!iso) return '—'
-  const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000)
-  if (mins < 1) return 'just now'
-  if (mins < 60) return `${mins} min ago`
-  const hrs = Math.round(mins / 60)
-  if (hrs < 24) return `${hrs}h ago`
-  return new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
-}
-
-/** 'user.created' → 'User created' — the audit action, humanised. */
-function humanizeAction(action: string): string {
-  const text = action.replace(/[._]/g, ' ')
-  return text.charAt(0).toUpperCase() + text.slice(1)
-}
-
-/* --------------------------------------------------------------- quick actions */
-
-interface QuickAction {
-  id: string
-  label: string
-  icon: LucideIcon
-  /** Existing flow this launches. Null when the flow does not exist yet. */
-  to: string | null
-  /** Why the action is unavailable (renders disabled with this as the tooltip). */
-  pending?: string
-}
-
-/**
- * Launchers into EXISTING flows — this console never introduces a parallel form.
- * Every action now has a real destination: manual synchronization opens the
- * Integrations section (which composes the Phase 7 sync engine, or shows its pending
- * state where that engine is not enabled), and broadcast opens the Settings
- * notification panel, which sends through the Phase 5 notifier.
- */
-const QUICK_ACTIONS: QuickAction[] = [
-  { id: 'create-user', label: 'Create User', icon: UserPlus, to: '/users' },
-  { id: 'register-mda', label: 'Register MDA', icon: Building2, to: '/mdas' },
-  { id: 'register-partner', label: 'Register Development Partner', icon: HandCoins, to: '/users' },
-  { id: 'create-programme', label: 'Create Programme', icon: LibraryBig, to: '/programmes/list' },
-  { id: 'configure-matching', label: 'Configure Matching Rules', icon: SlidersHorizontal, to: '/matching' },
-  { id: 'trigger-sync', label: 'Trigger Manual Synchronization', icon: RefreshCw, to: '/admin/integrations' },
-  { id: 'reprocess-imports', label: 'Reprocess Failed Imports', icon: FileWarning, to: '/imports' },
-  { id: 'view-audit', label: 'View Audit Logs', icon: ScrollText, to: '/admin/audit' },
-  { id: 'broadcast', label: 'Broadcast System Notification', icon: Bell, to: '/admin/settings' },
-]
-
-function QuickActions() {
-  const navigate = useNavigate()
+function Clear({ icon, children }: { icon: LucideIcon; children: string }) {
   return (
-    <section className={styles.section} aria-label="Quick actions">
-      <div className={styles.sectionHead}>
-        <Icon icon={Layers} size={16} />
-        <h2 className={styles.sectionTitle}>Quick actions</h2>
-        <span className={styles.sectionSub}>launch an existing flow</span>
-      </div>
-      <div className={styles.actionBar}>
-        {QUICK_ACTIONS.map((a) => (
-          <button
-            key={a.id}
-            type="button"
-            className={styles.action}
-            disabled={a.to === null}
-            title={a.pending}
-            onClick={a.to ? () => navigate(a.to as string) : undefined}
-          >
-            <Icon icon={a.icon} size={15} />
-            {a.label}
-            {a.to === null && <span className={styles.actionPending}>Pending</span>}
-          </button>
-        ))}
-      </div>
-    </section>
+    <p className={styles.clear}>
+      <span aria-hidden="true">
+        <Icon icon={icon} size={20} />
+      </span>
+      {children}
+    </p>
   )
 }
 
-/* ------------------------------------------------------------------ components */
+/* ---------------------------------------------------------------------- hero */
 
-function Kpi({ icon, label, value, hint, headline }: { icon: LucideIcon; label: string; value: string; hint?: string; headline?: boolean }) {
+const HERO_RAMP = ['var(--ramp-dark-1)', 'var(--ramp-dark-2)', 'var(--ramp-dark-3)', 'var(--ramp-dark-4)']
+
+function HeroMap({ counts, minimum }: { counts: Record<string, number>; minimum: number | null }) {
+  const [shown, setShown] = useState<string | null>(null)
+  const figures = byLga(counts)
+  const classes = lgaClasses([...figures.values()], HERO_RAMP)
+
   return (
-    <div className={headline ? `${styles.kpi} ${styles.kpiHeadline}` : styles.kpi}>
-      <span className={styles.kpiLabel}>
-        <Icon icon={icon} size={14} />
-        {label}
-      </span>
-      <span className={styles.kpiValue}>{value}</span>
-      {hint && <span className={styles.kpiHint}>{hint}</span>}
+    <div className={styles.heroMap}>
+      <svg viewBox={JIGAWA_VIEWBOX} role="group" aria-label="Beneficiaries by LGA">
+        {JIGAWA_LGAS.map((lga) => {
+          const value = figures.get(lga.name) ?? 0
+          return (
+            <path
+              key={lga.name}
+              d={lga.d}
+              role="img"
+              tabIndex={0}
+              aria-label={`${lga.name}, ${countText(value, minimum)}`}
+              style={{ fill: classOf(value, classes).color }}
+              onPointerEnter={() => setShown(lga.name)}
+              onPointerLeave={() => setShown(null)}
+              onFocus={() => setShown(lga.name)}
+              onBlur={() => setShown(null)}
+            />
+          )
+        })}
+      </svg>
+      <div className={styles.legend}>
+        {classes.map((entry, index) => (
+          <span key={entry.from}>
+            <i style={{ background: entry.color }} aria-hidden="true" />
+            {classLabel(entry, index === 0, num, true)}
+          </span>
+        ))}
+        <output aria-hidden="true">{shown ? `${shown} ${countText(figures.get(shown) ?? 0, minimum)}` : 'Beneficiaries by LGA'}</output>
+      </div>
     </div>
   )
 }
 
-/** User adoption: monthly new accounts as bars, with the running total called out. */
-function AdoptionTrend({ trend }: { trend: AdminSummary['adoption_trend'] }) {
-  const max = Math.max(1, ...trend.map((p) => p.new_users))
-  const latest = trend[trend.length - 1]
+function Hero({ metrics, minimum }: { metrics: DashboardMetrics; minimum: number | null }) {
+  const figures = [
+    { label: 'Households', value: metrics.registry.households?.total },
+    { label: 'Active programmes', value: metrics.programmes.active },
+    { label: 'Active activities', value: metrics.programmes.activities_active },
+    { label: 'Benefits delivered', value: metrics.benefits.disbursed.benefit_count },
+  ]
+
   return (
-    <section className={styles.section} aria-label="User adoption">
-      <div className={styles.sectionHead}>
-        <Icon icon={Users} size={16} />
-        <h2 className={styles.sectionTitle}>User adoption</h2>
-        <span className={styles.sectionSub}>accounts provisioned · 12 months</span>
-      </div>
-      <div className={styles.panel}>
-        <div className={styles.trendTop}>
-          <span className={styles.trendValue}>{num(latest?.total_users)}</span>
-          <span className={styles.trendLabel}>accounts on the platform</span>
-        </div>
-        <div className={styles.chart} role="img" aria-label={`New accounts per month over ${trend.length} months`}>
-          {trend.map((p) => (
-            <div key={p.month} className={styles.chartCol} title={`${p.month}: ${p.new_users} new`}>
-              <span
-                className={styles.chartBar}
-                style={{ height: `${Math.max(2, Math.round((p.new_users / max) * 100))}%` }}
-                data-zero={p.new_users === 0}
-              />
+    <section className={styles.hero} aria-labelledby="overview-total">
+      <div className={styles.lead}>
+        <h2 id="overview-total">Total beneficiaries</h2>
+        <p className={styles.big}>{num(metrics.registry.beneficiaries.total)}</p>
+        <Link to="/admin/reports" className={styles.heroLink}>
+          Full report <Icon icon={ArrowRight} size={16} />
+        </Link>
+        <dl className={styles.figures}>
+          {figures.map((figure) => (
+            <div key={figure.label}>
+              <dt>{figure.label}</dt>
+              <dd>{num(figure.value)}</dd>
             </div>
           ))}
-        </div>
-        <span className={styles.chartCap}>New accounts per month</span>
+        </dl>
       </div>
+      <HeroMap counts={metrics.registry.beneficiaries.by_lga} minimum={minimum} />
     </section>
   )
 }
 
-function RegistrySnapshot({ registry }: { registry: AdminSummary['registry'] }) {
-  const figures = [
-    { label: 'Imports', value: num(registry.imports_total), hint: `${num(registry.imports_completed)} completed` },
-    { label: 'Failed imports', value: num(registry.imports_failed), hint: 'need reprocessing' },
-    { label: 'In progress', value: num(registry.imports_in_progress) },
-    { label: 'Rows processed', value: num(registry.rows_total) },
-    { label: 'Validation rate', value: pct(registry.validation_rate), hint: `${num(registry.rows_invalid)} rejected` },
-    { label: 'Possible duplicates found', value: num(registry.duplicates_surfaced), hint: `${num(registry.duplicates_pending)} pending` },
-  ]
+/* -------------------------------------------------------------------- panels */
+
+function Attention({ kpis, registry }: { kpis: AdminKpis; registry: AdminRegistrySnapshot }) {
+  const inactiveMdas = kpis.mdas_registered - kpis.mdas_active
+  const items = [
+    {
+      count: registry.imports_failed,
+      label: registry.imports_failed === 1 ? 'Failed import' : 'Failed imports',
+      tone: 'bad',
+      action: 'View',
+      to: '/admin/registry?tab=imports',
+    },
+    {
+      count: registry.duplicates_pending,
+      label: registry.duplicates_pending === 1 ? 'Duplicate to resolve' : 'Duplicates to resolve',
+      tone: 'warn',
+      action: 'View',
+      to: '/admin/registry?tab=quality',
+    },
+    {
+      count: kpis.users_without_mfa,
+      label: `${kpis.users_without_mfa === 1 ? 'Account' : 'Accounts'} without two-factor sign-in`,
+      tone: 'warn',
+      action: 'View',
+      to: '/admin/access',
+    },
+    {
+      count: kpis.users_suspended,
+      label: kpis.users_suspended === 1 ? 'Suspended account' : 'Suspended accounts',
+      action: 'View',
+      to: '/admin/access',
+    },
+    {
+      count: inactiveMdas,
+      label: inactiveMdas === 1 ? 'Inactive MDA' : 'Inactive MDAs',
+      action: 'View',
+      to: '/admin/organization',
+    },
+  ].filter((item) => item.count > 0)
+
   return (
-    <section className={styles.section} aria-label="Registry snapshot">
-      <div className={styles.sectionHead}>
-        <Icon icon={Database} size={16} />
-        <h2 className={styles.sectionTitle}>Registry snapshot</h2>
-        <span className={styles.sectionSub}>imports · validation · duplicates</span>
-      </div>
-      <div className={styles.figureGrid}>
-        {figures.map((f) => (
-          <div key={f.label} className={styles.figure}>
-            <span className={styles.figureLabel}>{f.label}</span>
-            <span className={styles.figureValue}>{f.value}</span>
-            {f.hint && <span className={styles.figureHint}>{f.hint}</span>}
-          </div>
-        ))}
-      </div>
-    </section>
+    <Panel title="Needs attention">
+      {items.length === 0 ? (
+        <Clear icon={Check}>Nothing needs attention</Clear>
+      ) : (
+        <ul className={styles.rows}>
+          {items.map((item) => (
+            <li key={item.label} className={styles.attention} data-tone={item.tone}>
+              <strong>{num(item.count)}</strong>
+              <span>{item.label}</span>
+              <Link to={item.to} className={styles.pill} aria-label={`${item.action}: ${item.label}`}>
+                {item.action}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
   )
 }
+
+function Accounts({ kpis }: { kpis: AdminKpis }) {
+  const items = [
+    {
+      icon: Users,
+      label: 'Users',
+      note: `${num(kpis.users_active)} active, ${num(kpis.users_suspended)} suspended`,
+      value: kpis.users_total,
+      to: '/admin/access',
+    },
+    { icon: Building2, label: 'MDAs', value: kpis.mdas_registered, to: '/admin/organization' },
+    {
+      icon: HandCoins,
+      label: 'Development partners',
+      value: kpis.development_partners,
+      to: '/admin/organization?tab=partners',
+    },
+  ]
+
+  return (
+    <Panel title="Accounts">
+      <ul className={styles.rows}>
+        {items.map((item) => (
+          <li key={item.label}>
+            <Link to={item.to} className={styles.account}>
+              <span className={styles.accountMark} aria-hidden="true">
+                <Icon icon={item.icon} size={18} />
+              </span>
+              <span>
+                {item.label}
+                {item.note && <small>{item.note}</small>}
+              </span>
+              <strong>{num(item.value)}</strong>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  )
+}
+
+function DataQuality({ registry }: { registry: AdminRegistrySnapshot }) {
+  const other =
+    registry.imports_total - registry.imports_completed - registry.imports_in_progress - registry.imports_failed
+
+  return (
+    <Panel
+      title="Data quality"
+      aside={
+        <Link to="/admin/registry" className={styles.link}>
+          Open registry
+        </Link>
+      }
+    >
+      {registry.imports_total === 0 ? (
+        <Clear icon={FileUp}>No imports yet</Clear>
+      ) : (
+        <>
+          <Split
+            title="Rows imported"
+            total={registry.rows_total}
+            parts={[
+              { label: 'accepted', value: registry.rows_valid, color: COLOR.main },
+              { label: 'rejected', value: registry.rows_invalid, color: COLOR.attention },
+            ]}
+          />
+          <Split
+            title="Possible duplicates"
+            total={registry.duplicates_surfaced}
+            parts={[
+              { label: 'resolved', value: registry.duplicates_resolved, color: COLOR.main },
+              { label: 'waiting', value: registry.duplicates_pending, color: COLOR.attention },
+            ]}
+          />
+          <Split
+            title="Import files"
+            total={registry.imports_total}
+            parts={[
+              { label: 'completed', value: registry.imports_completed, color: COLOR.main },
+              { label: 'in progress', value: registry.imports_in_progress, color: COLOR.second },
+              { label: 'failed', value: registry.imports_failed, color: COLOR.danger },
+              ...(other > 0 ? [{ label: 'other', value: other, color: COLOR.rest }] : []),
+            ]}
+          />
+        </>
+      )}
+    </Panel>
+  )
+}
+
+/* ---------------------------------------------------------------------- page */
 
 /**
- * System Administrator console — Overview. GOVERNANCE at a glance: who is provisioned,
- * what is configured, what needs attention, and what changed recently. Deliberately
- * carries NO infrastructure/system-health widgets (backup age, queue depth, snapshot
- * freshness) — those are an ops concern, not administration.
+ * The System Administrator's first screen: the size of the registry, what needs a
+ * decision, and what changed. Each figure links to the page that acts on it.
+ *
+ * Registry and delivery figures come from the scoped dashboard, the same source the
+ * Reports page reads, so the two can never disagree. Account and import figures come
+ * from the governance summary.
  */
 export function AdminOverviewPage() {
-  const { data, isLoading } = useAdminSummary()
+  const navigate = useNavigate()
+  const summary = useAdminSummary()
+  const dashboard = useDashboard()
 
-  if (isLoading || !data) {
-    return (
-      <div style={{ display: 'grid', placeItems: 'center', padding: 'var(--space-8)' }}>
-        <Spinner size={28} label="Loading console" />
-      </div>
-    )
-  }
+  if (summary.isLoading || dashboard.isLoading) return <Loading label="Loading overview" />
+  if (!summary.data) return <LoadError what="the overview" onRetry={() => void summary.refetch()} />
 
-  const k = data.kpis
+  const { kpis, registry, recent_activity: changes } = summary.data
+  const metrics = dashboard.data?.metrics
 
   return (
-    <div className={styles.page}>
-      <header className={styles.pageHead}>
-        <span className={styles.eyebrow}>Administration console</span>
-        <h1 className={styles.pageTitle}>Governance overview</h1>
-        <p className={styles.lead}>
-          Provisioning, configuration and integrity across the platform. Operational delivery belongs to MDA accounts.
-        </p>
-      </header>
+    <>
+      <div className={styles.bar}>
+        <p className={styles.note}>Updated {formatDateTime(summary.data.generated_at)}</p>
+        <Button
+          variant="tertiary"
+          leftIcon={Megaphone}
+          onClick={() => navigate('/admin/settings?tab=notifications')}
+        >
+          Broadcast
+        </Button>
+        <Menu
+          label="Create"
+          button={{ text: 'New', icon: Plus }}
+          actions={[
+            { label: 'User', icon: UserPlus, onSelect: () => navigate('/admin/access?new=1') },
+            { label: 'MDA', icon: Building2, onSelect: () => navigate('/admin/organization?new=1') },
+            {
+              label: 'Development partner',
+              icon: HandCoins,
+              onSelect: () => navigate('/admin/organization?tab=partners&new=1'),
+            },
+            { label: 'Programme', icon: LibraryBig, onSelect: () => navigate('/admin/catalog?new=1') },
+          ]}
+        />
+      </div>
 
-      <QuickActions />
+      {metrics ? (
+        <Hero metrics={metrics} minimum={dashboard.data?.min_cell_size ?? null} />
+      ) : (
+        <LoadError what="the registry figures" onRetry={() => void dashboard.refetch()} />
+      )}
 
-      {/* ---------- GOVERNANCE KPIs ---------- */}
-      <section className={styles.section} aria-label="Governance indicators">
-        <span className={styles.groupLabel}>People &amp; organisations</span>
-        <div className={styles.kpiBand}>
-          <Kpi headline icon={Users} label="Total users" value={num(k.users_total)} hint={`${num(k.users_active)} active`} />
-          <Kpi icon={ShieldCheck} label="Active users" value={num(k.users_active)} hint={`${num(k.users_suspended)} suspended`} />
-          <Kpi icon={Building2} label="Registered MDAs" value={num(k.mdas_registered)} hint={`${num(k.mdas_active)} active`} />
-          <Kpi icon={HandCoins} label="Development partners" value={num(k.development_partners)} />
-        </div>
-
-        {/*
-          Catalogue size is a GOVERNANCE figure — how many programme types exist, which
-          is the System Administrator's own responsibility (§10). Beneficiary, household
-          and activity counts are REPORTING figures and have moved to the summary card
-          below, which reads the dashboard aggregation. They were read here from
-          `useAdminSummary` — a second source for the same question, free to disagree
-          with the dashboard the same admin opens next.
-        */}
-        <span className={styles.groupLabel}>Catalogue</span>
-        <div className={styles.kpiBand}>
-          <Kpi icon={LibraryBig} label="Programmes in catalog" value={num(k.programmes_catalog)} />
-        </div>
-      </section>
-
-      <ReportingSummaryCard />
-
-      <AdoptionTrend trend={data.adoption_trend} />
-      <RegistrySnapshot registry={data.registry} />
-
-      {/* ---------- ADMINISTRATIVE ALERTS ---------- */}
-      <section className={styles.section} aria-label="Administrative alerts">
-        <div className={styles.sectionHead}>
-          <Icon icon={AlertTriangle} size={16} />
-          <h2 className={styles.sectionTitle}>Administrative alerts</h2>
-        </div>
-        <div className={styles.panel}>
-          {data.alerts.length === 0 ? (
-            <p className={styles.allClear}>
-              <Icon icon={ShieldCheck} size={16} /> Nothing needs attention. Provisioning and data quality are in order.
-            </p>
+      <div className={`${styles.grid} ${styles.below}`}>
+        <Attention kpis={kpis} registry={registry} />
+        <Accounts kpis={kpis} />
+        {metrics && (
+          <>
+            <GrowthPanel points={metrics.trends?.beneficiaries_cumulative} />
+            <ValuePanel points={metrics.trends?.disbursement} />
+          </>
+        )}
+        <DataQuality registry={registry} />
+        <Panel
+          title="Recent changes"
+          aside={
+            <Link to="/admin/settings?tab=audit" className={styles.link}>
+              Audit log
+            </Link>
+          }
+        >
+          {changes.length === 0 ? (
+            <Clear icon={History}>No changes yet</Clear>
           ) : (
-            <ul className={styles.alerts}>
-              {data.alerts.map((a) => (
-                <li key={a.id} className={styles.alert} data-severity={a.severity}>
-                  <Icon icon={a.severity === 'info' ? Info : AlertTriangle} size={16} className={styles.alertIcon} />
-                  <span className={styles.alertBody}>
-                    <span className={styles.alertTitle}>{a.title}</span>
-                    <span className={styles.alertDetail}>{a.detail}</span>
-                  </span>
+            <ul className={styles.rows}>
+              {changes.slice(0, 6).map((change) => (
+                <li key={change.id} className={styles.change}>
+                  <span>{auditAction(change.action)}</span>
+                  <time dateTime={change.at ?? undefined}>{formatDay(change.at)}</time>
+                  <small>
+                    {change.actor}
+                    {change.actor_mda && `, ${change.actor_mda}`}
+                  </small>
                 </li>
               ))}
             </ul>
           )}
-        </div>
-      </section>
-
-      {/* ---------- RECENT ADMINISTRATIVE ACTIVITY ---------- */}
-      <section className={styles.section} aria-label="Recent administrative activity">
-        <div className={styles.sectionHead}>
-          <Icon icon={ScrollText} size={16} />
-          <h2 className={styles.sectionTitle}>Recent administrative activity</h2>
-          <span className={styles.sectionSub}>from the audit log</span>
-        </div>
-        <div className={styles.panel}>
-          {data.recent_activity.length === 0 ? (
-            <p className={styles.muted}>No recorded activity yet.</p>
-          ) : (
-            <ul className={styles.activity}>
-              {data.recent_activity.map((a) => (
-                <li key={a.id} className={styles.activityRow}>
-                  <span className={styles.activityAction}>{humanizeAction(a.action)}</span>
-                  <span className={styles.activityMeta}>
-                    {a.entity_type ?? '—'} · {a.actor}
-                    {a.actor_mda ? ` · ${a.actor_mda}` : ''}
-                  </span>
-                  <span className={styles.activityAt}>{when(a.at)}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </section>
-
-      <p className={styles.footnote}>
-        Governance data · de-identified counts · audit payloads are never shown here · updated {when(data.generated_at)}
-      </p>
-    </div>
+        </Panel>
+      </div>
+    </>
   )
 }

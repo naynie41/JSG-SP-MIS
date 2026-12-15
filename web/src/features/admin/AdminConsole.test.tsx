@@ -3,12 +3,10 @@ import type { Mock } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { AdminLayout } from './AdminLayout'
 import { AdminOverviewPage } from './AdminOverviewPage'
-import { AdminAuditPage } from './AdminAuditPage'
 import { AdminSettingsPage } from './AdminSettingsPage'
-import { AdminIntegrationsPage } from './AdminIntegrationsPage'
 import { ToastProvider } from '@/components/Toast/ToastProvider'
 import { adminApi } from './api'
 import type { AdminSummary } from './types'
@@ -16,7 +14,7 @@ import type { AdminSummary } from './types'
 vi.mock('./api', () => ({
   adminApi: {
     summary: vi.fn(),
-    // The Audit section is reachable from a Quick Action, so its reads are stubbed too.
+    // The audit log is a tab of Settings.
     auditLogs: vi.fn().mockResolvedValue({ items: [], pagination: { page: 1, per_page: 25, total: 0, total_pages: 1 } }),
     exportAuditLogs: vi.fn(),
     // Settings is the gear's destination.
@@ -29,18 +27,8 @@ vi.mock('./api', () => ({
     broadcast: vi.fn(),
   },
 }))
-vi.mock('@/features/access/api', () => ({
-  accessApi: {
-    matrix: vi.fn().mockResolvedValue({ permissions: [], roles: [] }),
-    updateRolePermissions: vi.fn(),
-  },
-}))
-// Integrations is the manual-sync quick action's destination.
-vi.mock('@/features/sync/api', () => ({
-  syncApi: { connectors: vi.fn().mockResolvedValue([]), runs: vi.fn().mockResolvedValue({ items: [] }), trigger: vi.fn() },
-}))
-// The Overview's reporting summary reads the Phase 6 dashboard aggregation — the same
-// query the full Reports dashboard uses, which is what stops the two drifting.
+// Registry figures come from the dashboard aggregation, the same query the Reports page
+// uses, which is what stops the two drifting.
 vi.mock('@/features/dashboard/api', () => ({
   dashboardApi: {
     opsMetrics: vi.fn(),
@@ -50,7 +38,7 @@ vi.mock('@/features/dashboard/api', () => ({
       computed_at: '2026-08-20T09:30:00+01:00',
       min_cell_size: 5,
       metrics: {
-        registry: { beneficiaries: { total: 15402, by_status: {}, by_source: {}, by_lga: {} }, households: { total: 4120, by_lga: {} } },
+        registry: { beneficiaries: { total: 15402, by_status: {}, by_source: {}, by_lga: { dutse: 9000, hadejia: 3 } }, households: { total: 4120, by_lga: {} } },
         programmes: { total: 12, active: 9, activities_total: 30, activities_active: 23 },
         duplicates: { matches_surfaced: 47, resolved_new: 0, resolved_served: 0, resolved_skipped: 0 },
         benefits: { disbursed: { benefit_count: 8800, total_value: 0, total_quantity: '0' }, budget: { allocated: 0, utilized_value: 0 }, by_type: [] },
@@ -58,9 +46,6 @@ vi.mock('@/features/dashboard/api', () => ({
       },
     }),
   },
-}))
-vi.mock('@/features/registry/api', () => ({
-  importApi: { list: vi.fn().mockResolvedValue({ items: [] }), get: vi.fn(), upload: vi.fn() },
 }))
 
 const authState = { roleKey: 'system_administrator' }
@@ -114,6 +99,11 @@ const summary: AdminSummary = {
   ],
 }
 
+function Destination() {
+  const { pathname, search } = useLocation()
+  return <div>{`at ${pathname}${search}`}</div>
+}
+
 function renderAt(path = '/admin') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
@@ -123,15 +113,10 @@ function renderAt(path = '/admin') {
         <Routes>
           <Route path="/admin" element={<AdminLayout />}>
             <Route index element={<AdminOverviewPage />} />
-            <Route path="audit" element={<AdminAuditPage />} />
-            <Route path="integrations" element={<AdminIntegrationsPage />} />
             <Route path="settings" element={<AdminSettingsPage />} />
           </Route>
-          {/* Destinations the Quick Actions launch into. */}
-          <Route path="/users" element={<div>Users module</div>} />
-          <Route path="/mdas" element={<div>MDAs module</div>} />
-          <Route path="/matching" element={<div>Matching module</div>} />
-          <Route path="/imports" element={<div>Imports module</div>} />
+          {/* Where the New menu goes. */}
+          <Route path="/admin/:section" element={<Destination />} />
         </Routes>
       </MemoryRouter>
       </ToastProvider>
@@ -160,146 +145,121 @@ describe('System Administrator console', () => {
 
   it('opens for a System Administrator', async () => {
     renderAt()
-    expect(await screen.findByRole('heading', { name: 'Governance overview' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Total beneficiaries' })).toBeInTheDocument()
   })
 
-  /* -------------------------------------------------------------------- KPIs */
+  /* ----------------------------------------------------------------- figures */
 
-  it('renders governance KPIs accurately from the summary', async () => {
+  it('leads with the registry, from the same source as Reports', async () => {
     renderAt()
-    const band = await screen.findByRole('region', { name: 'Governance indicators' })
+    const hero = await screen.findByRole('region', { name: 'Total beneficiaries' })
 
-    expect(within(band).getByText('Total users')).toBeInTheDocument()
-    expect(within(band).getByText('48')).toBeInTheDocument()
-    expect(within(band).getByText('Active users')).toBeInTheDocument()
-    expect(within(band).getAllByText('41').length).toBeGreaterThan(0)
-    expect(within(band).getByText('Registered MDAs')).toBeInTheDocument()
-    expect(within(band).getByText('12')).toBeInTheDocument()
-    expect(within(band).getByText('Development partners')).toBeInTheDocument()
-    expect(within(band).getByText('4')).toBeInTheDocument()
-    expect(within(band).getByText('Programmes in catalog')).toBeInTheDocument()
-    expect(within(band).getByText('9')).toBeInTheDocument()
-
-    // Beneficiary, household and activity counts are REPORTING figures and no longer
-    // live in this band. They were read from `useAdminSummary` — a second source for
-    // the same question, free to disagree with the dashboard the admin opens next — and
-    // now come from the shared ReportingSummaryCard below.
-    expect(within(band).queryByText('Registered beneficiaries')).not.toBeInTheDocument()
-    expect(within(band).queryByText('Registered households')).not.toBeInTheDocument()
-    expect(within(band).queryByText('Active activities')).not.toBeInTheDocument()
+    expect(within(hero).getByText('15,402')).toBeInTheDocument()
+    expect(within(hero).getByText('4,120')).toBeInTheDocument()
+    expect(within(hero).getByText('8,800')).toBeInTheDocument()
+    expect(within(hero).getByRole('link', { name: /full report/i })).toHaveAttribute('href', '/admin/reports')
   })
 
-  it('summarises the reporting dashboard and expands into the full one', async () => {
+  it('masks an LGA with fewer people than the server’s minimum', async () => {
     renderAt()
-    expect(await screen.findByRole('link', { name: /open full dashboard/i })).toHaveAttribute(
-      'href',
-      '/admin/reports',
-    )
+    await screen.findByRole('heading', { name: 'Total beneficiaries' })
+
+    expect(screen.getByRole('img', { name: 'Dutse, 9,000' })).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'Hadejia, Under 5' })).toBeInTheDocument()
   })
 
-  it('shows adoption, the registry snapshot, alerts and recent activity', async () => {
+  it('shows the accounts, the state of the data and what changed', async () => {
     renderAt()
-    await screen.findByRole('heading', { name: 'Governance overview' })
+    const accounts = await screen.findByRole('region', { name: 'Accounts' })
+    expect(within(accounts).getByText('48')).toBeInTheDocument()
+    expect(within(accounts).getByText('41 active, 5 suspended')).toBeInTheDocument()
+    expect(within(accounts).getByText('12')).toBeInTheDocument()
 
-    // Adoption trend closes on the running total.
-    const adoption = screen.getByRole('region', { name: 'User adoption' })
-    expect(within(adoption).getByText('48')).toBeInTheDocument()
+    const quality = screen.getByRole('region', { name: 'Data quality' })
+    expect(quality).toHaveTextContent('940 accepted')
+    expect(quality).toHaveTextContent('15 waiting')
+    expect(quality).toHaveTextContent('3 failed')
 
-    // Registry snapshot.
-    const registry = screen.getByRole('region', { name: 'Registry snapshot' })
-    expect(within(registry).getByText('Failed imports')).toBeInTheDocument()
-    expect(within(registry).getByText('94%')).toBeInTheDocument() // validation rate
-    expect(within(registry).getByText('Possible duplicates found')).toBeInTheDocument()
-
-    // Alerts.
-    const alerts = screen.getByRole('region', { name: 'Administrative alerts' })
-    expect(within(alerts).getByText('7 active accounts have no MFA')).toBeInTheDocument()
-    expect(within(alerts).getByText('1 inactive MDA')).toBeInTheDocument()
-
-    // Recent activity — humanised action, actor, no audit payloads.
-    const activity = screen.getByRole('region', { name: 'Recent administrative activity' })
-    expect(within(activity).getByText('User created')).toBeInTheDocument()
-    expect(within(activity).getByText('Mda deactivated')).toBeInTheDocument()
-    expect(within(activity).getAllByText(/Ada Admin/).length).toBeGreaterThan(0)
+    const changes = screen.getByRole('region', { name: 'Recent changes' })
+    expect(within(changes).getByText('User created')).toBeInTheDocument()
+    expect(within(changes).getByText('MDA deactivated')).toBeInTheDocument()
+    expect(within(changes).getByText('Ada Admin, MDA A')).toBeInTheDocument()
+    expect(within(changes).getByRole('link', { name: 'Audit log' })).toHaveAttribute('href', '/admin/settings?tab=audit')
   })
 
   it('carries no infrastructure / system-health widgets', async () => {
     renderAt()
-    await screen.findByRole('heading', { name: 'Governance overview' })
+    await screen.findByRole('heading', { name: 'Total beneficiaries' })
 
-    expect(screen.queryByText(/backup|queue depth|snapshot freshness|cpu|memory|disk|uptime/i)).toBeNull()
+    expect(screen.queryByText(/queue depth|snapshot freshness|cpu|memory|disk|uptime/i)).toBeNull()
   })
 
-  /* ---------------------------------------------------------- quick actions */
+  /* --------------------------------------------------------- needs attention */
 
-  it('launches existing flows — Create User routes to the users module', async () => {
+  it('sends each thing that needs attention to the page that deals with it', async () => {
+    renderAt()
+    const attention = await screen.findByRole('region', { name: 'Needs attention' })
+
+    const links = within(attention).getAllByRole('link')
+    expect(links.map((link) => [link.getAttribute('aria-label'), link.getAttribute('href')])).toEqual([
+      ['View: Failed imports', '/admin/registry?tab=imports'],
+      ['View: Duplicates to resolve', '/admin/registry?tab=quality'],
+      ['View: Accounts without two-factor sign-in', '/admin/access'],
+      ['View: Suspended accounts', '/admin/access'],
+      ['View: Inactive MDA', '/admin/organization'],
+    ])
+  })
+
+  it('says so when nothing needs attention, nothing was imported and nothing changed', async () => {
+    const registry = Object.fromEntries(Object.keys(summary.registry).map((key) => [key, 0]))
+    summaryFn.mockResolvedValue({
+      ...summary,
+      kpis: { ...summary.kpis, users_without_mfa: 0, users_suspended: 0, mdas_active: 12 },
+      registry,
+      recent_activity: [],
+    })
+    renderAt()
+
+    expect(await screen.findByText('Nothing needs attention')).toBeInTheDocument()
+    expect(screen.getByText('No imports yet')).toBeInTheDocument()
+    expect(screen.getByText('No changes yet')).toBeInTheDocument()
+  })
+
+  it('offers another try when the overview cannot be read', async () => {
+    summaryFn.mockRejectedValue(new Error('offline'))
     const user = userEvent.setup()
     renderAt()
-    await screen.findByRole('heading', { name: 'Governance overview' })
+    expect(await screen.findByText('Could not load the overview')).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: /Create User/i }))
-    expect(await screen.findByText('Users module')).toBeInTheDocument()
+    summaryFn.mockResolvedValue(summary)
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('heading', { name: 'Total beneficiaries' })).toBeInTheDocument()
   })
 
-  it('routes each remaining action to its existing flow', async () => {
-    const cases: [RegExp, string][] = [
-      [/Register MDA/i, 'MDAs module'],
-      [/Configure Matching Rules/i, 'Matching module'],
-      [/Reprocess Failed Imports/i, 'Imports module'],
-    ]
-    for (const [name, destination] of cases) {
-      const user = userEvent.setup()
-      const { unmount } = renderAt()
-      await screen.findByRole('heading', { name: 'Governance overview' })
-      await user.click(screen.getByRole('button', { name }))
-      expect(await screen.findByText(destination)).toBeInTheDocument()
-      unmount()
-    }
-  })
+  /* ------------------------------------------------------------ New menu */
 
-  it('routes View Audit Logs to the console audit section', async () => {
+  it.each([
+    ['User', '/admin/access?new=1'],
+    ['MDA', '/admin/organization?new=1'],
+    ['Development partner', '/admin/organization?tab=partners&new=1'],
+    ['Programme', '/admin/catalog?new=1'],
+  ])('starts a new %s in the flow that owns it', async (label, destination) => {
     const user = userEvent.setup()
     renderAt()
-    await screen.findByRole('heading', { name: 'Governance overview' })
+    await screen.findByRole('heading', { name: 'Total beneficiaries' })
 
-    await user.click(screen.getByRole('button', { name: /View Audit Logs/i }))
-    expect(await screen.findByRole('heading', { name: /Audit & Security/i })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'New' }))
+    await user.click(await screen.findByRole('menuitem', { name: label }))
+
+    expect(await screen.findByText(`at ${destination}`)).toBeInTheDocument()
   })
 
-  it('leaves no quick action without a destination', async () => {
-    renderAt()
-    await screen.findByRole('heading', { name: 'Governance overview' })
-
-    // Every launcher now opens a real flow — nothing renders as a disabled promise.
-    for (const button of screen.getAllByRole('button')) {
-      if (button.textContent?.includes('Pending')) throw new Error(`still pending: ${button.textContent}`)
-    }
-    expect(screen.getByRole('button', { name: /Trigger Manual Synchronization/i })).toBeEnabled()
-    expect(screen.getByRole('button', { name: /Broadcast System Notification/i })).toBeEnabled()
-  })
-
-  it('routes Trigger Manual Synchronization to the Integrations section', async () => {
+  it('opens a broadcast in Settings, where the notifier is wired', async () => {
     const user = userEvent.setup()
     renderAt()
-    await screen.findByRole('heading', { name: 'Governance overview' })
+    await screen.findByRole('heading', { name: 'Total beneficiaries' })
 
-    await user.click(screen.getByRole('button', { name: /Trigger Manual Synchronization/i }))
-    expect(await screen.findByRole('heading', { name: 'Integrations' })).toBeInTheDocument()
-  })
-
-  it('routes Broadcast System Notification to Settings, where the notifier is wired', async () => {
-    const user = userEvent.setup()
-    renderAt()
-    await screen.findByRole('heading', { name: 'Governance overview' })
-
-    await user.click(screen.getByRole('button', { name: /Broadcast System Notification/i }))
-    expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument()
-  })
-
-  /* --------------------------------------------------------------- settings */
-
-  it('renders the Settings page on its own route (opened from the gear, not the rail)', async () => {
-    renderAt('/admin/settings')
-    expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Broadcast' }))
+    expect(await screen.findByRole('button', { name: 'Send to all users' })).toBeInTheDocument()
   })
 })

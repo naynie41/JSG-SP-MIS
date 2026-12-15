@@ -414,4 +414,27 @@ class BulkImportTest extends TestCase
             ->postJson("/api/v1/beneficiaries/imports/{$batch->id}/confirm")
             ->assertStatus(403);
     }
+
+    public function test_import_history_filters_by_status_and_file_name(): void
+    {
+        foreach ([['Dutse households.csv', 'completed'], ['Hadejia.csv', 'failed'], ['Dutse retry.csv', 'failed']] as [$name, $status]) {
+            ImportBatch::create([
+                'owner_mda_id' => $this->mdaA->id,
+                'uploaded_by' => $this->users['officerA']->id,
+                'original_filename' => $name,
+                'stored_path' => 'imports/x.csv',
+                'source' => RegistrationSource::Csv,
+                'status' => $status,
+            ]);
+        }
+
+        $names = fn (string $query): array => array_column(
+            $this->withToken($this->tokenFor('officerA'))->getJson('/api/v1/beneficiaries/imports?'.$query)->assertOk()->json('data'),
+            'original_filename',
+        );
+
+        $this->assertEqualsCanonicalizing(['Hadejia.csv', 'Dutse retry.csv'], $names('status=failed'));
+        $this->assertSame(['Dutse retry.csv'], $names('status=failed&q=dutse'));
+        $this->withToken($this->tokenFor('officerA'))->getJson('/api/v1/beneficiaries/imports?status=nope')->assertStatus(422);
+    }
 }

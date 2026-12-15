@@ -53,6 +53,8 @@ interface ReportBuilderPanelProps {
    * brings — the duplicate review queue, for one.
    */
   subjectPanels?: Partial<Record<string, ReactNode>>
+  /** Controls only, without the explanatory lines (the administration console). */
+  plain?: boolean
 }
 
 /**
@@ -64,7 +66,14 @@ interface ReportBuilderPanelProps {
  * aggregator"; they arrive with a question about a subject. So the subject is the first
  * choice, and the right builder follows from it.
  */
-export function ReportBuilderPanel({ datasets, canExport, exportSummary = false, peopleProfileOnly = false, subjectPanels }: ReportBuilderPanelProps) {
+export function ReportBuilderPanel({
+  datasets,
+  canExport,
+  exportSummary = false,
+  peopleProfileOnly = false,
+  subjectPanels,
+  plain = false,
+}: ReportBuilderPanelProps) {
   const [subject, setSubject] = useState<string>(PEOPLE)
   const customPanel = subject === PEOPLE ? undefined : subjectPanels?.[subject]
 
@@ -80,12 +89,14 @@ export function ReportBuilderPanel({ datasets, canExport, exportSummary = false,
     <div className={styles.builder}>
       <div className={styles.builderSubject}>
         <SelectField
-          label="What are you reporting on?"
+          label={plain ? 'Report on' : 'What are you reporting on?'}
           value={subject}
           onChange={(event) => setSubject(event.target.value)}
           options={subjects}
           helper={
-            subject === PEOPLE
+            plain
+              ? undefined
+              : subject === PEOPLE
               ? peopleProfileOnly
                 ? 'A PDF picture of everyone on your register — gender and age, status, source and location.'
                 : 'Filter the people in your scope, then export the result.'
@@ -102,13 +113,13 @@ export function ReportBuilderPanel({ datasets, canExport, exportSummary = false,
         ) : (
           // Filtering the registry only previews until Export is pressed, and the server
           // gates that, so this stays available on `reporting.view` as it always has.
-          <SegmentBuilder exportSummary={exportSummary} />
+          <SegmentBuilder exportSummary={exportSummary} plain={plain} />
         )
       ) : customPanel ? (
         // The panel gates its own export on the permission it needs.
         customPanel
       ) : canExport ? (
-        <BuilderPanel datasets={datasets} initialDataset={subject} key={subject} />
+        <BuilderPanel datasets={datasets} initialDataset={subject} key={subject} plain={plain} />
       ) : (
         <p className={styles.muted}>
           Generating and exporting reports needs the reporting export permission.
@@ -167,7 +178,7 @@ function RegisterProfilePanel({ canExport }: { canExport: boolean }) {
 
 /* ------------------------------------------------------------ the people builder */
 
-function SegmentBuilder({ exportSummary }: { exportSummary: boolean }) {
+function SegmentBuilder({ exportSummary, plain }: { exportSummary: boolean; plain: boolean }) {
   const catalogue = useSegmentDimensions()
   const preview = useSegmentPreview()
   const exportSegment = useExportSegment()
@@ -207,7 +218,7 @@ function SegmentBuilder({ exportSummary }: { exportSummary: boolean }) {
         {guardOn && <Badge variant="neutral">Small groups hidden (fewer than {minimum} people)</Badge>}
       </div>
 
-      <SegmentFilters dimensions={dimensions} value={filters} onChange={setFilters} />
+      <SegmentFilters dimensions={dimensions} value={filters} onChange={setFilters} plain={plain} />
 
       <div className={styles.segmentRun}>
         <SelectField
@@ -256,7 +267,7 @@ function SegmentBuilder({ exportSummary }: { exportSummary: boolean }) {
           showChart={showChart}
           onToggleChart={() => setShowChart((v) => !v)}
         />
-      ) : (
+      ) : plain ? null : (
         <p className={styles.segmentIdle}>
           Add the filters you need, then run the report to see who matches.
         </p>

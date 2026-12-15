@@ -9,6 +9,8 @@ interface SegmentFiltersProps {
   dimensions: SegmentDimension[]
   value: Record<string, SegmentFilterInput>
   onChange: (next: Record<string, SegmentFilterInput>) => void
+  /** Leave out the line that explains how filters combine. */
+  plain?: boolean
 }
 
 /** Long option lists get a search box; short ones would only gain a chore. */
@@ -34,7 +36,7 @@ const ADD_MENU = '__add__'
  * so more than one can be picked, and a control that hides that would misrepresent the
  * query. What is gone is the wall of them on the page.
  */
-export function SegmentFilters({ dimensions, value, onChange }: SegmentFiltersProps) {
+export function SegmentFilters({ dimensions, value, onChange, plain = false }: SegmentFiltersProps) {
   const [openKey, setOpenKey] = useState<string | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
 
@@ -86,11 +88,13 @@ export function SegmentFilters({ dimensions, value, onChange }: SegmentFiltersPr
     <div className={styles.filters} ref={rootRef}>
       <div className={styles.filtersHead}>
         <h3 className={styles.filtersTitle}>Filters</h3>
-        <p className={styles.filtersHint}>
-          {active.length === 0
-            ? 'No filters. Every beneficiary in your scope.'
-            : 'All conditions must match. Within one filter, any selected value matches.'}
-        </p>
+        {!plain && (
+          <p className={styles.filtersHint}>
+            {active.length === 0
+              ? 'No filters. Every beneficiary in your scope.'
+              : 'All conditions must match. Within one filter, any selected value matches.'}
+          </p>
+        )}
       </div>
 
       <div className={styles.pillRow}>
