@@ -1,139 +1,171 @@
 import { useState } from 'react'
+import { Plus, Split } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
-import { AlertTriangle, ArrowRight, Plus } from 'lucide-react'
-import { Button } from '@/components/Button/Button'
 import { Badge } from '@/components/Badge/Badge'
 import { statusVariant } from '@/components/Badge/statusVariant'
-import { Card } from '@/components/Card/Card'
-import { Tabs } from '@/components/Tabs/Tabs'
-import { DataTable } from '@/components/DataTable/DataTable'
+import { Button } from '@/components/Button/Button'
+import {
+  Blank,
+  FilterSelect,
+  ListTable,
+  LoadError,
+  Muted,
+  NoAccess,
+  PageActions,
+  Segmented,
+  TwoLine,
+} from '@/components/Console'
 import type { Column } from '@/components/DataTable/DataTable'
-import { Icon } from '@/components/Icon/Icon'
-import { SelectField } from '@/components/Field/SelectField'
+import { ListPage } from '@/features/console/Detail'
 import { useAuth } from '@/lib/auth/AuthProvider'
-import { REFERRAL_STATUS_FILTER, REFERRAL_STATUS_LABELS } from './constants'
-import { useReferrals } from './hooks'
+import { formatDay } from '@/lib/utils/datetime'
+import { REFERRAL_STATUS_LABELS } from './constants'
 import { RaiseReferralModal } from './RaiseReferralModal'
+import { useReferrals } from './hooks'
 import type { Referral, ReferralDirection } from './types'
-import layout from '@/features/shared/formLayout.module.css'
-import styles from './referrals.module.css'
 
-const shortId = (id: string) => id.slice(0, 8)
+const PER_PAGE = 25
+const STATUSES = Object.entries(REFERRAL_STATUS_LABELS).map(([value, label]) => ({ value, label }))
 
 export function StatusBadge({ status }: { status: Referral['status'] }) {
-  return (
-    <Badge variant={statusVariant(`referral.${status}`)} dot>
-      {REFERRAL_STATUS_LABELS[status]}
-    </Badge>
-  )
+  return <Badge variant={statusVariant(`referral.${status}`)}>{REFERRAL_STATUS_LABELS[status]}</Badge>
 }
 
-/** Overdue/SLA signal (FR-REF-04): breached referrals carry an escalation level. */
+/** Whether the other side has kept to time (FR-REF-04). */
 export function SlaIndicator({ referral }: { referral: Pick<Referral, 'sla_breached_at' | 'escalation_level' | 'status'> }) {
-  const terminal = referral.status === 'completed' || referral.status === 'closed' || referral.status === 'rejected'
-  if (referral.sla_breached_at === null && referral.escalation_level === 0) {
-    return <span className={styles.mono}>{terminal ? '—' : 'On track'}</span>
-  }
-  return (
-    <span className={styles.sla}>
-      <Badge variant="danger" dot>
-        <Icon icon={AlertTriangle} size={12} /> {`Overdue · L${referral.escalation_level}`}
-      </Badge>
-    </span>
-  )
+  if (referral.sla_breached_at !== null || referral.escalation_level > 0) return <Badge variant="danger">Overdue</Badge>
+  return <Muted>{['completed', 'closed', 'rejected'].includes(referral.status) ? 'Finished' : 'On time'}</Muted>
 }
 
-export function ReferralTable({ direction }: { direction: ReferralDirection }) {
-  const navigate = useNavigate()
-  const [status, setStatus] = useState('')
-  const { data, isLoading } = useReferrals({ direction, status: status || undefined })
+/** Whether the referral cannot move until this side does something. */
+const waitsOnReader = (referral: Referral, direction: ReferralDirection) =>
+  direction === 'incoming' ? referral.status === 'created' : referral.status === 'more_info_requested'
 
-  const counterpartyHeader = direction === 'incoming' ? 'Referring agency' : 'Receiving agency'
-  const counterpartyId = (r: Referral) => (direction === 'incoming' ? r.from_mda_id : r.to_mda_id)
+/** Referrals to and from the reader's organisation, and the form to send one. */
+export function ReferralList({ startNew = false, waiting }: { startNew?: boolean; waiting?: number }) {
+  const navigate = useNavigate()
+  const { hasPermission } = useAuth()
+  const canCreate = hasPermission('referral.create')
+  const [direction, setDirection] = useState<ReferralDirection>('incoming')
+  const [status, setStatus] = useState('')
+  const [page, setPage] = useState(1)
+  const [creating, setCreating] = useState(startNew && canCreate)
+
+  const { data, isLoading, refetch } = useReferrals({ direction, status: status || undefined, page })
+  const received = direction === 'incoming'
+
+  const newReferral = canCreate && (
+    <Button leftIcon={Plus} onClick={() => setCreating(true)}>
+      New referral
+    </Button>
+  )
 
   const columns: Column<Referral>[] = [
-    { key: 'ben', header: 'Beneficiary', render: (r) => <span className={styles.mono}>#{shortId(r.beneficiary_id)}</span> },
-    { key: 'mda', header: counterpartyHeader, render: (r) => <span className={styles.mono}>#{shortId(counterpartyId(r))}</span> },
-    { key: 'need', header: 'Need', render: (r) => r.need },
-    { key: 'status', header: 'Status', render: (r) => <StatusBadge status={r.status} /> },
-    { key: 'sla', header: 'SLA', render: (r) => <SlaIndicator referral={r} /> },
     {
-      key: 'view',
+      key: 'person',
+      header: 'Person',
+      render: (r) => <TwoLine main={r.beneficiary_name ?? 'Name not available'} sub={r.need} />,
+    },
+    {
+      key: 'other',
+      header: received ? 'Sent by' : 'Sent to',
+      render: (r) => (received ? r.from_mda : r.to_mda)?.name ?? <Muted>Not available</Muted>,
+    },
+    { key: 'sent', header: 'Sent', render: (r) => formatDay(r.timeline.created_at) },
+    { key: 'status', header: 'Status', render: (r) => <StatusBadge status={r.status} /> },
+    { key: 'due', header: 'Due', render: (r) => <SlaIndicator referral={r} /> },
+    {
+      key: 'open',
       header: '',
       align: 'right',
-      render: (r) => (
-        <Button size="sm" variant="tertiary" rightIcon={ArrowRight} onClick={() => navigate(`/referrals/${r.id}`)}>
-          View
-        </Button>
-      ),
+      render: (r) => {
+        const answer = waitsOnReader(r, direction)
+        const text = answer ? 'Answer' : 'Open'
+        return (
+          <Button
+            size="sm"
+            variant={answer ? 'secondary' : 'tertiary'}
+            aria-label={`${text} the referral of ${r.beneficiary_name ?? 'this person'}`}
+            onClick={() => navigate(`/referrals/${r.id}`)}
+          >
+            {text}
+          </Button>
+        )
+      },
     },
   ]
 
   return (
-    <div>
-      <div className={styles.tableTools}>
-        <div className={styles.filter}>
-          <SelectField label="Status" options={REFERRAL_STATUS_FILTER} value={status} onChange={(e) => setStatus(e.target.value)} />
-        </div>
-      </div>
-      <DataTable
-        caption={direction === 'incoming' ? 'Referrals to my MDA' : 'Referrals my MDA raised'}
-        columns={columns}
-        rows={data?.items ?? []}
-        getRowId={(r) => r.id}
-        loading={isLoading}
-        emptyTitle={direction === 'incoming' ? 'No incoming referrals' : 'You have not raised any referrals'}
-      />
-    </div>
-  )
-}
-
-/**
- * Referrals (FR-REF, §8.2). Two-party: an **outbox** of referrals my MDA raised and
- * an **inbox** of referrals routed to my MDA. Each row shows the lifecycle status and
- * an SLA/overdue signal; open one to act on its lifecycle.
- */
-export function ReferralsPage() {
-  const { hasPermission } = useAuth()
-  const navigate = useNavigate()
-  const canView = hasPermission('referral.view')
-  const canCreate = hasPermission('referral.create')
-  const [raising, setRaising] = useState(false)
-
-  if (!canView) {
-    return (
-      <Card>
-        <p className={layout.forbidden}>You do not have permission to view referrals.</p>
-      </Card>
-    )
-  }
-
-  return (
-    <div>
-      <div className={layout.pageHead}>
-        <div className={layout.pageTitle}>
-          <span className="eyebrow">05 · Coordination</span>
-          <h1 className="t-h1">Referrals</h1>
-          <p className={styles.note}>
-            Refer a beneficiary to another MDA to serve a need. Referrals never change ownership. Both MDAs track the
-            lifecycle and are notified at each step and on SLA breach.
-          </p>
-        </div>
-        {canCreate && (
-          <Button leftIcon={Plus} onClick={() => setRaising(true)}>
-            Raise referral
-          </Button>
-        )}
-      </div>
-
-      <Tabs
-        items={[
-          { id: 'outbox', label: 'Outbox: raised by us', content: <ReferralTable direction="outgoing" /> },
-          { id: 'inbox', label: 'Inbox: referred to us', content: <ReferralTable direction="incoming" /> },
+    <>
+      <PageActions>{newReferral}</PageActions>
+      <Segmented
+        label="Direction"
+        value={direction}
+        onChange={(value) => {
+          setDirection(value)
+          setPage(1)
+        }}
+        options={[
+          { value: 'incoming', label: 'To you', count: waiting },
+          { value: 'outgoing', label: 'From you' },
         ]}
       />
 
-      <RaiseReferralModal open={raising} onClose={() => setRaising(false)} onCreated={(r) => { setRaising(false); navigate(`/referrals/${r.id}`) }} />
-    </div>
+      {!isLoading && !data ? (
+        <LoadError what="referrals" onRetry={() => void refetch()} />
+      ) : (
+        <ListTable
+          caption={received ? 'Referrals to you' : 'Referrals from you'}
+          columns={columns}
+          rows={data?.items ?? []}
+          getRowId={(r) => r.id}
+          loading={isLoading}
+          toolbar={
+            <FilterSelect
+              label="All statuses"
+              options={STATUSES}
+              value={status}
+              onChange={(value) => {
+                setStatus(value)
+                setPage(1)
+              }}
+            />
+          }
+          server={{
+            page,
+            perPage: data?.pagination?.per_page ?? PER_PAGE,
+            total: data?.pagination?.total ?? data?.items.length ?? 0,
+            onPage: setPage,
+            onClear: status ? () => setStatus('') : undefined,
+          }}
+          empty={
+            <Blank
+              icon={Split}
+              title={received ? 'No one has been referred to you' : 'You have not referred anyone yet'}
+              action={!received && newReferral}
+            />
+          }
+        />
+      )}
+
+      {creating && (
+        <RaiseReferralModal
+          open
+          onClose={() => setCreating(false)}
+          onCreated={(referral) => navigate(`/referrals/${referral.id}`)}
+        />
+      )}
+    </>
+  )
+}
+
+export function ReferralsPage() {
+  const { hasPermission } = useAuth()
+  if (!hasPermission('referral.view')) return <NoAccess>You do not have permission to view referrals</NoAccess>
+
+  return (
+    <ListPage title="Referrals">
+      <ReferralList />
+    </ListPage>
   )
 }

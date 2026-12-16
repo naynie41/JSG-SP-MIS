@@ -31,6 +31,7 @@ function makeHousehold() {
     id: 'household-00000001',
     owner_mda_id: 'm-1',
     head_beneficiary_id: 'b-1',
+    head_name: 'Amina Sadiq',
     registration_source: 'csv',
     registration_date: '2026-07-01',
     address: null,
@@ -62,7 +63,7 @@ describe('HouseholdListPage', () => {
     renderPage(<HouseholdListPage />)
 
     // The household row is browsable…
-    expect(await screen.findByText('Head assigned')).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Amina Sadiq' })).toBeInTheDocument()
     // …but there is no create/registration entry point.
     expect(screen.queryByRole('button', { name: /create household/i })).not.toBeInTheDocument()
   })

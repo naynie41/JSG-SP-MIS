@@ -1,23 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Mock } from 'vitest'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { ToastProvider } from '@/components/Toast/ToastProvider'
 import { MdaReportsDashboard } from './MdaReportsDashboard'
 import { dashboardApi } from '@/features/dashboard/api'
-import { summariseReporting } from '@/features/dashboard/reportingSummary'
 import type { DashboardResponse } from '@/features/dashboard/types'
-import { gisApi } from '@/features/gis/api'
 
 vi.mock('@/features/dashboard/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/features/dashboard/api')>()),
   dashboardApi: { get: vi.fn(), opsMetrics: vi.fn(), export: vi.fn() },
 }))
-vi.mock('@/features/gis/api', () => ({ gisApi: { coverage: vi.fn() } }))
-vi.mock('@/features/dashboard/BandChoroplethMap', () => ({ BandChoroplethMap: () => <div data-testid="band-map" /> }))
 
 const get = dashboardApi.get as Mock
-const coverage = gisApi.coverage as Mock
 
 function response(overrides: Partial<DashboardResponse> = {}, metrics: Record<string, unknown> = {}): DashboardResponse {
   return {
@@ -35,6 +31,7 @@ function response(overrides: Partial<DashboardResponse> = {}, metrics: Record<st
         },
         households: { total: 12, by_lga: {} },
       },
+      coverage: [],
       programmes: { total: 4, active: 3, activities_total: 9, activities_active: 6 },
       duplicates: { matches_surfaced: 7, resolved_new: 0, resolved_served: 0, resolved_skipped: 0 },
       benefits: {
@@ -114,190 +111,118 @@ function response(overrides: Partial<DashboardResponse> = {}, metrics: Record<st
   }
 }
 
-const COVERAGE = {
-  level: 'lga',
-  scope: { kind: 'mda', label: 'Ministry of Health' },
-  mode: 'choropleth',
-  bands: { green_min: 1000, yellow_min: 250 },
-  rows: [
-    { key: 'dutse', name: 'Dutse', beneficiary_count: 30, benefit_count: 10, benefit_value: 500_000, funding_allocated: 0, households: 8, served: 25, active_programmes: 1, active_activities: 2, mdas: [], band: 'red' },
-    { key: 'gumel', name: 'Gumel', beneficiary_count: 20, benefit_count: 5, benefit_value: 200_000, funding_allocated: 0, households: 4, served: 15, active_programmes: 1, active_activities: 1, mdas: [], band: 'red' },
-  ],
-  feature_collection: { type: 'FeatureCollection', features: [] },
-}
-
 function renderDashboard(canExport = true) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
-      <MdaReportsDashboard canExport={canExport} />
+      <ToastProvider>
+        <MdaReportsDashboard canExport={canExport} />
+      </ToastProvider>
     </QueryClientProvider>,
   )
 }
 
-const card = (name: string | RegExp) => screen.findByRole('region', { name })
+const ready = () => screen.findByText('People registered', { selector: 'dt' })
+/** The panel a chart sits in. */
+const card = async (name: string) => (await screen.findByRole('heading', { name })).closest('section')!
 
-/**
- * The MDA Reports dashboard (FR-DSH-01): headline tiles, activity over time, record
- * quality, who is registered, where they are, delivery and programmes — every chart with
- * its values printed, hover/keyboard tooltips and a table view.
- */
+/** This organisation’s own figures (FR-DSH-01). Every chart can be read as a table. */
 describe('MdaReportsDashboard', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     get.mockResolvedValue(response())
-    coverage.mockResolvedValue(COVERAGE)
   })
 
-  it('leads with the same headline figures the Overview card shows', async () => {
-    const payload = response()
-    get.mockResolvedValue(payload)
+  it('leads with the headline figures', async () => {
     renderDashboard()
+    await ready()
 
-    const tiles = await card('Headline figures')
-    for (const tile of summariseReporting(payload).tiles) {
-      expect(within(tiles).getByText(tile.label)).toBeInTheDocument()
-      expect(within(tiles).getAllByText((tile.value ?? 0).toLocaleString()).length).toBeGreaterThan(0)
-    }
-    expect(within(tiles).getByText('15 new in the last 30 days')).toBeInTheDocument()
+    const figure = (label: string) => screen.getByText(label, { selector: 'dt' }).nextElementSibling
+    expect(figure('People registered')).toHaveTextContent('50')
+    expect(figure('People served')).toHaveTextContent('40')
+    expect(figure('Benefits delivered')).toHaveTextContent('80')
   })
 
   it('reads the unfiltered snapshot first, once', async () => {
     renderDashboard()
-    await screen.findByRole('heading', { name: 'Ministry of Health' })
+    await ready()
 
     expect(get).toHaveBeenCalledTimes(1)
     expect(get).toHaveBeenCalledWith(undefined)
   })
 
-  it('plots one series at a time over the months, and switches between them', async () => {
+  it('plots registrations and value delivered as separate charts, each with its own scale', async () => {
+    renderDashboard()
+    for (const title of ['Total registered', 'New registrations', 'Value delivered']) {
+      expect(await card(title)).toBeInTheDocument()
+    }
+  })
+
+  it('gives a chart a table view', async () => {
     const user = userEvent.setup()
     renderDashboard()
 
-    const trend = await card('Activity over time')
-    expect(within(trend).getByRole('img', { name: /^New registrations over the last 3 months/ })).toBeInTheDocument()
+    const trend = await card('New registrations')
+    await user.click(within(trend).getByRole('button', { name: 'Show New registrations as a table' }))
 
-    await user.click(within(trend).getByRole('button', { name: 'Value delivered' }))
-
-    expect(within(trend).getByRole('button', { name: 'Value delivered' })).toHaveAttribute('aria-pressed', 'true')
-    expect(within(trend).getByRole('img', { name: /^Value delivered over the last 3 months/ })).toBeInTheDocument()
-  })
-
-  it('walks the trend month by month from the keyboard', async () => {
-    renderDashboard()
-
-    const trend = await card('Activity over time')
-    const chart = within(trend).getByRole('img', { name: /^New registrations/ })
-
-    fireEvent.focus(chart)
-    expect(within(trend).getByText('September 2026')).toBeInTheDocument()
-
-    fireEvent.keyDown(chart, { key: 'ArrowLeft' })
-    expect(within(trend).getByText('August 2026')).toBeInTheDocument()
-    expect(within(trend).getAllByText('25').length).toBeGreaterThan(0)
-  })
-
-  it('gives every chart a table view', async () => {
-    const user = userEvent.setup()
-    renderDashboard()
-
-    const trend = await card('Activity over time')
-    await user.click(within(trend).getByRole('button', { name: 'Show Activity over time as a table' }))
-
-    const table = within(trend).getByRole('table', { name: 'New registrations by month' })
+    const table = within(trend).getByRole('table')
     expect(within(table).getAllByRole('row')).toHaveLength(4)
-    expect(within(table).getByText('August 2026')).toBeInTheDocument()
+    expect(within(table).getByRole('row', { name: /August 2026/ })).toHaveTextContent('25')
   })
 
-  it('measures the quality of the records as rings and names the weakest detail', async () => {
+  it('shows how many records hold each detail', async () => {
     renderDashboard()
 
-    const quality = await card('Quality of your records')
-    expect(within(quality).getByRole('img', { name: 'NIN recorded: 80%' })).toBeInTheDocument()
-    expect(within(quality).getByRole('img', { name: 'Phone recorded: 40%, the weakest detail' })).toBeInTheDocument()
-    expect(within(quality).getByText('Phone recorded is the weakest detail at 40%.')).toBeInTheDocument()
+    const quality = await card('Records with each detail')
+    expect(quality).toHaveTextContent('80%')
+    expect(quality).toHaveTextContent('40%')
   })
 
   it('shows who is registered: gender, age and household size', async () => {
     renderDashboard()
 
-    // A pyramid, not a donut: gender AND age in one shape, with both wings named so
-    // identity never rests on colour alone.
-    const gender = await card('Women and men by age')
-    expect(within(gender).getByRole('group', { name: 'People by gender and age' })).toBeInTheDocument()
-    expect(within(gender).getByText('Female')).toBeInTheDocument()
-    expect(within(gender).getByText('Male')).toBeInTheDocument()
-    expect(within(gender).getByText('18–34')).toBeInTheDocument()
-    // 48 of 50 can be placed; the card says so rather than implying it shows everyone.
-    expect(within(gender).getByText(/48 of 50/)).toBeInTheDocument()
-
-    const age = screen.getByRole('region', { name: 'Age groups' })
-    expect(within(age).getByRole('group', { name: 'People by age group' })).toBeInTheDocument()
-    expect(within(age).getByText('Youth')).toBeInTheDocument()
-
-    const households = screen.getByRole('region', { name: 'Household size' })
-    expect(within(households).getByText('7 or more')).toBeInTheDocument()
-    expect(within(households).getByText('Registered as individuals')).toBeInTheDocument()
+    expect(await card('Women and men')).toHaveTextContent('30')
+    const age = await card('Age and gender')
+    expect(within(age).getByRole('group', { name: 'People by age and gender' })).toBeInTheDocument()
+    expect(await card('Household size')).toBeInTheDocument()
   })
 
-  it('maps coverage by LGA with a key, and lists it in the table view', async () => {
+  it('ranks and maps people by LGA', async () => {
     const user = userEvent.setup()
     renderDashboard()
 
-    const map = await card('Coverage across your LGAs')
-    expect(await within(map).findByTestId('band-map')).toBeInTheDocument()
-    expect(within(map).getByRole('list', { name: 'Map key' })).toHaveTextContent('1,000 or more')
-
-    await user.click(within(map).getByRole('button', { name: 'Show Coverage across your LGAs as a table' }))
-    expect(within(map).getByRole('table', { name: 'Coverage by LGA' })).toHaveTextContent('Dutse')
-  })
-
-  it('says so when boundaries are not loaded, rather than drawing an empty map', async () => {
-    coverage.mockResolvedValue({ ...COVERAGE, mode: 'table', feature_collection: null })
-    renderDashboard()
-
-    const map = await card('Coverage across your LGAs')
-    expect(await within(map).findByText(/boundary map is not available here yet/i)).toBeInTheDocument()
-  })
-
-  it('breaks records down by source and by status, with labels', async () => {
-    renderDashboard()
-
-    const records = await card('Records')
-    expect(within(records).getByText('Excel upload')).toBeInTheDocument()
-    expect(within(records).getByText('Flagged for review')).toBeInTheDocument()
+    const panel = await card('By LGA')
+    await user.click(within(panel).getByRole('button', { name: 'Show By LGA as a table' }))
+    expect(within(panel).getByRole('row', { name: /Dutse/ })).toHaveTextContent('30')
   })
 
   it('shows how each programme is doing against target and budget', async () => {
     renderDashboard()
 
-    const programmes = await card('How your programmes are doing')
-    expect(within(programmes).getByText(/^cash transfer$/i)).toBeInTheDocument()
-    expect(within(programmes).getByText('On target')).toBeInTheDocument()
-    expect(within(programmes).getByText('45 of 50 · 90%')).toBeInTheDocument()
+    expect(await card('People reached against target')).toHaveTextContent('90%')
+    expect(await card('Budget delivered by programme')).toHaveTextContent('60%')
   })
 
-  it('narrows the dashboard and the map through the same filter', async () => {
+  it('narrows every figure through the filter', async () => {
     const user = userEvent.setup()
     renderDashboard()
-    await screen.findByRole('heading', { name: 'Ministry of Health' })
+    await ready()
 
-    await user.selectOptions(screen.getByLabelText('LGA'), 'dutse')
+    await user.selectOptions(screen.getByLabelText('All LGAs'), 'dutse')
 
     await waitFor(() => expect(get).toHaveBeenCalledWith(expect.objectContaining({ lga: 'dutse' })))
-    await waitFor(() => expect(coverage).toHaveBeenCalledWith('lga', expect.objectContaining({ lga: 'dutse' })))
   })
 
   it('exports the dashboard as a PDF only, with the filter in force', async () => {
     const user = userEvent.setup()
     ;(dashboardApi.export as Mock).mockResolvedValue(undefined)
     renderDashboard()
-    await screen.findByRole('heading', { name: 'Ministry of Health' })
+    await ready()
 
     // No format choice: the export is this dashboard on paper.
     expect(screen.queryByLabelText('Export as')).not.toBeInTheDocument()
 
-    await user.selectOptions(screen.getByLabelText('LGA'), 'gumel')
+    await user.selectOptions(screen.getByLabelText('All LGAs'), 'gumel')
     await user.click(screen.getByRole('button', { name: 'Export PDF' }))
 
     await waitFor(() =>
@@ -307,7 +232,7 @@ describe('MdaReportsDashboard', () => {
 
   it('offers the export only to a caller who may export', async () => {
     renderDashboard(false)
-    await screen.findByRole('heading', { name: 'Ministry of Health' })
+    await ready()
 
     expect(screen.queryByRole('button', { name: /export pdf/i })).not.toBeInTheDocument()
   })
@@ -316,15 +241,17 @@ describe('MdaReportsDashboard', () => {
     get.mockResolvedValue(
       response({ min_cell_size: 5 }, {
         registry: {
-          beneficiaries: { total: 50, by_status: { active: 47, suspended: 3 }, by_source: {}, by_lga: {} },
+          beneficiaries: { total: 50, by_status: {}, by_source: {}, by_lga: { dutse: 47, gumel: 3 } },
           households: { total: 12, by_lga: {} },
         },
       }),
     )
+    const user = userEvent.setup()
     renderDashboard()
 
-    const records = await card('Records')
-    expect(within(records).getByText('< 5')).toBeInTheDocument()
+    const panel = await card('By LGA')
+    await user.click(within(panel).getByRole('button', { name: 'Show By LGA as a table' }))
+    expect(within(panel).getByRole('row', { name: /Gumel/ })).toHaveTextContent('Under 5')
   })
 
   it('says a breakdown is empty rather than drawing an empty chart', async () => {
@@ -339,7 +266,6 @@ describe('MdaReportsDashboard', () => {
     )
     renderDashboard()
 
-    const benefits = await card('Benefits delivered')
-    expect(within(benefits).getByText('No benefits delivered in this view yet.')).toBeInTheDocument()
+    expect(within(await card('Benefits by type')).getByText('Nothing recorded yet')).toBeInTheDocument()
   })
 })

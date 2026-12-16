@@ -1,99 +1,98 @@
 import { useState } from 'react'
+import { MessageSquareWarning, Plus } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
-import { AlertTriangle, ArrowRight, Plus } from 'lucide-react'
-import { Button } from '@/components/Button/Button'
 import { Badge } from '@/components/Badge/Badge'
 import { statusVariant } from '@/components/Badge/statusVariant'
-import { Card } from '@/components/Card/Card'
-import { DataTable } from '@/components/DataTable/DataTable'
+import { Button } from '@/components/Button/Button'
+import { Blank, FilterSelect, ListTable, LoadError, Muted, NoAccess, PageActions, TwoLine } from '@/components/Console'
 import type { Column } from '@/components/DataTable/DataTable'
-import { Icon } from '@/components/Icon/Icon'
-import { SelectField } from '@/components/Field/SelectField'
+import { ListPage } from '@/features/console/Detail'
 import { useAuth } from '@/lib/auth/AuthProvider'
-import { GRIEVANCE_CATEGORY_FILTER, GRIEVANCE_CATEGORY_LABELS, GRIEVANCE_STATUS_FILTER, GRIEVANCE_STATUS_LABELS } from './constants'
-import { useGrievances } from './hooks'
+import { formatDay } from '@/lib/utils/datetime'
+import {
+  GRIEVANCE_CATEGORY_LABELS,
+  GRIEVANCE_CATEGORY_OPTIONS,
+  GRIEVANCE_CHANNEL_LABELS,
+  GRIEVANCE_STATUS_LABELS,
+} from './constants'
 import { LogGrievanceModal } from './LogGrievanceModal'
+import { useGrievances } from './hooks'
 import type { Grievance } from './types'
-import layout from '@/features/shared/formLayout.module.css'
-import styles from './grievances.module.css'
 
-const shortId = (id: string) => id.slice(0, 8)
+const PER_PAGE = 25
+const STATUSES = Object.entries(GRIEVANCE_STATUS_LABELS).map(([value, label]) => ({ value, label }))
+const NO_FILTER = { status: '', category: '', assignee: '' }
 
 export function GrievanceStatusBadge({ status }: { status: Grievance['status'] }) {
-  return (
-    <Badge variant={statusVariant(`grievance.${status}`)} dot>
-      {GRIEVANCE_STATUS_LABELS[status]}
-    </Badge>
-  )
+  return <Badge variant={statusVariant(`grievance.${status}`)}>{GRIEVANCE_STATUS_LABELS[status]}</Badge>
 }
 
-/** Overdue/escalation signal (FR-GRM-03). */
+/** Whether it has gone past the time allowed for its category (FR-GRM-03). */
 export function GrievanceSla({ grievance }: { grievance: Pick<Grievance, 'sla_breached_at' | 'escalation_level' | 'status'> }) {
-  const terminal = grievance.status === 'resolved' || grievance.status === 'closed'
-  if (grievance.sla_breached_at === null && grievance.escalation_level === 0) {
-    return <span className={styles.mono}>{terminal ? '—' : 'On track'}</span>
-  }
-  return (
-    <span className={styles.sla}>
-      <Badge variant="danger" dot>
-        <Icon icon={AlertTriangle} size={12} /> {`Overdue · L${grievance.escalation_level}`}
-      </Badge>
-    </span>
-  )
+  if (grievance.sla_breached_at !== null || grievance.escalation_level > 0) return <Badge variant="danger">Overdue</Badge>
+  return <Muted>{['resolved', 'closed'].includes(grievance.status) ? 'Finished' : 'On time'}</Muted>
 }
 
-/**
- * Grievance desk (FR-GRM, §8.4). A filterable queue of grievances the caller's MDA
- * handles, each with its lifecycle status and an SLA/escalation flag. Staff log new
- * grievances here and open one to assign + resolve it.
- */
-export interface GrievanceDeskPageProps {
-  /** Rendered inside a host page that owns the heading (the MDA console's Service
-   *  Delivery module). Suppresses this page's own title block so the document keeps a
-   *  single h1 — the same contract {@link ServiceRequestsPage} uses. */
-  embedded?: boolean
-}
+/** The first line of what was reported, short enough for a table cell. */
+const summary = (text: string) => (text.length > 80 ? `${text.slice(0, 80).trimEnd()}…` : text)
 
-export function GrievanceDeskPage({ embedded = false }: GrievanceDeskPageProps = {}) {
-  const { hasPermission } = useAuth()
+/** The grievances this organisation handles, and the form to log one. */
+export function GrievanceList() {
   const navigate = useNavigate()
-  const canView = hasPermission('grievance.view')
-  const canCreate = hasPermission('grievance.create')
-
-  const [status, setStatus] = useState('')
-  const [category, setCategory] = useState('')
-  const [mineOnly, setMineOnly] = useState(false)
+  const { hasPermission } = useAuth()
+  const [filter, setFilter] = useState(NO_FILTER)
+  const [page, setPage] = useState(1)
   const [logging, setLogging] = useState(false)
 
-  const { data, isLoading } = useGrievances(
-    { status: status || undefined, category: category || undefined, assignee: mineOnly ? 'me' : undefined },
-    canView,
-  )
+  const { data, isLoading, refetch } = useGrievances({
+    page,
+    status: filter.status || undefined,
+    category: filter.category || undefined,
+    assignee: filter.assignee === 'me' ? 'me' : undefined,
+  })
 
-  if (!canView) {
-    return (
-      <Card>
-        <p className={layout.forbidden}>You do not have permission to view grievances.</p>
-      </Card>
-    )
+  const set = (key: keyof typeof filter) => (value: string) => {
+    setFilter({ ...filter, [key]: value })
+    setPage(1)
   }
 
+  const logGrievance = hasPermission('grievance.create') && (
+    <Button leftIcon={Plus} onClick={() => setLogging(true)}>
+      Log grievance
+    </Button>
+  )
+
   const columns: Column<Grievance>[] = [
-    { key: 'ref', header: 'Reference', render: (g) => <span className={styles.mono}>#{shortId(g.id)}</span> },
-    { key: 'category', header: 'Category', render: (g) => GRIEVANCE_CATEGORY_LABELS[g.category] },
     {
-      key: 'ben',
-      header: 'Beneficiary',
-      render: (g) => (g.beneficiary_id ? <span className={styles.mono}>#{shortId(g.beneficiary_id)}</span> : <span className={layout.cellSub}>General</span>),
+      key: 'grievance',
+      header: 'Grievance',
+      render: (g) => <TwoLine main={summary(g.description)} sub={GRIEVANCE_CATEGORY_LABELS[g.category]} />,
     },
-    { key: 'status', header: 'Status', render: (g) => <GrievanceStatusBadge status={g.status} /> },
-    { key: 'sla', header: 'SLA', render: (g) => <GrievanceSla grievance={g} /> },
     {
-      key: 'view',
+      key: 'person',
+      header: 'Person',
+      render: (g) =>
+        g.beneficiary_name ?? <Muted>{g.beneficiary_id ? 'Name not available' : 'No one in particular'}</Muted>,
+    },
+    {
+      key: 'received',
+      header: 'Received',
+      render: (g) => <TwoLine main={formatDay(g.timeline.created_at)} sub={GRIEVANCE_CHANNEL_LABELS[g.channel]} />,
+    },
+    { key: 'assignee', header: 'Assigned to', render: (g) => g.assignee_name ?? <Muted>No one yet</Muted> },
+    { key: 'status', header: 'Status', render: (g) => <GrievanceStatusBadge status={g.status} /> },
+    { key: 'due', header: 'Due', render: (g) => <GrievanceSla grievance={g} /> },
+    {
+      key: 'open',
       header: '',
       align: 'right',
       render: (g) => (
-        <Button size="sm" variant="tertiary" rightIcon={ArrowRight} onClick={() => navigate(`/grievances/${g.id}`)}>
+        <Button
+          size="sm"
+          variant="tertiary"
+          aria-label={`Open: ${summary(g.description)}`}
+          onClick={() => navigate(`/grievances/${g.id}`)}
+        >
           Open
         </Button>
       ),
@@ -101,50 +100,64 @@ export function GrievanceDeskPage({ embedded = false }: GrievanceDeskPageProps =
   ]
 
   return (
-    <div>
-      <div className={layout.pageHead}>
-        {!embedded && (
-          <div className={layout.pageTitle}>
-            <span className="eyebrow">05 · Coordination</span>
-            <h1 className="t-h1">Grievance desk</h1>
-            <p className={styles.note}>
-              Staff log grievances on behalf of beneficiaries, then assign and track them to resolution. Overdue items
-              are flagged against their category SLA.
-            </p>
-          </div>
-        )}
-        {/* The action stays in both modes — logging a grievance is the point of the
-            desk, and the host page's heading does not carry it. */}
-        {canCreate && (
-          <Button leftIcon={Plus} onClick={() => setLogging(true)}>
-            Log grievance
-          </Button>
-        )}
-      </div>
+    <>
+      <PageActions>{logGrievance}</PageActions>
 
-      <div className={styles.tableTools}>
-        <div className={styles.filter}>
-          <SelectField label="Status" options={GRIEVANCE_STATUS_FILTER} value={status} onChange={(e) => setStatus(e.target.value)} />
-        </div>
-        <div className={styles.filter}>
-          <SelectField label="Category" options={GRIEVANCE_CATEGORY_FILTER} value={category} onChange={(e) => setCategory(e.target.value)} />
-        </div>
-        <Button variant={mineOnly ? 'primary' : 'tertiary'} onClick={() => setMineOnly((v) => !v)}>
-          {mineOnly ? 'Assigned to me' : 'All assignees'}
-        </Button>
-      </div>
+      {!isLoading && !data ? (
+        <LoadError what="grievances" onRetry={() => void refetch()} />
+      ) : (
+        <ListTable
+          caption="Grievances"
+          columns={columns}
+          rows={data?.items ?? []}
+          getRowId={(g) => g.id}
+          loading={isLoading}
+          toolbar={
+            <>
+              <FilterSelect label="All statuses" options={STATUSES} value={filter.status} onChange={set('status')} />
+              <FilterSelect
+                label="All categories"
+                options={GRIEVANCE_CATEGORY_OPTIONS}
+                value={filter.category}
+                onChange={set('category')}
+              />
+              <FilterSelect
+                label="Assigned to anyone"
+                options={[{ value: 'me', label: 'Assigned to me' }]}
+                value={filter.assignee}
+                onChange={set('assignee')}
+              />
+            </>
+          }
+          server={{
+            page,
+            perPage: data?.pagination?.per_page ?? PER_PAGE,
+            total: data?.pagination?.total ?? data?.items.length ?? 0,
+            onPage: setPage,
+            onClear: Object.values(filter).some(Boolean) ? () => setFilter(NO_FILTER) : undefined,
+          }}
+          empty={<Blank icon={MessageSquareWarning} title="No grievances" action={logGrievance} />}
+        />
+      )}
 
-      <DataTable
-        caption="Grievance queue"
-        columns={columns}
-        rows={data?.items ?? []}
-        getRowId={(g) => g.id}
-        loading={isLoading}
-        emptyTitle="No grievances match these filters"
-        emptyAction={canCreate ? <Button size="sm" leftIcon={Plus} onClick={() => setLogging(true)}>Log grievance</Button> : undefined}
-      />
+      {logging && (
+        <LogGrievanceModal
+          open
+          onClose={() => setLogging(false)}
+          onLogged={(grievance) => navigate(`/grievances/${grievance.id}`)}
+        />
+      )}
+    </>
+  )
+}
 
-      <LogGrievanceModal open={logging} onClose={() => setLogging(false)} onLogged={(g) => { setLogging(false); navigate(`/grievances/${g.id}`) }} />
-    </div>
+export function GrievanceDeskPage() {
+  const { hasPermission } = useAuth()
+  if (!hasPermission('grievance.view')) return <NoAccess>You do not have permission to view grievances</NoAccess>
+
+  return (
+    <ListPage title="Grievances">
+      <GrievanceList />
+    </ListPage>
   )
 }

@@ -65,11 +65,11 @@ describe('DuplicateSearchPage', () => {
     renderPage(<DuplicateSearchPage />)
 
     await user.type(screen.getByLabelText('Last name'), 'Bello')
-    await user.click(screen.getByRole('button', { name: /^search$/i }))
+    await user.click(screen.getByRole('button', { name: 'Check' }))
 
     expect(await screen.findByText('Musa Bello')).toBeInTheDocument()
-    expect(screen.getByText('Agriculture')).toBeInTheDocument()
-    expect(screen.getByText('Probable')).toBeInTheDocument()
+    expect(screen.getByText(/Agriculture/)).toBeInTheDocument()
+    expect(screen.getByText('Possible match')).toBeInTheDocument()
     await waitFor(() => expect(search).toHaveBeenCalledWith({ last_name: 'Bello' }))
   })
 
@@ -80,9 +80,9 @@ describe('DuplicateSearchPage', () => {
     renderPage(<DuplicateSearchPage />)
 
     await user.type(screen.getByLabelText('Last name'), 'Bello')
-    await user.click(screen.getByRole('button', { name: /^search$/i }))
+    await user.click(screen.getByRole('button', { name: 'Check' }))
 
-    await user.click(await screen.findByRole('button', { name: /request to serve/i }))
+    await user.click(await screen.findByRole('button', { name: 'Ask to serve' }))
     // Dialog opens; send the request.
     await user.click(screen.getByRole('button', { name: /send request/i }))
 

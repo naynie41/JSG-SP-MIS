@@ -21,10 +21,14 @@ class BenefitResource extends JsonResource
         return [
             'id' => $this->id,
             'beneficiary_id' => $this->beneficiary_id,
+            // Names only, for display: never an identifier or a contact detail.
+            'beneficiary_name' => $this->whenLoaded('beneficiary', fn () => $this->beneficiary->fullName()),
             'programme_id' => $this->programme_id,
+            'programme_name' => $this->whenLoaded('programme', fn () => $this->programme->name),
             'activity_id' => $this->activity_id,
             'enrollment_id' => $this->enrollment_id,
             'mda_id' => $this->mda_id, // delivering MDA
+            'mda' => $this->whenLoaded('mda', fn () => $this->mda->only(['id', 'name'])),
             'benefit_type' => $this->benefit_type->value,
             'quantity' => $this->quantity,
             'unit' => $this->unit,

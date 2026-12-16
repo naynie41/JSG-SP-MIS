@@ -170,9 +170,18 @@ export function useActivities(programmeId: string | undefined, enabled = true) {
   })
 }
 
-/** All activities the caller's MDA owns, across catalog programmes. */
+/** All activities the caller's MDA owns, across catalog programmes and however many pages. */
 export function useAllActivities(enabled = true) {
-  return useQuery({ queryKey: ['activities', 'all'], queryFn: () => activityApi.list(), enabled })
+  return useQuery({
+    queryKey: ['activities', 'all'],
+    queryFn: async () => {
+      const first = await activityApi.list()
+      const pages = first.pagination?.total_pages ?? 1
+      const rest = await Promise.all(Array.from({ length: pages - 1 }, (_, index) => activityApi.list(index + 2)))
+      return { ...first, items: [first, ...rest].flatMap((page) => page.items) }
+    },
+    enabled,
+  })
 }
 
 /** The partners an activity can be linked to. Fetched only once "partner" is chosen. */

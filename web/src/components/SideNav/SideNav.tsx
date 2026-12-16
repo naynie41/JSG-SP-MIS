@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
-import { NavLink } from 'react-router-dom'
+import { Link, matchPath, useLocation } from 'react-router-dom'
 import { BrandMark } from '../BrandMark/BrandMark'
 import type { LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils/cn'
@@ -30,6 +30,8 @@ export interface NavSection {
 export interface SideNavProps {
   sections: NavSection[]
   footer?: ReactNode
+  /** The lit item's `to`, for a page whose own address is not under any item. */
+  current?: string
   /** Mobile drawer open state. */
   open?: boolean
   onClose?: () => void
@@ -47,7 +49,10 @@ export interface SideNavProps {
  * off-screen and invisible, which stranded keyboard focus for the length of the
  * whole rail.
  */
-export function SideNav({ sections, footer, open = false, onClose }: SideNavProps) {
+export function SideNav({ sections, footer, current, open = false, onClose }: SideNavProps) {
+  const { pathname } = useLocation()
+  const isActive = (item: NavItem) =>
+    current ? item.to === current : matchPath({ path: item.to, end: item.end ?? false }, pathname) !== null
   const railRef = useRef<HTMLElement>(null)
 
   useEffect(() => {
@@ -113,16 +118,16 @@ export function SideNav({ sections, footer, open = false, onClose }: SideNavProp
             <div key={section.label || `group-${i}`} className={styles.group}>
               {section.label && <div className={styles.groupLabel}>{section.label}</div>}
               {section.items.map((item) => (
-                <NavLink
+                <Link
                   key={item.to}
                   to={item.to}
-                  end={item.end}
+                  aria-current={isActive(item) ? 'page' : undefined}
                   onClick={onClose}
-                  className={({ isActive }) => cn(styles.item, isActive && styles.active)}
+                  className={cn(styles.item, isActive(item) && styles.active)}
                 >
                   <Icon icon={item.icon} size={18} />
                   {item.label}
-                </NavLink>
+                </Link>
               ))}
             </div>
           ))}

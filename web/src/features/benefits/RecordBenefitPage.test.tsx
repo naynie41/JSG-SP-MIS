@@ -16,13 +16,13 @@ vi.mock('./api', () => ({
 }))
 
 vi.mock('@/features/programmes/hooks', () => ({
-  useProgrammes: () => ({ data: { items: [{ id: 'p-1', name: 'Cash Transfer' }] } }),
+  useProgrammeCatalog: () => ({ data: { items: [{ id: 'p-1', name: 'Cash Transfer' }] } }),
   useActivities: () => ({ data: { items: [] } }),
 }))
 
 vi.mock('@/features/registry/hooks', () => ({
-  useBeneficiaries: (_params: unknown, enabled: boolean) => ({
-    data: { items: enabled ? [{ id: 'b-1', full_name: 'Amina Bello', lga: 'dutse', status: 'active' }] : [] },
+  useBeneficiaries: (params: { search: string }, enabled: boolean) => ({
+    data: { items: enabled && params.search === 'Amina' ? [{ id: 'b-1', full_name: 'Amina Bello', lga: 'dutse', status: 'active' }] : [] },
     isLoading: false,
   }),
 }))
@@ -50,20 +50,12 @@ describe('RecordBenefitPage', () => {
     const user = userEvent.setup()
     renderPage(<RecordBenefitPage />)
 
-    // The "records delivery, not payment" affordance is present.
-    expect(screen.getByText(/does not move money/i)).toBeInTheDocument()
-
-    // Step 1 — pick a beneficiary.
-    await user.type(screen.getByLabelText('Search'), 'Amina')
-    await user.click(await screen.findByRole('button', { name: /select/i }))
-
-    // Step 2 — programme.
+    await user.type(screen.getByLabelText('Person'), 'Amina')
+    await user.click(await screen.findByRole('button', { name: /Amina Bello/ }))
     await user.selectOptions(screen.getByLabelText('Programme'), 'p-1')
+    await user.selectOptions(screen.getByLabelText('How it was confirmed'), 'field_confirmation')
 
-    // Step 4 — verify with field confirmation.
-    await user.selectOptions(screen.getByLabelText('Method'), 'field_confirmation')
-
-    await user.click(screen.getByRole('button', { name: /record delivery/i }))
+    await user.click(screen.getByRole('button', { name: 'Save delivery' }))
 
     await waitFor(() =>
       expect(record).toHaveBeenCalledWith(
@@ -75,6 +67,6 @@ describe('RecordBenefitPage', () => {
         }),
       ),
     )
-    expect(await screen.findByText(/delivery recorded for amina bello/i)).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Open the person' })).toHaveAttribute('href', '/beneficiaries/b-1')
   })
 })

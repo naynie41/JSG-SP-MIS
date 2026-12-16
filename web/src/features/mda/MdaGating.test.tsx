@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { ToastProvider } from '@/components/Toast/ToastProvider'
 import { MdaServiceDeliveryPage } from './MdaServiceDeliveryPage'
+import { MdaBeneficiariesPage } from './MdaBeneficiariesPage'
 import { MdaReportsPage } from './MdaReportsPage'
 import { navSectionsFor } from '@/app/nav'
 import { mdaApi } from './api'
@@ -28,23 +29,23 @@ import { reportsApi } from '@/features/reports/api'
 
 vi.mock('./api', () => ({ mdaApi: { actionRequired: vi.fn() } }))
 vi.mock('@/features/benefits/api', () => ({
-  benefitApi: { record: vi.fn(), verify: vi.fn(), list: vi.fn(), ledger: vi.fn(), aggregate: vi.fn() },
+  benefitApi: { record: vi.fn(), verify: vi.fn(), list: vi.fn(() => Promise.resolve({ items: [] })), ledger: vi.fn(), aggregate: vi.fn() },
   benefitImportApi: { upload: vi.fn(), get: vi.fn(), confirm: vi.fn() },
-  flagApi: { list: vi.fn(), review: vi.fn() },
+  flagApi: { list: vi.fn(() => Promise.resolve([])), review: vi.fn() },
 }))
 vi.mock('@/features/referrals/api', () => ({
-  referralApi: { list: vi.fn(), get: vi.fn(), create: vi.fn(), act: vi.fn() },
+  referralApi: { list: vi.fn(() => Promise.resolve({ items: [] })), get: vi.fn(), create: vi.fn(), act: vi.fn() },
 }))
 vi.mock('@/features/registry/api', () => ({
   beneficiaryApi: { list: vi.fn(), get: vi.fn(), update: vi.fn(), remove: vi.fn(), lookup: vi.fn(), search: vi.fn(), export: vi.fn() },
   serviceRequestApi: { create: vi.fn(), inbox: vi.fn(), outbox: vi.fn(), forActivity: vi.fn(), accept: vi.fn(), decline: vi.fn() },
   matchingApi: { config: vi.fn(), versions: vi.fn(), publish: vi.fn() },
   householdApi: { list: vi.fn(), get: vi.fn() },
-  importApi: { list: vi.fn(), get: vi.fn(), upload: vi.fn(), confirm: vi.fn(), resolveRow: vi.fn() },
+  importApi: { list: vi.fn(), search: vi.fn(() => Promise.resolve({ items: [] })), get: vi.fn(), upload: vi.fn(), confirm: vi.fn(), resolveRow: vi.fn() },
   documentApi: { list: vi.fn(), upload: vi.fn(), remove: vi.fn() },
 }))
 vi.mock('@/features/programmes/api', () => ({
-  programmeApi: { list: vi.fn(), get: vi.fn(), catalog: vi.fn() },
+  programmeApi: { list: vi.fn(() => Promise.resolve({ items: [] })), get: vi.fn(), catalog: vi.fn() },
   activityApi: { list: vi.fn(), listForProgramme: vi.fn(), get: vi.fn() },
   enrollmentApi: { list: vi.fn(), create: vi.fn(), update: vi.fn() },
 }))
@@ -128,7 +129,7 @@ describe('MDA console — permission gating for the single MDA role', () => {
   it('gives the MDA role the six-module rail', () => {
     const labels = navSectionsFor('mda_admin', (p) => MDA.includes(p)).flatMap((s) => s.items.map((i) => i.label))
 
-    expect(labels).toEqual(['Overview', 'Programmes', 'Beneficiaries', 'Service Delivery', 'Duplicate Resolution', 'Reports'])
+    expect(labels).toEqual(['Overview', 'Programmes', 'Beneficiaries', 'Service delivery', 'Duplicates', 'Reports'])
   })
 
   it('keeps Settings off the rail — it is a header affordance', () => {
@@ -155,8 +156,8 @@ describe('MDA console — permission gating for the single MDA role', () => {
     renderAt(<MdaServiceDeliveryPage />, '/mda/x?tab=service-requests')
     await screen.findByText('Aisha Bello')
 
-    expect(screen.getByRole('button', { name: 'Accept' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Decline' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Accept Aisha Bello' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Decline Aisha Bello' })).toBeInTheDocument()
   })
 
   it('withdraws the decision when beneficiary.approve is withheld, not when the role changes', async () => {
@@ -165,67 +166,52 @@ describe('MDA console — permission gating for the single MDA role', () => {
     await screen.findByText('Aisha Bello')
 
     // Absent, not disabled — and the server refuses the route regardless.
-    expect(screen.queryByRole('button', { name: 'Accept' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Decline' })).not.toBeInTheDocument()
-    expect(screen.getByText(/MDA Administrator permission/i)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Accept/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Decline/ })).not.toBeInTheDocument()
+    expect(screen.getByText('An administrator in your MDA answers these')).toBeInTheDocument()
 
     // …but the queue is still VISIBLE, so the MDA's workload never disappears.
     await waitFor(() => expect(serviceRequestApi.inbox).toHaveBeenCalled())
   })
 
-  it('gives the MDA role the shared Service Delivery actions', async () => {
-    // benefit.create / benefit.approve / referral.create are seeded too, so this is a
-    // working delivery account and not a read-only one.
-    renderAt(<MdaServiceDeliveryPage />, '/mda/x?tab=referrals')
-    expect(await screen.findByRole('button', { name: /raise referral/i })).toBeInTheDocument()
+  it('gives the MDA role the shared Service delivery actions', async () => {
+    // benefit.create and referral.create are seeded too, so this is a working delivery
+    // account and not a read-only one.
+    const view = renderAt(<MdaServiceDeliveryPage />, '/mda/x?tab=referrals')
+    expect((await screen.findAllByRole('button', { name: 'New referral' }))[0]).toBeInTheDocument()
+    view.unmount()
 
     renderAt(<MdaServiceDeliveryPage />, '/mda/x')
-    expect(await screen.findByRole('tab', { name: 'Record delivery' })).toBeInTheDocument()
-    expect(screen.getByRole('tab', { name: 'Delivery verification' })).toBeInTheDocument()
+    expect((await screen.findAllByRole('button', { name: 'Record delivery' }))[0]).toBeInTheDocument()
   })
 
   /* ----------------------------------------------- Reports: the export gate */
 
   it('gives the MDA role the beneficiary export', async () => {
-    const user = userEvent.setup()
-    renderAt(<MdaReportsPage />)
-    await screen.findByRole('tab', { name: 'Dashboard' })
-
-    await user.click(screen.getByRole('tab', { name: 'History' }))
-    expect(screen.getByText('You may export')).toBeInTheDocument()
+    renderAt(<MdaBeneficiariesPage />)
+    expect(await screen.findByRole('button', { name: /export/i })).toBeInTheDocument()
   })
 
   it('withholds the PII export without its permission but keeps aggregate export', async () => {
     auth.perms = without('beneficiary.export')
-    const user = userEvent.setup()
-    renderAt(<MdaReportsPage />)
-    await screen.findByRole('tab', { name: 'Dashboard' })
-
-    await user.click(screen.getByRole('tab', { name: 'History' }))
-    expect(screen.getByText('Not permitted')).toBeInTheDocument()
+    const people = renderAt(<MdaBeneficiariesPage />)
+    await screen.findByRole('tab', { name: 'People' })
+    expect(screen.queryByRole('button', { name: /export/i })).not.toBeInTheDocument()
+    people.unmount()
 
     // The two gates are separate: aggregate reporting rides `reporting.export`, which is
-    // untouched. Conflating them would either block reporting or open a PII path. The
-    // register profile is the aggregate side — it produces charts and no rows, so losing
-    // the row-level export permission must not take it away.
-    await user.click(screen.getByRole('tab', { name: 'Build a report' }))
-    await screen.findByLabelText(/what are you reporting on/i)
-    expect(screen.queryByText(/needs the reporting export permission/i)).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /download the pdf/i })).toBeInTheDocument()
-  })
-
-  it('masks identifiers for the MDA role — reveal is never an MDA permission', async () => {
-    // export.reveal_pii is in RolePermissionService::NEVER_ROLE_GRANTABLE, so no MDA role
-    // can hold it. Asserted with the full seeded set: if unmasked identifiers were ever
-    // going to leak, it would be to an account holding everything an MDA can hold.
+    // untouched. The register profile holds charts and no rows, so losing the row-level
+    // permission must not take it away.
     const user = userEvent.setup()
     renderAt(<MdaReportsPage />)
-    await screen.findByRole('tab', { name: 'Dashboard' })
+    await user.click(await screen.findByRole('tab', { name: 'Build a report' }))
+    expect(await screen.findByRole('button', { name: 'Create PDF' })).toBeInTheDocument()
+  })
 
-    await user.click(screen.getByRole('tab', { name: 'History' }))
-
-    expect(screen.getByText('NIN/BVN masked')).toBeInTheDocument()
-    expect(screen.queryByText('NIN/BVN revealed')).not.toBeInTheDocument()
+  it('holds no permission that reveals identifiers', () => {
+    // export.reveal_pii is in RolePermissionService::NEVER_ROLE_GRANTABLE: the server masks
+    // NIN and BVN in every file an MDA account can run.
+    expect(MDA).not.toContain('export.reveal_pii')
   })
 
   /* ------------------------------------------------ withheld permissions are real */

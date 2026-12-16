@@ -144,7 +144,7 @@ describe('BeneficiaryListPage', () => {
     await user.click(await screen.findByRole('menuitem', { name: /edit/i }))
 
     const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByText('Edit beneficiary')).toBeInTheDocument()
+    expect(within(dialog).getByText('Edit person')).toBeInTheDocument()
     const lastName = within(dialog).getByLabelText('Last name')
     await user.clear(lastName)
     await user.type(lastName, 'Ibrahim')

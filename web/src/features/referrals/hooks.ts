@@ -23,17 +23,17 @@ export function useCreateReferral() {
     mutationFn: (input: ReferralInput) => referralApi.create(input),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['referrals'] })
-      toast.success('Referral raised', 'The receiving MDA has been notified.')
+      toast.success('Referral sent')
     },
   })
 }
 
 const ACTION_TOAST: Record<ReferralAction, string> = {
   accept: 'Referral accepted',
-  reject: 'Referral rejected',
-  'request-info': 'More information requested',
-  'respond-info': 'Response sent',
-  start: 'Marked in progress',
+  reject: 'Referral declined',
+  'request-info': 'Question sent',
+  'respond-info': 'Reply sent',
+  start: 'Work started',
   complete: 'Referral completed',
   close: 'Referral closed',
 }

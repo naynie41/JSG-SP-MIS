@@ -31,7 +31,9 @@ const decline = serviceRequestApi.decline as Mock
 const incoming: ServiceRequest = {
   id: 'sr-1',
   beneficiary_id: 'ben-1234abcd',
+  beneficiary_name: 'Amina Bello',
   from_mda_id: 'm-2',
+  from_mda: { id: 'm-2', name: 'Ministry of Education' },
   to_mda_id: 'm-1', // routed to the current user's MDA → decidable
   activity_id: null,
   status: 'pending',
@@ -68,18 +70,18 @@ function renderPage(ui: ReactNode) {
 describe('ServiceRequestsPage', () => {
   beforeEach(() => vi.clearAllMocks())
 
-  it('lets the owner MDA accept an incoming pending request from the inbox', async () => {
+  it('lets the owner accept an incoming pending request from the inbox', async () => {
     inbox.mockResolvedValue([incoming])
     outbox.mockResolvedValue([])
     accept.mockResolvedValue({ ...incoming, status: 'accepted' })
     const user = userEvent.setup()
     renderPage(<ServiceRequestsPage />)
 
-    expect(await screen.findByText('Approval inbox')).toBeInTheDocument()
-    await user.click(await screen.findByRole('button', { name: /accept/i }))
-    // Dialog confirms; read-access + ownership-unchanged copy is shown.
-    expect(await screen.findByText(/gain READ access to the full record/i)).toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: 'Accept Amina Bello' }))
+    // The dialog says what they gain, and that the record does not move.
     const dialog = screen.getByRole('dialog')
+    expect(dialog).toHaveTextContent('Ministry of Education will see the full record')
+    expect(dialog).toHaveTextContent('The record stays with your MDA')
     await user.click(within(dialog).getByRole('button', { name: 'Accept' }))
 
     await waitFor(() => expect(accept).toHaveBeenCalledWith('sr-1', undefined))
@@ -94,7 +96,7 @@ describe('ServiceRequestsPage', () => {
     await user.click(await screen.findByRole('button', { name: /decline/i }))
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Decline' }))
 
-    expect(await screen.findByText(/reason is required to decline/i)).toBeInTheDocument()
+    expect(await screen.findByText(/^give a reason/i)).toBeInTheDocument()
     expect(decline).not.toHaveBeenCalled()
   })
 
@@ -113,49 +115,25 @@ describe('ServiceRequestsPage', () => {
     await waitFor(() => expect(decline).toHaveBeenCalledWith('sr-1', 'Not eligible'))
   })
 
-  it('shows the requester a status chip and decline reason in the outbox', async () => {
-    inbox.mockResolvedValue([])
-    outbox.mockResolvedValue([mine])
-    renderPage(<ServiceRequestsPage />)
-
-    expect(await screen.findByText('My requests')).toBeInTheDocument()
-
-    // Scoped to the outbox table: "Declined" is also a status-view option in the
-    // filter now, so a bare text query would match the <option> as readily as the chip.
-    const table = await screen.findByRole('table', { name: 'Service requests my MDA raised' })
-    expect(within(table).getByText('Declined')).toBeInTheDocument()
-    expect(within(table).getByText('Not eligible')).toBeInTheDocument()
-  })
-
-  it('lets the requester section be folded away', async () => {
-    // "My requests" is a record of what this MDA already asked for, not work waiting on
-    // anyone here — so it can be collapsed rather than scrolled past to reach the inbox.
+  it('shows the requester the answer and the reason it was declined', async () => {
     inbox.mockResolvedValue([])
     outbox.mockResolvedValue([mine])
     const user = userEvent.setup()
     renderPage(<ServiceRequestsPage />)
 
-    expect(await screen.findByRole('table', { name: 'Service requests my MDA raised' })).toBeInTheDocument()
-
-    const toggle = screen.getByRole('button', { name: /my requests/i })
-    expect(toggle).toHaveAttribute('aria-expanded', 'true')
-    await user.click(toggle)
-
-    expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByRole('table', { name: 'Service requests my MDA raised' })).not.toBeInTheDocument()
-
-    await user.click(toggle)
-    expect(await screen.findByRole('table', { name: 'Service requests my MDA raised' })).toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: 'From you' }))
+    const table = await screen.findByRole('table', { name: 'Requests from you' })
+    expect(within(table).getByText('Declined')).toBeInTheDocument()
+    expect(within(table).getByText('Not eligible')).toBeInTheDocument()
   })
 
-  it('leaves the approval inbox open — it is the work', async () => {
+  it('opens on the requests to answer', async () => {
     inbox.mockResolvedValue([incoming])
-    outbox.mockResolvedValue([])
+    outbox.mockResolvedValue([mine])
     renderPage(<ServiceRequestsPage />)
 
-    // Only the requester section folds; the inbox is what the page is for.
-    expect(await screen.findByRole('table', { name: 'Incoming service requests' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /^approval inbox/i })).not.toBeInTheDocument()
+    expect(await screen.findByRole('table', { name: 'Requests to answer' })).toBeInTheDocument()
+    expect(screen.queryByText('Not eligible')).not.toBeInTheDocument()
   })
 
   describe('deciding many at once', () => {
@@ -167,11 +145,10 @@ describe('ServiceRequestsPage', () => {
       from_mda: { id: 'm-2', name: mdaName },
     })
 
-    /** Select every pending row via the table's select-all checkbox. */
     async function selectAll(user: ReturnType<typeof userEvent.setup>) {
-      const table = await screen.findByRole('table', { name: 'Incoming service requests' })
-      const [selectAllBox] = within(table).getAllByRole('checkbox')
-      await user.click(selectAllBox!)
+      await user.click((await screen.findAllByRole('checkbox'))[0]!)
+      const rest = screen.queryByRole('button', { name: /^select all/i })
+      if (rest) await user.click(rest)
     }
 
     it('accepts every selected request in one action', async () => {
@@ -189,17 +166,17 @@ describe('ServiceRequestsPage', () => {
       // The confirmation states what is being granted, to whom, and how many —
       // this is the largest single PII authorisation this screen can perform.
       const dialog = await screen.findByRole('dialog')
-      expect(dialog).toHaveTextContent(/Ministry of Women Affairs will gain READ access/i)
-      expect(dialog).toHaveTextContent(/3 beneficiaries/)
-      expect(dialog).toHaveTextContent(/Ownership is unchanged/i)
+      expect(dialog).toHaveTextContent(/Ministry of Women Affairs will see the full record/)
+      expect(dialog).toHaveTextContent('Accept 3 requests?')
+      expect(dialog).toHaveTextContent('The records stay with your MDA')
 
-      await user.click(within(dialog).getByRole('button', { name: /accept all/i }))
+      await user.click(within(dialog).getByRole('button', { name: 'Accept' }))
 
       await waitFor(() => expect(accept).toHaveBeenCalledTimes(3))
       expect(accept.mock.calls.map((c) => c[0])).toEqual(['sr-1', 'sr-2', 'sr-3'])
     })
 
-    it('counts the requesting MDAs when a selection spans several', async () => {
+    it('counts the requesting agencies when a selection spans several', async () => {
       inbox.mockResolvedValue([pending('sr-1', 'Women Affairs'), pending('sr-2', 'Education')])
       outbox.mockResolvedValue([])
       const user = userEvent.setup()
@@ -209,7 +186,7 @@ describe('ServiceRequestsPage', () => {
       await user.click(screen.getByRole('button', { name: /accept selected/i }))
 
       // Naming both would bury the fact that matters: how many agencies gain access.
-      expect(await screen.findByRole('dialog')).toHaveTextContent(/2 MDAs will gain READ access/i)
+      expect(await screen.findByRole('dialog')).toHaveTextContent(/2 agencies will see the full record/)
     })
 
     it('requires one reason to decline them all', async () => {
@@ -223,15 +200,15 @@ describe('ServiceRequestsPage', () => {
       await user.click(screen.getByRole('button', { name: /decline selected/i }))
 
       const dialog = await screen.findByRole('dialog')
-      await user.click(within(dialog).getByRole('button', { name: /decline all/i }))
+      await user.click(within(dialog).getByRole('button', { name: 'Decline' }))
 
       // Same rule as a single decline — a refusal the requester cannot understand
       // is not a decision, it is a dead end.
-      expect(await within(dialog).findByText(/a reason is required/i)).toBeInTheDocument()
+      expect(await within(dialog).findByText(/^give a reason/i)).toBeInTheDocument()
       expect(decline).not.toHaveBeenCalled()
 
-      await user.type(within(dialog).getByLabelText(/reason applied to all/i), 'Out of scope')
-      await user.click(within(dialog).getByRole('button', { name: /decline all/i }))
+      await user.type(within(dialog).getByLabelText('Reason'), 'Out of scope')
+      await user.click(within(dialog).getByRole('button', { name: 'Decline' }))
 
       await waitFor(() => expect(decline).toHaveBeenCalledTimes(2))
       expect(decline).toHaveBeenCalledWith('sr-1', 'Out of scope')
@@ -248,7 +225,7 @@ describe('ServiceRequestsPage', () => {
 
       await selectAll(user)
       await user.click(screen.getByRole('button', { name: /accept selected/i }))
-      await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /accept all/i }))
+      await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Accept' }))
 
       // A partial failure must not vanish: the one that failed stays selected so it
       // can be retried, and the count says so.
@@ -260,23 +237,21 @@ describe('ServiceRequestsPage', () => {
       outbox.mockResolvedValue([])
       renderPage(<ServiceRequestsPage />)
 
-      await screen.findByRole('table', { name: 'Incoming service requests' })
+      await screen.findByRole('table', { name: 'Requests to answer' })
       expect(screen.queryByRole('button', { name: /accept selected/i })).not.toBeInTheDocument()
     })
 
     it('never bulk-decides an already-decided request', async () => {
-      // Selecting across the History view could otherwise re-apply a decision to a row
-      // that was settled days ago.
+      // Answered requests are in their own list, out of reach of the selection.
       inbox.mockResolvedValue([pending('sr-1'), { ...pending('sr-2'), status: 'accepted' as const }])
       outbox.mockResolvedValue([])
       accept.mockImplementation((id: string) => Promise.resolve({ ...pending(id), status: 'accepted' }))
       const user = userEvent.setup()
       renderPage(<ServiceRequestsPage />)
 
-      await user.selectOptions(screen.getAllByLabelText('View')[0]!, '')
       await selectAll(user)
       await user.click(screen.getByRole('button', { name: /accept selected/i }))
-      await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /accept all/i }))
+      await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Accept' }))
 
       await waitFor(() => expect(accept).toHaveBeenCalledTimes(1))
       expect(accept).toHaveBeenCalledWith('sr-1', undefined)

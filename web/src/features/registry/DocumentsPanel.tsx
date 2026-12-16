@@ -1,26 +1,21 @@
 import { useState } from 'react'
-import { Download, Trash2, Upload } from 'lucide-react'
+import { FileText, Upload } from 'lucide-react'
 import { Button } from '@/components/Button/Button'
-import { DataTable } from '@/components/DataTable/DataTable'
+import { Blank, ListTable, LoadError, PageActions, Who } from '@/components/Console'
 import type { Column } from '@/components/DataTable/DataTable'
-import { Modal } from '@/components/Modal/Modal'
-import { SelectField } from '@/components/Field/SelectField'
 import { FileField } from '@/components/Field/FileField'
-import { Menu } from '@/components/Menu/Menu'
-import type { MenuAction } from '@/components/Menu/Menu'
+import { SelectField } from '@/components/Field/SelectField'
 import { ConfirmDialog } from '@/components/Modal/ConfirmDialog'
+import { Modal } from '@/components/Modal/Modal'
+import { useToast } from '@/components/Toast/ToastProvider'
+import { formatDay } from '@/lib/utils/datetime'
 import { ApiError } from '@/types/api'
 import { documentApi } from './api'
 import { DOCUMENT_TYPE_OPTIONS } from './constants'
 import { useDeleteDocument, useDocuments, useUploadDocument } from './hooks'
 import type { BeneficiaryDocument } from './types'
-import formStyles from '@/features/shared/formLayout.module.css'
-import styles from './registry.module.css'
-
-interface DocumentsPanelProps {
-  beneficiaryId: string
-  canManage: boolean
-}
+import layout from '@/features/shared/formLayout.module.css'
+import styles from '@/features/console/console.module.css'
 
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
@@ -28,135 +23,146 @@ function formatSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
-/** Supporting documents (FR-REG-07): validated upload, download, delete. */
-export function DocumentsPanel({ beneficiaryId, canManage }: DocumentsPanelProps) {
-  const { data: documents = [], isLoading } = useDocuments(beneficiaryId)
-  const uploadDocument = useUploadDocument(beneficiaryId)
-  const deleteDocument = useDeleteDocument(beneficiaryId)
+const typeName = (type: string) => DOCUMENT_TYPE_OPTIONS.find((option) => option.value === type)?.label ?? type
 
-  const [uploadOpen, setUploadOpen] = useState(false)
-  const [documentType, setDocumentType] = useState('national_id')
+/** The papers behind a person's record (FR-REG-07). */
+export function DocumentsPanel({ beneficiaryId, canManage }: { beneficiaryId: string; canManage: boolean }) {
+  const toast = useToast()
+  const { data, isLoading, refetch } = useDocuments(beneficiaryId)
+  const upload = useUploadDocument(beneficiaryId)
+  const remove = useDeleteDocument(beneficiaryId)
+  const [adding, setAdding] = useState(false)
+  const [type, setType] = useState('national_id')
   const [file, setFile] = useState<File | null>(null)
-  const [uploadError, setUploadError] = useState<string | null>(null)
-  const [toDelete, setToDelete] = useState<BeneficiaryDocument | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState<BeneficiaryDocument | null>(null)
 
-  async function submitUpload() {
-    if (!file) {
-      setUploadError('Choose a file to upload.')
-      return
-    }
-    setUploadError(null)
+  if (!isLoading && !data) return <LoadError what="documents" onRetry={() => void refetch()} />
+
+  function open() {
+    setFile(null)
+    setError(null)
+    setAdding(true)
+  }
+
+  async function save() {
+    if (!file) return setError('Choose a file')
+    setError(null)
     try {
-      await uploadDocument.mutateAsync({ file, documentType })
-      setUploadOpen(false)
-      setFile(null)
-    } catch (error) {
-      setUploadError(error instanceof ApiError ? error.message : 'Upload failed. Please try again.')
+      await upload.mutateAsync({ file, documentType: type })
+      setAdding(false)
+    } catch (failure) {
+      setError(failure instanceof ApiError ? failure.message : 'The upload failed. Please try again')
     }
   }
+
+  const add = canManage && (
+    <Button leftIcon={Upload} onClick={open}>
+      Add document
+    </Button>
+  )
 
   const columns: Column<BeneficiaryDocument>[] = [
     {
       key: 'name',
       header: 'Document',
-      render: (d) => (
-        <div className={styles.cellStack}>
-          <span>{d.original_filename}</span>
-          <span className={styles.cellSub}>
-            {DOCUMENT_TYPE_OPTIONS.find((o) => o.value === d.document_type)?.label ?? d.document_type}
-          </span>
-        </div>
-      ),
+      render: (doc) => <Who icon={FileText} name={doc.original_filename} sub={typeName(doc.document_type)} />,
     },
-    { key: 'size', header: 'Size', render: (d) => <span className={styles.mono}>{formatSize(d.size_bytes)}</span> },
-    { key: 'added', header: 'Added', render: (d) => <span className={styles.mono}>{d.created_at?.slice(0, 10) ?? '—'}</span> },
+    { key: 'size', header: 'Size', render: (doc) => formatSize(doc.size_bytes) },
+    { key: 'added', header: 'Added', render: (doc) => formatDay(doc.created_at, 'Not recorded') },
     {
       key: 'actions',
       header: '',
       align: 'right',
-      render: (d) => {
-        const actions: MenuAction[] = [
-          { label: 'Download', icon: Download, onSelect: () => void documentApi.download(d) },
-        ]
-        if (canManage) {
-          actions.push({ label: 'Delete', icon: Trash2, danger: true, onSelect: () => setToDelete(d) })
-        }
-        return <Menu label={`Actions for ${d.original_filename}`} actions={actions} />
-      },
+      render: (doc) => (
+        <span className={styles.actions}>
+          {canManage && (
+            <Button
+              size="sm"
+              variant="tertiary"
+              aria-label={`Delete ${doc.original_filename}`}
+              onClick={() => setDeleting(doc)}
+            >
+              Delete
+            </Button>
+          )}
+          <Button
+            size="sm"
+            variant="tertiary"
+            aria-label={`Download ${doc.original_filename}`}
+            onClick={() =>
+              documentApi.download(doc).catch(() => toast.error('Could not download the document', 'Please try again'))
+            }
+          >
+            Download
+          </Button>
+        </span>
+      ),
     },
   ]
 
   return (
-    <div>
-      {canManage && (
-        <div className={formStyles.pageHead}>
-          <p className={styles.note}>Attach supporting documents (PDF, JPG or PNG · max 5 MB).</p>
-          <Button size="sm" leftIcon={Upload} onClick={() => setUploadOpen(true)}>
-            Upload document
-          </Button>
-        </div>
-      )}
-
-      <DataTable
+    <>
+      {(data?.length ?? 0) > 0 && <PageActions>{add}</PageActions>}
+      <ListTable
         caption="Documents"
         columns={columns}
-        rows={documents}
-        getRowId={(d) => d.id}
+        rows={data ?? []}
+        getRowId={(doc) => doc.id}
         loading={isLoading}
-        emptyTitle="No documents attached"
+        empty={<Blank icon={FileText} title="No documents yet" action={add} />}
       />
 
       <Modal
-        open={uploadOpen}
-        onClose={() => setUploadOpen(false)}
-        title="Upload document"
+        open={adding}
+        onClose={() => setAdding(false)}
+        title="Add document"
         footer={
           <>
-            <Button variant="tertiary" onClick={() => setUploadOpen(false)} disabled={uploadDocument.isPending}>
+            <Button variant="tertiary" onClick={() => setAdding(false)} disabled={upload.isPending}>
               Cancel
             </Button>
-            <Button onClick={submitUpload} loading={uploadDocument.isPending}>
-              Upload
+            <Button onClick={() => void save()} loading={upload.isPending}>
+              Add document
             </Button>
           </>
         }
       >
-        <div className={formStyles.form}>
-          {uploadError && (
-            <p className={formStyles.alert} role="alert">
-              {uploadError}
+        <div className={layout.form}>
+          {error && (
+            <p className={layout.alert} role="alert">
+              {error}
             </p>
           )}
           <SelectField
-            label="Document type"
+            label="Type"
             options={DOCUMENT_TYPE_OPTIONS}
-            value={documentType}
-            onChange={(e) => setDocumentType(e.target.value)}
+            value={type}
+            onChange={(event) => setType(event.target.value)}
           />
           <FileField
             label="File"
             required
-            helper="PDF, JPG or PNG · max 5 MB. Files are stored privately and access-audited."
+            helper="PDF, JPG or PNG, up to 5 MB"
             onFilesSelected={(files) => setFile(files[0] ?? null)}
           />
         </div>
       </Modal>
 
       <ConfirmDialog
-        open={toDelete !== null}
+        open={deleting !== null}
         danger
-        title="Delete document?"
+        title={`Delete ${deleting?.original_filename ?? 'this document'}?`}
         confirmLabel="Delete"
-        loading={deleteDocument.isPending}
-        onCancel={() => setToDelete(null)}
-        onConfirm={async () => {
-          if (!toDelete) return
-          await deleteDocument.mutateAsync(toDelete.id)
-          setToDelete(null)
-        }}
+        loading={remove.isPending}
+        onCancel={() => setDeleting(null)}
+        onConfirm={() =>
+          deleting &&
+          remove.mutate(deleting.id, { onSuccess: () => setDeleting(null) })
+        }
       >
-        This will remove <strong>{toDelete?.original_filename}</strong>.
+        It will no longer be on this person's record
       </ConfirmDialog>
-    </div>
+    </>
   )
 }

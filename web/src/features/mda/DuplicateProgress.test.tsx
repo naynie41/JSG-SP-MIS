@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { ToastProvider } from '@/components/Toast/ToastProvider'
-import { DuplicateReviewReport } from './DuplicateReviewReport'
+import { DuplicateProgress } from './DuplicateProgress'
 import { reportsApi } from '@/features/reports/api'
 import type { DuplicateReviewReport as Report } from '@/features/reports/types'
 
@@ -57,19 +57,15 @@ function renderReport(canExport = true) {
     <QueryClientProvider client={client}>
       <ToastProvider>
         <MemoryRouter>
-          <DuplicateReviewReport canExport={canExport} />
+          <DuplicateProgress canExport={canExport} />
         </MemoryRouter>
       </ToastProvider>
     </QueryClientProvider>,
   )
 }
 
-/**
- * The duplicate review report replaced a group-by/measures builder over import rows. It
- * reports the state of the match queue and offers nothing to configure beyond when the
- * matches were found and which band.
- */
-describe('DuplicateReviewReport', () => {
+/** Where the matches stand. Nothing to set up beyond when they were found and which kind. */
+describe('DuplicateProgress', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     review.mockResolvedValue(report())
@@ -78,58 +74,51 @@ describe('DuplicateReviewReport', () => {
 
   it('has no group-by or measure controls — only the narrowing that matters', async () => {
     renderReport()
-    await screen.findByText('Review progress')
+    await screen.findByRole('heading', { name: 'Decisions' })
 
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
     expect(screen.queryByText(/group by/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/measures/i)).not.toBeInTheDocument()
     expect(screen.getByLabelText('Found from')).toBeInTheDocument()
-    expect(screen.getByLabelText('Match type')).toBeInTheDocument()
+    expect(screen.getByLabelText('All matches')).toBeInTheDocument()
   })
 
   it('states where the queue stands', async () => {
     renderReport()
+    await screen.findByRole('heading', { name: 'Decisions' })
 
-    const band = await screen.findByRole('region', { name: /queue at a glance/i })
-    expect(within(band).getByText('Matches found').nextElementSibling).toHaveTextContent('12')
-    expect(within(band).getByText('Awaiting a decision', { selector: 'dt' }).nextElementSibling).toHaveTextContent('4')
-    expect(within(band).getByText('30 hours')).toBeInTheDocument()
-    expect(within(band).getByText('4 exact and 8 probable matches')).toBeInTheDocument()
-    expect(within(band).getByText(/in uploads that finished or failed/i)).toBeInTheDocument()
-  })
-
-  it('points to where the waiting matches are decided', async () => {
-    renderReport()
-
-    const link = await screen.findByRole('link', { name: /review matches/i })
-    expect(link).toHaveAttribute('href', '/mda/duplicate-resolution')
+    const figure = (label: string) => screen.getByText(label, { selector: 'dt' }).nextElementSibling
+    expect(figure('Matches found')).toHaveTextContent('12')
+    expect(figure('To decide')).toHaveTextContent('4')
+    expect(figure('Upload closed first')).toHaveTextContent('1')
+    expect(figure('Usual time to decide')).toHaveTextContent('30 hours')
   })
 
   it('shows how long matches have waited and what was decided', async () => {
     renderReport()
 
-    const waited = (await screen.findByRole('heading', { name: 'How long matches have waited' })).closest('section')!
-    expect(within(waited).getByText('Over 30 days')).toBeInTheDocument()
+    const waited = (await screen.findByRole('heading', { name: 'How long they have waited' })).closest('section')!
+    expect(within(waited).getAllByText('Over 30 days').length).toBeGreaterThan(0)
 
-    const decisions = screen.getByRole('heading', { name: 'Decisions taken' }).closest('section')!
-    expect(within(decisions).getByText('Linked to another agency’s record').parentElement).toHaveTextContent('3')
+    const decisions = screen.getByRole('heading', { name: 'Decisions' }).closest('section')!
+    for (const label of ['New person', 'Served', 'Already yours', 'Discarded']) {
+      expect(within(decisions).getAllByText(label).length).toBeGreaterThan(0)
+    }
   })
 
   it('lists the uploads the matches came from', async () => {
     renderReport()
 
-    const table = await screen.findByRole('table')
-    const row = within(table).getByText('dutse-march.xlsx').closest('tr')!
-    expect(within(row).getByText('Cash transfer, March')).toBeInTheDocument()
-    expect(within(row).getByText('Excel upload')).toBeInTheDocument()
+    const table = await screen.findByRole('table', { name: 'Uploads with matches' })
+    expect(within(table).getByRole('row', { name: /dutse-march.xlsx/ })).toHaveTextContent('4')
   })
 
   it('narrows by band', async () => {
     const user = userEvent.setup()
     renderReport()
-    await screen.findByText('Review progress')
+    await screen.findByRole('heading', { name: 'Decisions' })
 
-    await user.selectOptions(screen.getByLabelText('Match type'), 'probable')
+    await user.selectOptions(screen.getByLabelText('All matches'), 'probable')
 
     await waitFor(() => expect(review).toHaveBeenLastCalledWith({ band: 'probable' }))
   })
@@ -137,12 +126,12 @@ describe('DuplicateReviewReport', () => {
   it('refuses an end date before the start date instead of asking the server', async () => {
     const user = userEvent.setup()
     renderReport()
-    await screen.findByText('Review progress')
+    await screen.findByRole('heading', { name: 'Decisions' })
 
     await user.type(screen.getByLabelText('Found from'), '2026-09-10')
-    await user.type(screen.getByLabelText('Found to'), '2026-09-01')
+    await user.type(await screen.findByLabelText('Found to'), '2026-09-01')
 
-    expect(await screen.findByText('Must be on or after the start date')).toBeInTheDocument()
+    expect(await screen.findByText('The end date is before the start date')).toBeInTheDocument()
     expect(review).not.toHaveBeenCalledWith(expect.objectContaining({ date_to: '2026-09-01' }))
     expect(screen.getByRole('button', { name: 'Export' })).toBeDisabled()
   })
@@ -150,18 +139,20 @@ describe('DuplicateReviewReport', () => {
   it('exports the same narrowing in the chosen format', async () => {
     const user = userEvent.setup()
     renderReport()
-    await screen.findByText('Review progress')
+    await screen.findByRole('heading', { name: 'Decisions' })
 
-    await user.selectOptions(screen.getByLabelText('Match type'), 'exact')
-    await user.selectOptions(screen.getByLabelText('Export as'), 'xlsx')
-    await user.click(screen.getByRole('button', { name: 'Export' }))
+    await user.selectOptions(screen.getByLabelText('All matches'), 'exact')
+    await user.click(await screen.findByRole('button', { name: 'Export' }))
+    const dialog = within(await screen.findByRole('dialog', { name: 'Export progress' }))
+    await user.click(dialog.getByRole('radio', { name: 'Excel' }))
+    await user.click(dialog.getByRole('button', { name: 'Export' }))
 
     await waitFor(() => expect(exportReview).toHaveBeenCalledWith({ band: 'exact' }, 'xlsx'))
   })
 
   it('offers no export without the permission', async () => {
     renderReport(false)
-    await screen.findByText('Review progress')
+    await screen.findByRole('heading', { name: 'Decisions' })
 
     expect(screen.queryByRole('button', { name: 'Export' })).not.toBeInTheDocument()
   })

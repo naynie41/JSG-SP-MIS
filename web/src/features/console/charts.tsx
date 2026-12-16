@@ -327,12 +327,22 @@ export interface SplitPart {
 }
 
 /** One total and what it is made of. Every part is printed, so it needs no tooltip. */
-export function Split({ title, total, parts }: { title: string; total: number; parts: SplitPart[] }) {
+export function Split({
+  title,
+  total,
+  parts,
+  format = count,
+}: {
+  title: string
+  total: number
+  parts: SplitPart[]
+  format?: (value: number) => string
+}) {
   return (
     <div className={styles.split}>
       <p className={styles.splitHead}>
         <span>{title}</span>
-        <strong>{count(total)}</strong>
+        <strong>{format(total)}</strong>
       </p>
       <div className={styles.splitTrack} aria-hidden="true">
         {parts.map((part) => part.value > 0 && <span key={part.label} style={{ flex: part.value, background: part.color }} />)}
@@ -341,7 +351,7 @@ export function Split({ title, total, parts }: { title: string; total: number; p
         {parts.map((part) => (
           <span key={part.label} className={styles.key}>
             <span className={styles.swatch} style={{ background: part.color }} aria-hidden="true" />
-            {part.text ?? count(part.value)} {part.label}
+            {part.text ?? format(part.value)} {part.label}
           </span>
         ))}
       </div>

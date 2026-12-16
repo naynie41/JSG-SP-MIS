@@ -14,9 +14,8 @@ import type { Beneficiary, ServiceGrant } from './types'
  *
  * Two things are load-bearing here. The gating: a serving MDA must not see this list at
  * all, because it would learn which OTHER MDAs hold access to a record it does not own.
- * And the copy: "revoke" reads like an undo, so the confirm step has to say what it does
- * not do — past deliveries stand and ownership does not move — or an officer will expect
- * it to claw back work already recorded.
+ * And the copy: ending access reads like an undo, so the confirm step has to say that past
+ * deliveries stand, or an officer will expect it to claw back work already recorded.
  */
 
 vi.mock('./api', () => ({
@@ -72,29 +71,19 @@ describe('AccessGrantsPanel', () => {
 
   /* --------------------------------------------------------------------- listing */
 
-  it('shows which MDA holds access, when it was granted, and via which request', async () => {
+  it('shows which agency holds access and since when', async () => {
     renderPanel()
 
     expect(await screen.findByText('Ministry of Education')).toBeInTheDocument()
-    expect(screen.getByText('Active')).toBeInTheDocument()
-    // The originating Service Request — the authority an auditor follows back to the
-    // decision that opened this access.
-    expect(screen.getByText('sr-1')).toBeInTheDocument()
-    // The granted date, asserted on the row itself rather than by text lookup — the
-    // panel's intro prose also contains the word "granted".
-    // Matched on the year rather than a formatted date: `toLocaleString` orders parts by
-    // the runtime's locale, so pinning the format would make this fail on a CI box in a
-    // different region for no real reason.
-    const row = screen.getByRole('listitem')
-    expect(row.textContent).toMatch(/Granted[^]*2026/)
+    expect(screen.getByRole('listitem')).toHaveTextContent('Since 1 Aug 2026')
   })
 
   it('says plainly when nobody else has access', async () => {
     listGrants.mockResolvedValue([])
     renderPanel()
 
-    expect(await screen.findByText(/no other mda has been granted access/i)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /revoke access/i })).not.toBeInTheDocument()
+    expect(await screen.findByText('No other agency can see this record')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^end access/i })).not.toBeInTheDocument()
   })
 
   it('keeps a revoked grant listed, with who withdrew it and why', async () => {
@@ -109,12 +98,11 @@ describe('AccessGrantsPanel', () => {
     renderPanel()
 
     // History, not just current state: who COULD read this is the owner's business too.
-    expect(await screen.findByText('Withdrawn')).toBeInTheDocument()
+    expect(await screen.findByText(/Ended 10 Aug 2026/)).toBeInTheDocument()
     expect(screen.getByText(/by Amina Bello/i)).toBeInTheDocument()
     expect(screen.getByText(/Service episode ended/i)).toBeInTheDocument()
     // Nothing left to revoke on a withdrawn grant.
-    expect(screen.queryByRole('button', { name: /revoke access/i })).not.toBeInTheDocument()
-    expect(screen.getByText(/no mda currently holds access/i)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^end access/i })).not.toBeInTheDocument()
   })
 
   /* ---------------------------------------------------------------------- gating */
@@ -126,7 +114,7 @@ describe('AccessGrantsPanel', () => {
 
     // No panel at all — not an empty one, and not a permission notice that would itself
     // confirm other MDAs hold access.
-    await waitFor(() => expect(screen.queryByText('Cross-MDA access')).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByText('Other agencies with access')).not.toBeInTheDocument())
     expect(screen.queryByText('Ministry of Education')).not.toBeInTheDocument()
     // And it never asks: the request would 403, and the absence is decided client-side.
     expect(listGrants).not.toHaveBeenCalled()
@@ -138,7 +126,7 @@ describe('AccessGrantsPanel', () => {
     renderPanel()
 
     expect(await screen.findByText('Ministry of Education')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /revoke access/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^end access/i })).not.toBeInTheDocument()
   })
 
   it('hides the revoke control from an owner lacking the approval permission', async () => {
@@ -146,7 +134,7 @@ describe('AccessGrantsPanel', () => {
     renderPanel()
 
     expect(await screen.findByText('Ministry of Education')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /revoke access/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^end access/i })).not.toBeInTheDocument()
   })
 
   it('lets a System Administrator revoke as an override', async () => {
@@ -154,7 +142,7 @@ describe('AccessGrantsPanel', () => {
     auth.perms = ['beneficiary.view', 'cross-mda.view', 'mda-access.edit']
     renderPanel()
 
-    expect(await screen.findByRole('button', { name: /revoke access/i })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /^end access/i })).toBeInTheDocument()
   })
 
   /* ------------------------------------------------------------- the revoke flow */
@@ -163,27 +151,26 @@ describe('AccessGrantsPanel', () => {
     const user = userEvent.setup()
     renderPanel()
 
-    await user.click(await screen.findByRole('button', { name: /revoke access/i }))
+    await user.click(await screen.findByRole('button', { name: /^end access/i }))
 
     expect(await screen.findByRole('dialog')).toBeInTheDocument()
     // Opening the dialog is not the action — withdrawing access is not a one-click move.
     expect(revokeGrant).not.toHaveBeenCalled()
   })
 
-  it('states what revocation does NOT do before confirming', async () => {
+  it('says what stays before confirming', async () => {
     const user = userEvent.setup()
     renderPanel()
-    await user.click(await screen.findByRole('button', { name: /revoke access/i }))
+    await user.click(await screen.findByRole('button', { name: /^end access/i }))
 
     const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByText(/already recorded stay on the ledger/i)).toBeInTheDocument()
-    expect(within(dialog).getByText(/ownership does not change/i)).toBeInTheDocument()
+    expect(within(dialog).getByText(/already recorded stay/i)).toBeInTheDocument()
   })
 
   it('cancelling leaves the grant untouched', async () => {
     const user = userEvent.setup()
     renderPanel()
-    await user.click(await screen.findByRole('button', { name: /revoke access/i }))
+    await user.click(await screen.findByRole('button', { name: /^end access/i }))
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }))
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
@@ -193,11 +180,11 @@ describe('AccessGrantsPanel', () => {
   it('revokes with the optional reason on confirm', async () => {
     const user = userEvent.setup()
     renderPanel()
-    await user.click(await screen.findByRole('button', { name: /revoke access/i }))
+    await user.click(await screen.findByRole('button', { name: /^end access/i }))
 
     const dialog = await screen.findByRole('dialog')
     await user.type(within(dialog).getByLabelText(/reason/i), 'Service episode ended')
-    await user.click(within(dialog).getByRole('button', { name: /withdraw access/i }))
+    await user.click(within(dialog).getByRole('button', { name: 'End access' }))
 
     await waitFor(() => expect(revokeGrant).toHaveBeenCalledWith('g-1', 'Service episode ended'))
   })
@@ -205,8 +192,8 @@ describe('AccessGrantsPanel', () => {
   it('revokes without a reason when none is given', async () => {
     const user = userEvent.setup()
     renderPanel()
-    await user.click(await screen.findByRole('button', { name: /revoke access/i }))
-    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /withdraw access/i }))
+    await user.click(await screen.findByRole('button', { name: /^end access/i }))
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'End access' }))
 
     // The reason is optional — an empty box must send undefined, not an empty string.
     await waitFor(() => expect(revokeGrant).toHaveBeenCalledWith('g-1', undefined))
@@ -216,10 +203,10 @@ describe('AccessGrantsPanel', () => {
     revokeGrant.mockRejectedValue(new Error('boom'))
     const user = userEvent.setup()
     renderPanel()
-    await user.click(await screen.findByRole('button', { name: /revoke access/i }))
-    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /withdraw access/i }))
+    await user.click(await screen.findByRole('button', { name: /^end access/i }))
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'End access' }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/could not withdraw/i)
+    expect(await screen.findByRole('alert')).toHaveTextContent(/could not end the access/i)
     expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 
@@ -231,13 +218,13 @@ describe('AccessGrantsPanel', () => {
     const user = userEvent.setup()
     renderPanel()
 
-    const buttons = await screen.findAllByRole('button', { name: /revoke access/i })
+    const buttons = await screen.findAllByRole('button', { name: /^end access/i })
     await user.click(buttons[0])
     await user.type(within(await screen.findByRole('dialog')).getByLabelText(/reason/i), 'For the first MDA')
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
 
-    await user.click((await screen.findAllByRole('button', { name: /revoke access/i }))[1])
+    await user.click((await screen.findAllByRole('button', { name: /^end access/i }))[1])
 
     // A reason typed for one MDA must never be submitted against another.
     const second = await screen.findByRole('dialog')

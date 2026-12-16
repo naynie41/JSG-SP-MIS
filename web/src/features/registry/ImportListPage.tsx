@@ -11,53 +11,17 @@ import { SelectField } from '@/components/Field/SelectField'
 import { FileField } from '@/components/Field/FileField'
 import { ApiError } from '@/types/api'
 import { useAuth } from '@/lib/auth/AuthProvider'
-import { IMPORT_STATUS_LABELS } from './constants'
+import { IMPORT_SOURCE_OPTIONS, IMPORT_STATUS_LABELS } from './constants'
 import { useImports, useUploadImport } from './hooks'
 import { useAllActivities, useProgrammeCatalog } from '@/features/programmes/hooks'
 import type { ImportBatch } from './types'
 import layout from '@/features/shared/formLayout.module.css'
 import styles from './registry.module.css'
 
-/**
- * Where this file's data came from — the batch's provenance (PRD §6.1).
- *
- * The distinction that matters is SELF-SOURCED (the MDA collected it) versus MINED from
- * an external register. A SOCU upload additionally has to carry each row's SOCU id, so
- * the record can be traced back — the mapping step enforces that.
- *
- * Source is not ownership: a SOCU-mined record is still owned by the first MDA to import
- * it (FR-OWN-01).
- */
-const SOURCE_OPTIONS = [
-  { value: '', label: 'Our own data: Excel or CSV (auto-detect)' },
-  { value: 'kobo', label: 'Our own data: Kobo Collect export' },
-  { value: 'odk', label: 'Our own data: ODK export' },
-  { value: 'socu', label: 'Mined from SOCU' },
-  { value: 'government_system', label: 'Mined from another government system' },
-]
-
-export interface ImportListPageProps {
-  /**
-   * No upload panel: imports are reviewed, not performed.
-   *
-   * The administration console's oversight sections use this — an administrator reads
-   * import history but bulk ingestion belongs to an acting MDA (Decisions §10).
-   */
-  readOnly?: boolean
-  /**
-   * No page header: the host page already owns the heading.
-   *
-   * SEPARATE from `readOnly` on purpose. They were one flag, so the MDA console could
-   * not suppress a duplicate `<h1>` without also losing the upload panel it needs —
-   * one prop answering two unrelated questions, and neither answer usable alone.
-   */
-  embedded?: boolean
-}
-
-export function ImportListPage({ readOnly = false, embedded = false }: ImportListPageProps = {}) {
+export function ImportListPage() {
   const { hasPermission } = useAuth()
   const canView = hasPermission('beneficiary.view')
-  const canImport = !readOnly && hasPermission('beneficiary.create')
+  const canImport = hasPermission('beneficiary.create')
   const navigate = useNavigate()
 
   const [page, setPage] = useState(1)
@@ -142,14 +106,12 @@ export function ImportListPage({ readOnly = false, embedded = false }: ImportLis
 
   return (
     <div>
-      {!embedded && (
-        <div className={layout.pageHead}>
-          <div className={layout.pageTitle}>
-            <span className="eyebrow">03 · Registry</span>
-            <h1 className="t-h1">Bulk import</h1>
-          </div>
+      <div className={layout.pageHead}>
+        <div className={layout.pageTitle}>
+          <span className="eyebrow">03 · Registry</span>
+          <h1 className="t-h1">Bulk import</h1>
         </div>
-      )}
+      </div>
 
       {canImport && (
         <Card title="Upload a file" eyebrow="Excel · CSV · Kobo · ODK" className={styles.stack}>
@@ -192,7 +154,7 @@ export function ImportListPage({ readOnly = false, embedded = false }: ImportLis
           </div>
           <SelectField
             label="Data source"
-            options={SOURCE_OPTIONS}
+            options={IMPORT_SOURCE_OPTIONS}
             value={source}
             onChange={(e) => setSource(e.target.value)}
             helper={

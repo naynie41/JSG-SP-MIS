@@ -9,6 +9,7 @@ import { TextareaField } from '@/components/Field/TextareaField'
 import { SelectField } from '@/components/Field/SelectField'
 import { Toggle } from '@/components/Field/Toggle'
 import { Icon } from '@/components/Icon/Icon'
+import { useWorkspaceIdentity } from '@/features/mda/workspaceIdentity'
 import { applyApiErrors } from '@/lib/forms/applyApiErrors'
 import { ELIGIBILITY_ATTRIBUTE_OPTIONS, PROGRAMME_STATUS_OPTIONS, PROGRAMME_TYPE_OPTIONS } from './constants'
 import { programmeSchema } from './schema'
@@ -42,6 +43,7 @@ const KNOWN = ['name', 'objective', 'type', 'benefit_category', 'status'] as con
  * from this form — the flag only changes what the form tells the user.
  */
 export function ProgrammeFormModal({ open, onClose, programme, forApproval = false }: ProgrammeFormModalProps) {
+  const identity = useWorkspaceIdentity()
   const save = useSaveProgramme()
   const [formError, setFormError] = useState<string | null>(null)
   const [criteria, setCriteria] = useState<EligibilityCriterion[]>(programme?.eligibility ?? [])
@@ -110,8 +112,7 @@ export function ProgrammeFormModal({ open, onClose, programme, forApproval = fal
 
         {forApproval && !programme && (
           <p className={styles.note}>
-            This programme belongs to your MDA alone — no other MDA will see it. It goes to the System Administrator for
-            approval, and you can add activities under it once it has been approved.
+            Only your {identity.org} will see it. You can add activities once the System Administrator approves it
           </p>
         )}
 

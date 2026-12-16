@@ -12,7 +12,7 @@ import { activityApi, programmeApi } from '@/features/programmes/api'
 vi.mock('@/features/registry/api', () => ({
   beneficiaryApi: { list: vi.fn(), get: vi.fn(), update: vi.fn(), lookup: vi.fn() },
   householdApi: { list: vi.fn(), get: vi.fn() },
-  importApi: { list: vi.fn(), get: vi.fn(), upload: vi.fn(), confirm: vi.fn(), resolveRow: vi.fn() },
+  importApi: { list: vi.fn(), search: vi.fn(), get: vi.fn(), upload: vi.fn(), confirm: vi.fn(), resolveRow: vi.fn() },
   documentApi: { list: vi.fn(), upload: vi.fn(), remove: vi.fn() },
 }))
 vi.mock('@/features/programmes/api', () => ({
@@ -30,7 +30,7 @@ vi.mock('@/lib/auth/AuthProvider', () => ({
 
 const listBeneficiaries = beneficiaryApi.list as Mock
 const listHouseholds = householdApi.list as Mock
-const listImports = importApi.list as Mock
+const searchImports = importApi.search as Mock
 const upload = importApi.upload as Mock
 const listActivities = activityApi.list as Mock
 const listCatalog = programmeApi.catalog as Mock
@@ -53,7 +53,7 @@ const BENEFICIARY = {
 const HOUSEHOLD = {
   id: 'h1dd4c02-0000', owner_mda_id: 'm1', head_beneficiary_id: null,
   registration_source: 'excel', registration_date: '2026-01-05',
-  address: null, lga: 'dutse', ward: null,
+  head_name: 'Musa Sani', address: null, lga: 'dutse', ward: null,
   members: [], created_at: null, updated_at: null,
 }
 
@@ -79,15 +79,24 @@ function renderPage() {
   )
 }
 
+/** Open the Uploads tab and its upload form. */
+async function openUpload(user: ReturnType<typeof userEvent.setup>) {
+  renderPage()
+  await screen.findByText('Aisha Bello')
+  await user.click(screen.getByRole('tab', { name: 'Uploads' }))
+  await user.click((await screen.findAllByRole('button', { name: 'Upload file' }))[0])
+  return within(await screen.findByRole('dialog', { name: 'Upload beneficiaries' }))
+}
+
 describe('MDA console — Beneficiaries', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     perms.value = ['beneficiary.view', 'beneficiary.create', 'beneficiary.edit', 'household.view']
     listBeneficiaries.mockResolvedValue(page([BENEFICIARY]))
     listHouseholds.mockResolvedValue(page([HOUSEHOLD]))
-    listImports.mockResolvedValue(page([]))
+    searchImports.mockResolvedValue(page([]))
     listActivities.mockResolvedValue(page(ACTIVITIES))
-    // The Import Center is programme-first now, so the catalog has to be there.
+    // An upload names its programme first, so the catalogue has to be there.
     listCatalog.mockResolvedValue(page([{ id: 'p1', name: 'Conditional Cash Transfer', type: 'individual', status: 'active' }]))
   })
 
@@ -107,12 +116,15 @@ describe('MDA console — Beneficiaries', () => {
 
     await user.click(screen.getByRole('tab', { name: 'Households' }))
     await waitFor(() => expect(listHouseholds).toHaveBeenCalled())
+    // Named by its head, never by a record ID.
+    expect(await screen.findByRole('link', { name: 'Musa Sani' })).toHaveAttribute('href', `/households/${HOUSEHOLD.id}`)
+    expect(document.body.textContent).not.toContain('h1dd4c02')
   })
 
   it('hides households without household.view', async () => {
     perms.value = ['beneficiary.view']
     renderPage()
-    await screen.findByRole('tab', { name: 'Registry' })
+    await screen.findByRole('tab', { name: 'People' })
 
     expect(screen.queryByRole('tab', { name: 'Households' })).not.toBeInTheDocument()
   })
@@ -121,7 +133,7 @@ describe('MDA console — Beneficiaries', () => {
     perms.value = ['household.view']
     renderPage()
 
-    expect(await screen.findByText(/do not have permission to view the beneficiary registry/i)).toBeInTheDocument()
+    expect(await screen.findByText(/do not have permission to view beneficiaries/i)).toBeInTheDocument()
     expect(listBeneficiaries).not.toHaveBeenCalled()
   })
 
@@ -143,11 +155,11 @@ describe('MDA console — Beneficiaries', () => {
     expect(screen.queryByRole('button', { name: /add|create|new/i })).not.toBeInTheDocument()
   })
 
-  it('says plainly that there is no keyed-in path', async () => {
+  it('says how people are added when there is no one yet', async () => {
+    listBeneficiaries.mockResolvedValue(page([]))
     renderPage()
-    await screen.findByText('Aisha Bello')
 
-    expect(screen.getByText(/no .add beneficiary. form/i)).toBeInTheDocument()
+    expect(await screen.findByText('People are added by uploading a file')).toBeInTheDocument()
   })
 
   /* ---------------------------------------------------------------- PII masking */
@@ -160,74 +172,63 @@ describe('MDA console — Beneficiaries', () => {
     expect(document.body.textContent).not.toMatch(/\b\d{11}\b/)
   })
 
-  /* --------------------------------------------------- Import Center reuse */
+  /* --------------------------------------------------------------- uploads */
 
-  it('binds an Import Center upload to a programme, optionally an activity — same pipeline', async () => {
+  it('binds an upload to a programme, optionally an activity', async () => {
     upload.mockResolvedValue({ id: 'ib9', status: 'preview_ready' })
     const user = userEvent.setup()
-    renderPage()
-    await screen.findByText('Aisha Bello')
+    const dialog = await openUpload(user)
 
-    await user.click(screen.getByRole('tab', { name: 'Import Center' }))
-    await screen.findByText('Upload a file')
-
-    // Programme-first (§9, revised). Picking the programme unlocks its activities, and
+    // Programme first (Decisions §9). Picking the programme unlocks its activities, and
     // only those that accept beneficiaries are offered.
-    await user.selectOptions(screen.getByLabelText(/^programme/i), 'p1')
-    const activity = screen.getByLabelText(/^activity/i)
+    await dialog.findByRole('option', { name: 'Conditional Cash Transfer' })
+    await user.selectOptions(dialog.getByLabelText(/^programme/i), 'p1')
+    const activity = dialog.getByLabelText(/^activity/i)
     await user.selectOptions(activity, 'a1')
     expect(within(activity).queryByText('Staff training')).not.toBeInTheDocument()
 
     const file = new File(['first_name,last_name\nA,B\n'], 'rows.csv', { type: 'text/csv' })
-    await user.upload(screen.getByLabelText(/^file/i), file)
-    await user.click(screen.getByRole('button', { name: /upload & preview/i }))
+    await user.upload(dialog.getByLabelText(/^file/i), file)
+    await user.click(dialog.getByRole('button', { name: 'Upload and check' }))
 
-    // The SAME endpoint the wizard's inline upload uses.
     await waitFor(() => expect(upload).toHaveBeenCalledWith(file, 'p1', 'a1', undefined))
   })
 
   it('will not upload without naming a programme', async () => {
     const user = userEvent.setup()
-    renderPage()
-    await screen.findByText('Aisha Bello')
-    await user.click(screen.getByRole('tab', { name: 'Import Center' }))
-    await screen.findByText('Upload a file')
+    const dialog = await openUpload(user)
 
-    const file = new File(['x'], 'rows.csv', { type: 'text/csv' })
-    await user.upload(screen.getByLabelText(/^file/i), file)
-    await user.click(screen.getByRole('button', { name: /upload & preview/i }))
+    await user.upload(dialog.getByLabelText(/^file/i), new File(['x'], 'rows.csv', { type: 'text/csv' }))
+    await user.click(dialog.getByRole('button', { name: 'Upload and check' }))
 
-    expect(await screen.findByText(/choose the programme/i)).toBeInTheDocument()
+    expect(await dialog.findByRole('alert')).toHaveTextContent('Choose a programme')
     expect(upload).not.toHaveBeenCalled()
   })
 
-  it('still imports when the MDA has no activity that accepts beneficiaries', async () => {
-    // The regression this change removes: an MDA with no usable activity could not
-    // register anyone at all.
+  it('still uploads when no activity accepts beneficiaries', async () => {
+    // An organisation with no usable activity must still be able to register people.
     listActivities.mockResolvedValue(page([ACTIVITIES[1]!])) // training only
     upload.mockResolvedValue({ id: 'ib9', status: 'preview_ready' })
     const user = userEvent.setup()
-    renderPage()
-    await screen.findByText('Aisha Bello')
-    await user.click(screen.getByRole('tab', { name: 'Import Center' }))
-    await screen.findByText('Upload a file')
+    const dialog = await openUpload(user)
 
-    await user.selectOptions(screen.getByLabelText(/^programme/i), 'p1')
+    await dialog.findByRole('option', { name: 'Conditional Cash Transfer' })
+    await user.selectOptions(dialog.getByLabelText(/^programme/i), 'p1')
     const file = new File(['x'], 'rows.csv', { type: 'text/csv' })
-    await user.upload(screen.getByLabelText(/^file/i), file)
-    await user.click(screen.getByRole('button', { name: /upload & preview/i }))
+    await user.upload(dialog.getByLabelText(/^file/i), file)
+    await user.click(dialog.getByRole('button', { name: 'Upload and check' }))
 
     await waitFor(() => expect(upload).toHaveBeenCalledWith(file, 'p1', undefined, undefined))
   })
 
-  it('shows import history without the upload panel when the user cannot import', async () => {
+  it('shows the uploads without a way to add one when the user cannot upload', async () => {
     perms.value = ['beneficiary.view', 'household.view'] // no beneficiary.create
     const user = userEvent.setup()
     renderPage()
     await screen.findByText('Aisha Bello')
 
-    await user.click(screen.getByRole('tab', { name: 'Import Center' }))
-    await waitFor(() => expect(listImports).toHaveBeenCalled())
-    expect(screen.queryByText('Upload a file')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: 'Uploads' }))
+    expect(await screen.findByText('No uploads yet')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Upload file' })).not.toBeInTheDocument()
   })
 })

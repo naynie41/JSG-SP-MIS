@@ -196,7 +196,7 @@ function renderPage() {
  * something that exists only after the data arrives is what makes the synchronous
  * assertions that follow meaningful.
  */
-const ready = () => screen.findByRole('tab', { name: /Exact matches/ })
+const ready = () => screen.findByRole('tab', { name: /Already registered/ })
 
 /** Open a tab and return its panel. */
 async function openTab(user: ReturnType<typeof userEvent.setup>, name: RegExp) {
@@ -213,7 +213,7 @@ describe('MDA console — Duplicate Resolution', () => {
     serveQueue([EXACT_ROW, PROBABLE_ROW, CLEAN_ROW, DECIDED_ROW])
   })
 
-  /* --------------------------------------------------------------- the five views */
+  /* --------------------------------------------------------------- the two queues */
 
   /**
    * One tab per KIND of decision, not per stage of one.
@@ -228,8 +228,7 @@ describe('MDA console — Duplicate Resolution', () => {
     renderPage()
     await ready()
 
-    expect(screen.getByRole('heading', { name: 'Duplicate Resolution' })).toBeInTheDocument()
-    for (const name of [/Exact matches/, /Possible matches/]) {
+    for (const name of [/Already registered/, /Possible matches/]) {
       expect(screen.getByRole('tab', { name })).toBeInTheDocument()
     }
     for (const gone of [/Pending reviews/, /Duplicate decisions/, /Match history/]) {
@@ -238,12 +237,12 @@ describe('MDA console — Duplicate Resolution', () => {
   })
 
   it('counts the work outstanding on a tab, not the total', async () => {
-    // A tab reading "(45)" when all 45 are decided sends someone looking for nothing.
+    // A tab reading 45 when all 45 are decided sends someone looking for nothing.
     renderPage()
     await ready()
 
-    const exactTab = screen.getByRole('tab', { name: /Exact matches/ })
-    expect(exactTab).toHaveTextContent('Exact matches (1)')
+    const exactTab = screen.getByRole('tab', { name: /Already registered/ })
+    await waitFor(() => expect(exactTab).toHaveTextContent(/^Already registered1$/))
   })
 
   it('reads the whole queue from one paginated endpoint, not a fan-out over batches', async () => {
@@ -287,9 +286,8 @@ describe('MDA console — Duplicate Resolution', () => {
     renderPage()
     await ready()
 
-    const exact = await openTab(user, /Exact matches/)
-    expect(within(exact).getByText(/Page 1 of 3/)).toBeInTheDocument()
-    expect(within(exact).getByText(/60 matches/)).toBeInTheDocument()
+    const exact = await openTab(user, /Already registered/)
+    expect(await within(exact).findByText('1–25 of 60')).toBeInTheDocument()
 
     await user.click(within(exact).getByRole('button', { name: 'Next' }))
     await waitFor(() => expect(duplicates).toHaveBeenCalledWith(expect.objectContaining({ page: 2 })))
@@ -297,7 +295,7 @@ describe('MDA console — Duplicate Resolution', () => {
 
   it('counts the whole backlog on the tab, not the page in hand', async () => {
     // The count used to be computed from whatever had been fetched, so a tab could read
-    // "(4)" while forty sat unreachable behind it.
+    // 4 while forty sat unreachable behind it.
     duplicates.mockResolvedValue({
       items: [],
       counts: { exact: { awaiting: 60, total: 60 }, probable: { awaiting: 0, total: 0 } },
@@ -306,20 +304,22 @@ describe('MDA console — Duplicate Resolution', () => {
     renderPage()
     await ready()
 
-    expect(screen.getByRole('tab', { name: /Exact matches/ })).toHaveTextContent('(60)')
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: /Already registered/ })).toHaveTextContent('60'),
+    )
   })
   it('separates exact from possible', async () => {
     const user = userEvent.setup()
     renderPage()
     await ready()
 
-    const exact = await openTab(user, /Exact matches/)
-    expect(within(exact).getByText('Aisha Bello')).toBeInTheDocument()
-    expect(within(exact).queryByText('Musa Sani')).not.toBeInTheDocument()
+    const exact = await openTab(user, /Already registered/)
+    expect(await within(exact).findByRole('button', { name: 'Decide Aisha Bello' })).toBeInTheDocument()
+    expect(within(exact).queryByRole('button', { name: 'Decide Musa Sani' })).not.toBeInTheDocument()
 
     const possible = await openTab(user, /Possible matches/)
-    expect(within(possible).getByText('Musa Sani')).toBeInTheDocument()
-    expect(within(possible).queryByText('Aisha Bello')).not.toBeInTheDocument()
+    expect(await within(possible).findByRole('button', { name: 'Decide Musa Sani' })).toBeInTheDocument()
+    expect(within(possible).queryByRole('button', { name: 'Decide Aisha Bello' })).not.toBeInTheDocument()
   })
 
   /* ------------------------------------------- FR-DUP-09: the adjudication gate */
@@ -329,38 +329,47 @@ describe('MDA console — Duplicate Resolution', () => {
     renderPage()
     await ready()
 
-    const exact = await openTab(user, /Exact matches/)
-    await user.click(within(exact).getByRole('button', { name: 'Decide' }))
+    const exact = await openTab(user, /Already registered/)
+    await user.click(await within(exact).findByRole('button', { name: /^Decide /i }))
 
     // Both discard-or-serve choices are present…
-    expect(await screen.findByRole('radio', { name: /Provide service/i })).toBeInTheDocument()
+    expect(await screen.findByRole('radio', { name: /Ask to serve them/i })).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: /Discard this row/i })).toBeInTheDocument()
     // …and the same-person judgement is ABSENT, not merely disabled: an exact match is
     // a settled duplicate (FR-DUP-09).
-    expect(screen.queryByRole('radio', { name: /Not the same person/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('radio', { name: /Different person/i })).not.toBeInTheDocument()
   })
 
-  it('says WHY adjudication is absent on an exact match', async () => {
+  it('says who must agree before another agency’s person can be served', async () => {
     const user = userEvent.setup()
     renderPage()
     await ready()
 
-    const exact = await openTab(user, /Exact matches/)
-    await user.click(within(exact).getByRole('button', { name: 'Decide' }))
+    const exact = await openTab(user, /Already registered/)
+    await user.click(await within(exact).findByRole('button', { name: /^Decide /i }))
 
     expect(
-      await screen.findByText(/A new record cannot be created for an exact identifier match/i),
+      await screen.findByText('Ministry of Education must agree first, and keeps the record'),
     ).toBeInTheDocument()
   })
 
-  it('presents an exact match as established rather than as a question', async () => {
+  it('presents an exact match as settled and a possible one as a question', async () => {
     const user = userEvent.setup()
     renderPage()
     await ready()
 
-    const exact = await openTab(user, /Exact matches/)
-    expect(within(exact).getByRole('heading', { name: 'Definitive duplicates' })).toBeInTheDocument()
-    expect(within(exact).getByText(/same person as a matter of fact, not of opinion/i)).toBeInTheDocument()
+    const exact = await openTab(user, /Already registered/)
+    await user.click(await within(exact).findByRole('button', { name: /^Decide /i }))
+    await user.click(
+      within(await screen.findByRole('dialog', { name: 'Aisha Bello is already registered' })).getByRole('button', { name: /close/i }),
+    )
+
+    const possible = await openTab(user, /Possible matches/)
+    await user.click(await within(possible).findByRole('button', { name: /^Decide /i }))
+    const dialog = await screen.findByRole('dialog', { name: 'Is this the same person as Musa Sani?' })
+    // Nothing is chosen for the officer: the same-person call is theirs.
+    for (const radio of within(dialog).getAllByRole('radio')) expect(radio).not.toBeChecked()
+    expect(within(dialog).getByRole('button', { name: 'Save decision' })).toBeDisabled()
   })
 
   it('offers adjudication AND discard-or-serve on a POSSIBLE match', async () => {
@@ -369,26 +378,24 @@ describe('MDA console — Duplicate Resolution', () => {
     await ready()
 
     const possible = await openTab(user, /Possible matches/)
-    await user.click(within(possible).getByRole('button', { name: 'Decide' }))
+    await user.click(await within(possible).findByRole('button', { name: /^Decide /i }))
 
-    expect(await screen.findByRole('radio', { name: /Not the same person/i })).toBeInTheDocument()
-    expect(screen.getByRole('radio', { name: /Provide service/i })).toBeInTheDocument()
+    expect(await screen.findByRole('radio', { name: /Different person/i })).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: /Ask to serve them/i })).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: /Discard this row/i })).toBeInTheDocument()
   })
 
-  it('requires a justification before recording "not the same person"', async () => {
+  it('requires a justification before registering a possible match as a different person', async () => {
     const user = userEvent.setup()
     renderPage()
     await ready()
 
     const possible = await openTab(user, /Possible matches/)
-    await user.click(within(possible).getByRole('button', { name: 'Decide' }))
-    await user.click(await screen.findByRole('radio', { name: /Not the same person/i }))
+    await user.click(await within(possible).findByRole('button', { name: /^Decide /i }))
+    await user.click(await screen.findByRole('radio', { name: /Different person/i }))
     await user.click(screen.getByRole('button', { name: /Save decision/i }))
 
-    // Scoped to the alert: the tab's own intro also mentions that a justification is
-    // required, so a bare text query matches the explanation as well as the error.
-    expect(await screen.findByRole('alert')).toHaveTextContent(/justification is required/i)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Give a reason')
     expect(resolveRow).not.toHaveBeenCalled()
   })
 
@@ -400,8 +407,8 @@ describe('MDA console — Duplicate Resolution', () => {
     renderPage()
     await ready()
 
-    const exact = await openTab(user, /Exact matches/)
-    await user.click(within(exact).getByRole('button', { name: 'Decide' }))
+    const exact = await openTab(user, /Already registered/)
+    await user.click(await within(exact).findByRole('button', { name: /^Decide /i }))
     await user.click(await screen.findByRole('radio', { name: /Discard this row/i }))
     await user.click(screen.getByRole('button', { name: /Save decision/i }))
 
@@ -416,9 +423,9 @@ describe('MDA console — Duplicate Resolution', () => {
     renderPage()
     await ready()
 
-    const exact = await openTab(user, /Exact matches/)
-    await user.click(within(exact).getByRole('button', { name: 'Decide' }))
-    await user.click(await screen.findByRole('radio', { name: /Provide service/i }))
+    const exact = await openTab(user, /Already registered/)
+    await user.click(await within(exact).findByRole('button', { name: /^Decide /i }))
+    await user.click(await screen.findByRole('radio', { name: /Ask to serve them/i }))
     await user.click(screen.getByRole('button', { name: /Save decision/i }))
 
     // Linking names the existing beneficiary — that is what raises the request-to-serve.
@@ -432,9 +439,9 @@ describe('MDA console — Duplicate Resolution', () => {
 
   /* ----------------------------------------------- the decision-state filter */
 
-  /** Switch the decision-state filter inside the currently open band tab. */
-  async function setState(user: ReturnType<typeof userEvent.setup>, name: RegExp) {
-    await user.click(screen.getByRole('button', { name }))
+  /** Switch the open tab from the work to the decisions already made. */
+  async function showDecided(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole('button', { name: /^Decided/ }))
   }
 
   it('opens on the work — undecided matches, not a mixed list', async () => {
@@ -444,9 +451,9 @@ describe('MDA console — Duplicate Resolution', () => {
 
     const possible = await openTab(user, /Possible matches/)
     // Musa is undecided; Ibrahim was already decided, so he is not in the way.
-    expect(within(possible).getByText('Musa Sani')).toBeInTheDocument()
+    expect(await within(possible).findByText('Musa Sani')).toBeInTheDocument()
     expect(within(possible).queryByText('Ibrahim Danjuma')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Awaiting decision/ })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: /^To decide/ })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('shows a recorded decision under Decided', async () => {
@@ -455,49 +462,40 @@ describe('MDA console — Duplicate Resolution', () => {
     await ready()
 
     const possible = await openTab(user, /Possible matches/)
-    await setState(user, /^Decided$/)
+    await showDecided(user)
 
-    expect(within(possible).getByText('Ibrahim Danjuma')).toBeInTheDocument()
+    expect(await within(possible).findByText('Ibrahim Danjuma')).toBeInTheDocument()
     // An undecided row is not a decision.
     expect(within(possible).queryByText('Musa Sani')).not.toBeInTheDocument()
   })
 
-  it('shows decided and undecided together under All', async () => {
+  it('never lists a row the engine did not flag', async () => {
     const user = userEvent.setup()
     renderPage()
     await ready()
 
-    const possible = await openTab(user, /Possible matches/)
-    await setState(user, /^All/)
-
-    expect(within(possible).getByText('Musa Sani')).toBeInTheDocument()
-    expect(within(possible).getByText('Ibrahim Danjuma')).toBeInTheDocument()
-  })
-
-  it('never lists a row the engine did not flag, under any filter', async () => {
-    const user = userEvent.setup()
-    renderPage()
-    await ready()
-
-    const exact = await openTab(user, /Exact matches/)
-    await setState(user, /^All/)
+    await openTab(user, /Already registered/)
+    await screen.findByRole('button', { name: /^Decide Aisha/ })
     // Halima matched nothing, so she is not a duplicate question at all.
-    expect(within(exact).queryByText('Halima Yusuf')).not.toBeInTheDocument()
+    expect(screen.queryByText('Halima Yusuf')).not.toBeInTheDocument()
+    await showDecided(user)
+    expect(screen.queryByText('Halima Yusuf')).not.toBeInTheDocument()
   })
 
   it('does not count rows in a batch that can no longer be decided as awaiting', async () => {
-    // Once committed, the server refuses a resolution — so it is not outstanding work.
+    // Once committed, the server refuses a resolution, so it is not outstanding work.
     serveQueue([EXACT_ROW, PROBABLE_ROW, CLEAN_ROW, DECIDED_ROW], batch({ status: 'completed' }))
     const user = userEvent.setup()
     renderPage()
     await ready()
 
-    const exact = await openTab(user, /Exact matches/)
-    expect(within(exact).getByText('No exact matches awaiting a decision')).toBeInTheDocument()
+    const possible = await openTab(user, /Possible matches/)
+    expect(await within(possible).findByText('Nothing to decide')).toBeInTheDocument()
 
-    // …but they remain visible, which is what the All filter is for.
-    await setState(user, /^All/)
-    expect(within(exact).getByText('Aisha Bello')).toBeInTheDocument()
+    // A decision made before it closed can be read, but no longer changed.
+    await showDecided(user)
+    expect(await within(possible).findByRole('button', { name: 'View Ibrahim Danjuma' })).toBeInTheDocument()
+    expect(within(possible).queryByRole('button', { name: /^(Decide|Change) / })).not.toBeInTheDocument()
   })
 
   /**
@@ -513,11 +511,11 @@ describe('MDA console — Duplicate Resolution', () => {
     renderPage()
     await ready()
 
-    const exact = await openTab(user, /Exact matches/)
+    const exact = await openTab(user, /Already registered/)
 
     // 1. It starts as outstanding work, and the tab counts it.
-    expect(within(exact).getByText('Aisha Bello')).toBeInTheDocument()
-    expect(screen.getByRole('tab', { name: /Exact matches/ })).toHaveTextContent('(1)')
+    expect(await within(exact).findByRole('button', { name: 'Decide Aisha Bello' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: /Already registered/ })).toHaveTextContent('1')
 
     // 2. Decide it. The decision invalidates the batch query, so what the refetch
     //    returns has to be staged BEFORE saving — otherwise the list refreshes from the
@@ -525,30 +523,28 @@ describe('MDA console — Duplicate Resolution', () => {
     resolveRow.mockResolvedValue({ ...EXACT_ROW, resolution: 'skip' })
     serveQueue([{ ...EXACT_ROW, resolution: 'skip', resolved_at: '2026-08-18T09:00:00Z' }, PROBABLE_ROW])
 
-    await user.click(within(exact).getByRole('button', { name: 'Decide' }))
+    await user.click(await within(exact).findByRole('button', { name: /^Decide /i }))
     await user.click(await screen.findByRole('radio', { name: /Discard this row/i }))
     await user.click(screen.getByRole('button', { name: /Save decision/i }))
     await waitFor(() => expect(resolveRow).toHaveBeenCalled())
 
     // 3. It leaves the queue — the work is done, so it stops being work.
     await waitFor(() =>
-      expect(within(screen.getByRole('tabpanel')).getByText('No exact matches awaiting a decision')).toBeInTheDocument(),
+      expect(within(screen.getByRole('tabpanel')).getByText('Nothing to decide')).toBeInTheDocument(),
     )
 
-    // 4. ...and it is findable where decisions live, not lost. Scoped to the table:
-    //    the open decision panel names her too, and matching that would prove nothing.
-    await setState(user, /^Decided$/)
-    const decidedTable = await screen.findByRole('table', { name: 'Exact identifier matches' })
-    expect(within(decidedTable).getByText('Aisha Bello')).toBeInTheDocument()
+    // 4. ...and it is findable where decisions live, not lost.
+    await showDecided(user)
+    const decidedTable = await screen.findByRole('table', { name: 'People already registered' })
+    expect(await within(decidedTable).findByRole('button', { name: 'Change Aisha Bello' })).toBeInTheDocument()
   })
 
   /* -------------------------------------------------------- bulk decisions */
 
-  /** Tick the select-all box in the currently open band tab. */
+  /** Tick every row of the open tab. */
   async function selectAllRows(user: ReturnType<typeof userEvent.setup>, caption: string) {
     const table = await screen.findByRole('table', { name: caption })
-    const [selectAll] = within(table).getAllByRole('checkbox')
-    await user.click(selectAll!)
+    for (const box of await within(table).findAllByRole('checkbox')) await user.click(box)
   }
 
   it('decides many exact matches at once', async () => {
@@ -559,16 +555,16 @@ describe('MDA console — Duplicate Resolution', () => {
     renderPage()
     await ready()
 
-    await openTab(user, /Exact matches/)
-    await selectAllRows(user, 'Exact identifier matches')
+    await openTab(user, /Already registered/)
+    await selectAllRows(user, 'People already registered')
     expect(await screen.findByText('1 selected')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: /^Discard$/ }))
 
     // Discard is irreversible, so it now asks first (DESIGN.md §5.7). It used to start
     // an unstoppable loop on one click.
-    expect(await screen.findByRole('heading', { name: /Discard 1 incoming row\?/i })).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: /^Discard 1$/ }))
+    expect(await screen.findByRole('heading', { name: 'Discard 1 row?' })).toBeInTheDocument()
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Discard' }))
 
     await waitFor(() =>
       expect(resolveRow).toHaveBeenCalledWith('ib1', 1, expect.objectContaining({ resolution: 'skip' })),
@@ -580,8 +576,8 @@ describe('MDA console — Duplicate Resolution', () => {
     renderPage()
     await ready()
 
-    await openTab(user, /Exact matches/)
-    await selectAllRows(user, 'Exact identifier matches')
+    await openTab(user, /Already registered/)
+    await selectAllRows(user, 'People already registered')
     await user.click(screen.getByRole('button', { name: /^Discard$/ }))
     await user.click(screen.getByRole('button', { name: /^Cancel$/ }))
 
@@ -619,9 +615,9 @@ describe('MDA console — Duplicate Resolution', () => {
     renderPage()
     await ready()
 
-    await openTab(user, /Exact matches/)
-    await selectAllRows(user, 'Exact identifier matches')
-    await user.click(screen.getByRole('button', { name: /Provide service/ }))
+    await openTab(user, /Already registered/)
+    await selectAllRows(user, 'People already registered')
+    await user.click(screen.getByRole('button', { name: 'Serve these people' }))
 
     await waitFor(() =>
       expect(resolveRow).toHaveBeenCalledWith(
@@ -654,13 +650,13 @@ describe('MDA console — Duplicate Resolution', () => {
     renderPage()
     await ready()
 
-    await openTab(user, /Exact matches/)
-    await selectAllRows(user, 'Exact identifier matches')
-    await user.click(screen.getByRole('button', { name: /Provide service/ }))
+    await openTab(user, /Already registered/)
+    await selectAllRows(user, 'People already registered')
+    await user.click(screen.getByRole('button', { name: 'Serve these people' }))
 
     await waitFor(() => expect(resolveRow).not.toHaveBeenCalled())
     // ...and it says WHY, rather than an anonymous "could not be saved".
-    expect(await screen.findByText(/need an individual decision/i)).toBeInTheDocument()
+    expect(await screen.findByText(/1 matched more than one person. Decide those one by one/)).toBeInTheDocument()
   })
   it('links each exact match to its own matched record', async () => {
     // There is no single "the" beneficiary across a selection — each row carries its own
@@ -670,9 +666,9 @@ describe('MDA console — Duplicate Resolution', () => {
     renderPage()
     await ready()
 
-    await openTab(user, /Exact matches/)
-    await selectAllRows(user, 'Exact identifier matches')
-    await user.click(screen.getByRole('button', { name: /Provide service/ }))
+    await openTab(user, /Already registered/)
+    await selectAllRows(user, 'People already registered')
+    await user.click(screen.getByRole('button', { name: 'Serve these people' }))
 
     await waitFor(() =>
       expect(resolveRow).toHaveBeenCalledWith(
@@ -691,13 +687,11 @@ describe('MDA console — Duplicate Resolution', () => {
     await ready()
 
     await openTab(user, /Possible matches/)
-    await selectAllRows(user, 'Probable matches awaiting judgement')
+    await selectAllRows(user, 'Possible matches')
 
     expect(await screen.findByText('1 selected')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Provide service/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Serve these people' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^Discard$/ })).toBeInTheDocument()
-    // ...and it says why, where the missing action would have been.
-    expect(screen.getByText(/decide those individually/i)).toBeInTheDocument()
   })
 
   it('offers bulk only over the awaiting queue', async () => {
@@ -707,9 +701,9 @@ describe('MDA console — Duplicate Resolution', () => {
     await ready()
 
     await openTab(user, /Possible matches/)
-    await setState(user, /^Decided$/)
+    await showDecided(user)
 
-    const table = await screen.findByRole('table', { name: 'Probable matches awaiting judgement' })
+    const table = await screen.findByRole('table', { name: 'Possible matches' })
     expect(within(table).queryAllByRole('checkbox')).toHaveLength(0)
   })
 
@@ -719,23 +713,23 @@ describe('MDA console — Duplicate Resolution', () => {
     renderPage()
     await ready()
 
-    await openTab(user, /Exact matches/)
-    await selectAllRows(user, 'Exact identifier matches')
-    await user.click(screen.getByRole('button', { name: /^Discard$/ }))
+    await openTab(user, /Already registered/)
+    await selectAllRows(user, 'People already registered')
+    await user.click(screen.getByRole('button', { name: 'Serve these people' }))
 
+    expect(await screen.findByText('0 of 1 saved')).toBeInTheDocument()
     await waitFor(() => expect(screen.getByText('1 selected')).toBeInTheDocument())
   })
 
-  it('says which filter is hiding the rest when a view is empty', async () => {
+  it('says nothing is decided yet, not that there are no matches', async () => {
     const user = userEvent.setup()
     renderPage()
     await ready()
 
-    const exact = await openTab(user, /Exact matches/)
-    await setState(user, /^Decided$/)
+    const exact = await openTab(user, /Already registered/)
+    await showDecided(user)
 
-    // "No exact matches" alone would read as "there are none", which is false.
-    expect(within(exact).getByText('No exact matches decided yet')).toBeInTheDocument()
+    expect(await within(exact).findByText('No decisions yet')).toBeInTheDocument()
   })
 
   /* ------------------------------------------------------------- permissions */
@@ -744,8 +738,8 @@ describe('MDA console — Duplicate Resolution', () => {
     auth.perms = []
     renderPage()
 
-    expect(await screen.findByText(/do not have permission to view duplicate resolution/i)).toBeInTheDocument()
-    expect(listImports).not.toHaveBeenCalled()
+    expect(await screen.findByText(/do not have permission to view duplicates/i)).toBeInTheDocument()
+    expect(duplicates).not.toHaveBeenCalled()
   })
 
   it('shows matches but no decision controls without beneficiary.create', async () => {
@@ -754,11 +748,11 @@ describe('MDA console — Duplicate Resolution', () => {
     renderPage()
     await ready()
 
-    const exact = await openTab(user, /Exact matches/)
-    expect(within(exact).getByText('Aisha Bello')).toBeInTheDocument()
-    await user.click(within(exact).getByRole('button', { name: 'Decide' }))
+    const exact = await openTab(user, /Already registered/)
+    expect(within(exact).queryByRole('checkbox')).not.toBeInTheDocument()
+    await user.click(await within(exact).findByRole('button', { name: 'View Aisha Bello' }))
 
-    expect(await screen.findByText(/do not have permission to resolve rows/i)).toBeInTheDocument()
+    expect(await screen.findByText(/do not have permission to decide this/i)).toBeInTheDocument()
     expect(screen.queryByRole('radio', { name: /Discard this row/i })).not.toBeInTheDocument()
   })
 
@@ -767,10 +761,10 @@ describe('MDA console — Duplicate Resolution', () => {
     renderPage()
     await ready()
 
-    expect(screen.queryByRole('tab', { name: /Search before serving/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: 'Check a person' })).not.toBeInTheDocument()
 
     auth.perms = OFFICER
     renderPage()
-    expect(await screen.findAllByRole('tab', { name: /Search before serving/i })).not.toHaveLength(0)
+    expect(await screen.findAllByRole('tab', { name: 'Check a person' })).not.toHaveLength(0)
   })
 })

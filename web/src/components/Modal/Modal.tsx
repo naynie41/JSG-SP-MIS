@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 import { Icon } from '@/components/Icon/Icon'
+import { cn } from '@/lib/utils/cn'
 import styles from './Modal.module.css'
 
 export interface ModalProps {
@@ -11,6 +12,8 @@ export interface ModalProps {
   title: string
   children: ReactNode
   footer?: ReactNode
+  /** Room for a side-by-side comparison. */
+  wide?: boolean
 }
 
 const FOCUSABLE =
@@ -20,7 +23,7 @@ const FOCUSABLE =
  * Modal/dialog (DESIGN.md §5.7): centered surface, forest scrim, focus
  * trap, Esc + overlay-click to close, focus restored on close.
  */
-export function Modal({ open, onClose, title, children, footer }: ModalProps) {
+export function Modal({ open, onClose, title, children, footer, wide = false }: ModalProps) {
   const dialogRef = useRef<HTMLDivElement>(null)
   const titleId = useId()
 
@@ -87,7 +90,7 @@ export function Modal({ open, onClose, title, children, footer }: ModalProps) {
     <div className={styles.scrim} onMouseDown={onClose}>
       <div
         ref={dialogRef}
-        className={styles.dialog}
+        className={cn(styles.dialog, wide && styles.wide)}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

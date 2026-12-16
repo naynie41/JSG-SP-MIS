@@ -6,13 +6,15 @@ namespace App\Domain\Registry\Imports;
 
 use InvalidArgumentException;
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Shared\Date;
+use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 /**
  * Reads an uploaded Excel/CSV file into normalised, header-keyed rows
  * (PRD FR-REG-02). Header names are canonicalised (lower snake_case) so the file
  * may use "First Name", "NIN", "Date of Birth", etc. Values are returned as
  * trimmed strings; numeric cells are stringified without scientific notation so
- * long identifiers (NIN/BVN) survive intact.
+ * long identifiers (NIN/BVN) survive intact, and date cells become ISO dates.
  */
 class SpreadsheetReader
 {
@@ -22,6 +24,9 @@ class SpreadsheetReader
      * a data row deep in the sheet mistaken for its headers.
      */
     private const HEADER_SCAN_ROWS = 10;
+
+    /** 31 December 9999, the last day Excel can hold. */
+    private const LAST_EXCEL_DAY = 2958465;
 
     /**
      * @return array{headers: list<string>, rows: list<array{number: int, values: array<string, string>}>}
@@ -34,11 +39,13 @@ class SpreadsheetReader
             'xls' => IOFactory::createReader('Xls'),
             default => throw new InvalidArgumentException("Unsupported import file type: {$extension}"),
         };
-        $reader->setReadDataOnly(true);
+        // Formats are read too: they are all that tells a date from a number (see datesAsIso).
+        // Cells that are only formatted, such as a styled but empty row, are left out.
+        $reader->setReadEmptyCells(false);
 
         $sheet = $reader->load($absolutePath)->getActiveSheet();
         /** @var list<list<mixed>> $matrix */
-        $matrix = $sheet->toArray(null, false, false, false);
+        $matrix = $this->datesAsIso($sheet, $sheet->toArray(null, false, false, false));
 
         $headerIndex = $this->headerRowIndex($matrix);
 
@@ -74,6 +81,31 @@ class SpreadsheetReader
         }
 
         return ['headers' => $headers, 'rows' => $rows];
+    }
+
+    /**
+     * Excel stores a date as a day count (28627 is 17 May 1978) and only the cell's format
+     * says it is one. Read as a bare number, every birth date entered in a real date cell
+     * was dropped as unreadable.
+     *
+     * @param  list<list<mixed>>  $matrix
+     * @return list<list<mixed>>
+     */
+    private function datesAsIso(Worksheet $sheet, array $matrix): array
+    {
+        foreach ($matrix as $row => $cells) {
+            foreach ($cells as $column => $value) {
+                // Outside this range it is a time, or a number wearing a date format.
+                if ((! is_int($value) && ! is_float($value)) || $value < 1 || $value > self::LAST_EXCEL_DAY) {
+                    continue;
+                }
+                if (Date::isDateTime($sheet->getCell([$column + 1, $row + 1]))) {
+                    $matrix[$row][$column] = Date::excelToDateTimeObject($value)->format('Y-m-d');
+                }
+            }
+        }
+
+        return $matrix;
     }
 
     /**

@@ -18,7 +18,7 @@ import type { SyncConnector, SyncRun } from '@/features/sync/types'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { formatDateTime } from '@/lib/utils/datetime'
 import { sentence } from '@/lib/utils/text'
-import styles from './console.module.css'
+import styles from '@/features/console/console.module.css'
 
 const count = (value: number | null | undefined) => (value ?? 0).toLocaleString()
 

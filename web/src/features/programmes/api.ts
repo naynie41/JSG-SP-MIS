@@ -109,8 +109,8 @@ export const activityApi = {
     return apiRequestList<Activity>({ method: 'GET', url: '/activities', params: { 'filter[programme_id]': programmeId, per_page: 100 } })
   },
   /** All activities the caller's MDA owns (across catalog programmes). */
-  list(): Promise<Paginated<Activity>> {
-    return apiRequestList<Activity>({ method: 'GET', url: '/activities', params: { per_page: 100 } })
+  list(page = 1): Promise<Paginated<Activity>> {
+    return apiRequestList<Activity>({ method: 'GET', url: '/activities', params: { page, per_page: 100 } })
   },
   /** Full "View Activity" detail: programme, counts, beneficiaries, import summary, service requests. */
   get(id: string): Promise<ActivityDetail> {

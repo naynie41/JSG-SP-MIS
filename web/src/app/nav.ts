@@ -71,8 +71,8 @@ export const NAV_CONFIG: NavConfigSection[] = [
       { label: 'Overview', to: '/mda', icon: GaugeCircle, permission: 'dashboard.view', end: true },
       { label: 'Programmes', to: '/mda/programmes', icon: ClipboardList, permission: 'programme.view' },
       { label: 'Beneficiaries', to: '/mda/beneficiaries', icon: UserSquare2, permission: 'beneficiary.view' },
-      { label: 'Service Delivery', to: '/mda/service-delivery', icon: HandHeart, permission: 'benefit.view' },
-      { label: 'Duplicate Resolution', to: '/mda/duplicate-resolution', icon: Split, permission: 'beneficiary-lookup.view' },
+      { label: 'Service delivery', to: '/mda/service-delivery', icon: HandHeart, permission: 'benefit.view' },
+      { label: 'Duplicates', to: '/mda/duplicate-resolution', icon: Split, permission: 'beneficiary-lookup.view' },
       { label: 'Reports', to: '/mda/reports', icon: FileBarChart, permission: 'reporting.view' },
     ],
   },
@@ -141,6 +141,26 @@ export const NAV_CONFIG: NavConfigSection[] = [
     ],
   },
 ]
+
+/** Record pages shared with other roles, and the MDA console page each one is opened from. */
+const MDA_SECTIONS: Record<string, string> = {
+  activities: '/mda/programmes',
+  beneficiaries: '/mda/beneficiaries',
+  households: '/mda/beneficiaries',
+  imports: '/mda/beneficiaries',
+  benefits: '/mda/service-delivery',
+  referrals: '/mda/service-delivery',
+  grievances: '/mda/service-delivery',
+}
+
+/**
+ * The MDA console page a path belongs to, so a person's record opened from Beneficiaries
+ * keeps that rail item lit and its name in the top bar. Undefined outside the console.
+ */
+export function mdaSection(pathname: string): string | undefined {
+  const [root, page] = pathname.split('/').filter(Boolean)
+  return root === 'mda' ? (page ? `/mda/${page}` : '/mda') : MDA_SECTIONS[root]
+}
 
 /**
  * Resolve the nav rail for a caller: sections gated by role (+ `excludeRoles`),

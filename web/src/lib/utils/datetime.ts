@@ -2,7 +2,8 @@
 
 function parse(iso: string | null | undefined): Date | null {
   if (!iso) return null
-  const date = new Date(iso)
+  // A bare date is a calendar day, not midnight UTC, which is the day before further west.
+  const date = new Date(/^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso}T00:00:00` : iso)
   return Number.isNaN(date.getTime()) ? null : date
 }
 

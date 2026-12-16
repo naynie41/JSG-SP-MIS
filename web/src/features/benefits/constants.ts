@@ -1,4 +1,5 @@
 import type { SelectOption } from '@/components/Field/SelectField'
+import { sentence } from '@/lib/utils/text'
 
 export const BENEFIT_TYPE_OPTIONS: SelectOption[] = [
   { value: 'cash', label: 'Cash' },
@@ -13,9 +14,11 @@ export const BENEFIT_TYPE_OPTIONS: SelectOption[] = [
 
 export const BENEFIT_TYPE_LABELS: Record<string, string> = Object.fromEntries(BENEFIT_TYPE_OPTIONS.map((o) => [o.value, o.label]))
 
+export const benefitName = (type: string) => BENEFIT_TYPE_LABELS[type] ?? sentence(type)
+
 /** Verification methods (FR-BEN-04). OTP + biometric are stubbed as unavailable. */
 export const VERIFICATION_METHOD_OPTIONS: SelectOption[] = [
-  { value: 'none', label: 'None (record only)' },
+  { value: 'none', label: 'Not confirmed' },
   { value: 'field_confirmation', label: 'Field confirmation' },
   { value: 'signature', label: 'Signature' },
   { value: 'otp', label: 'OTP (unavailable)', disabled: true },
@@ -23,15 +26,7 @@ export const VERIFICATION_METHOD_OPTIONS: SelectOption[] = [
 ]
 
 export const BENEFIT_STATUS_LABELS: Record<string, string> = {
-  recorded: 'Recorded',
+  recorded: 'Not verified',
   verified: 'Verified',
   reversed: 'Reversed',
 }
-
-export const AGGREGATE_DIMENSION_OPTIONS: SelectOption[] = [
-  { value: 'programme', label: 'Programme' },
-  { value: 'mda', label: 'Delivering MDA' },
-  { value: 'lga', label: 'LGA' },
-  { value: 'ward', label: 'Ward' },
-  { value: 'benefit_type', label: 'Benefit type' },
-]

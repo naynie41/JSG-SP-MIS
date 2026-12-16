@@ -31,11 +31,11 @@ const COMPOSITION: { module: string; composes: string[] }[] = [
   { module: 'MdaOverviewPage.tsx', composes: ['@/features/dashboard/hooks', '@/features/notifications/hooks'] },
   { module: 'MdaProgrammesPage.tsx', composes: ['@/features/programmes/hooks'] },
   { module: 'MdaProgrammeDetailPage.tsx', composes: ['@/features/programmes/'] },
-  { module: 'MdaBeneficiariesPage.tsx', composes: ['@/features/registry/BeneficiaryListPage', '@/features/registry/ImportListPage'] },
-  { module: 'MdaServiceDeliveryPage.tsx', composes: ['@/features/benefits/', '@/features/referrals/', '@/features/registry/ServiceRequestsPage'] },
-  { module: 'MdaDuplicateResolutionPage.tsx', composes: ['@/features/registry/ResolveRowControls', '@/features/registry/DuplicateSearchPage'] },
-  { module: 'MdaReportsPage.tsx', composes: ['@/features/reports/ReportPanels', '@/features/reports/hooks'] },
-  { module: 'MdaSettingsPage.tsx', composes: ['@/lib/api/authApi', '@/features/notifications/hooks'] },
+  { module: 'MdaBeneficiariesPage.tsx', composes: ['@/features/registry/hooks', '@/features/registry/UploadModal'] },
+  { module: 'MdaServiceDeliveryPage.tsx', composes: ['@/features/benefits/', '@/features/referrals/', '@/features/grievances/', '@/features/registry/ServiceRequestsPage'] },
+  { module: 'MdaDuplicateResolutionPage.tsx', composes: ['@/features/registry/MatchDecision', '@/features/registry/matches', '@/features/registry/DuplicateSearchPage'] },
+  { module: 'MdaReportsPage.tsx', composes: ['@/features/reports/ReportBuilderPanel', '@/features/reports/hooks'] },
+  { module: 'MdaSettingsPage.tsx', composes: ['@/features/auth/ChangePasswordPanel', '@/features/notifications/hooks'] },
 ]
 
 describe('MDA console — composition', () => {

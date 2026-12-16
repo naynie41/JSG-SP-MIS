@@ -50,6 +50,7 @@ export interface BeneficiaryListParams {
   search?: string
   lga?: string
   ward?: string
+  gender?: string
   status?: string
 }
 
@@ -64,6 +65,7 @@ export const beneficiaryApi = {
         search: params.search || undefined,
         'filter[lga]': params.lga || undefined,
         'filter[ward]': params.ward || undefined,
+        'filter[gender]': params.gender || undefined,
         'filter[status]': params.status || undefined,
       },
     })

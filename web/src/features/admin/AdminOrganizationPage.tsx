@@ -15,11 +15,11 @@ import { useUsers, useUserStatus } from '@/features/users/hooks'
 import type { ManagedUser } from '@/features/users/types'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { plural, sentence } from '@/lib/utils/text'
-import { BarPanel, ChartPanel, COLOR, Stacked } from './charts'
+import { BarPanel, ChartPanel, COLOR, Stacked } from '@/features/console/charts'
 import { useAdminOrganizations } from './hooks'
 import type { OrganizationRow, PartnerOrganization } from './types'
-import { useStartNew } from './useStartNew'
-import styles from './console.module.css'
+import { useStartNew } from '@/features/console/useStartNew'
+import styles from '@/features/console/console.module.css'
 
 const count = (value: number) => value.toLocaleString()
 

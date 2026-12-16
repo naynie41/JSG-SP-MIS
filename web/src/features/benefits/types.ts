@@ -5,10 +5,14 @@ export type BenefitFlagStatus = 'open' | 'confirmed' | 'dismissed'
 export interface Benefit {
   id: string
   beneficiary_id: string
+  beneficiary_name?: string | null
   programme_id: string
+  programme_name?: string | null
   activity_id: string | null
   enrollment_id: string | null
   mda_id: string
+  /** Who delivered it, by name. */
+  mda?: { id: string; name: string } | null
   benefit_type: string
   quantity: string | null
   unit: string | null
@@ -85,11 +89,14 @@ export interface BenefitImportBatch {
 export interface BenefitFlag {
   id: string
   beneficiary_id: string
+  beneficiary_name?: string | null
   benefit_id: string
   related_benefit_id: string
   benefit_type: string
   from_mda_id: string
   other_mda_id: string
+  from_mda?: { id: string; name: string } | null
+  other_mda?: { id: string; name: string } | null
   status: BenefitFlagStatus
   reason: string
   reviewed_by: string | null

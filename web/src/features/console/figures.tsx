@@ -129,7 +129,7 @@ export function SourceSplit({ bySource, total }: { bySource: Record<string, numb
       total={total}
       parts={[
         ...rows.slice(0, 3).map(([key, value], index) => ({
-          label: key === 'manual' ? 'Typed in' : (REGISTRATION_SOURCE_LABELS[key] ?? key),
+          label: REGISTRATION_SOURCE_LABELS[key] ?? key,
           value,
           color: SOURCE_COLORS[index],
         })),

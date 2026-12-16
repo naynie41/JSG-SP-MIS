@@ -46,7 +46,7 @@ class BeneficiaryListExport
      * The list filters, read with the SAME param names the list endpoint uses
      * (`search`, `filter[...]`), plus the source/batch axes.
      *
-     * @return array{search: string, lga: ?string, ward: ?string, status: ?string, source: ?string, batch: ?string}
+     * @return array{search: string, lga: ?string, ward: ?string, gender: ?string, status: ?string, source: ?string, batch: ?string}
      */
     public function filtersFromRequest(Request $request): array
     {
@@ -54,6 +54,7 @@ class BeneficiaryListExport
             'search' => trim((string) $request->input('search', '')),
             'lga' => $this->stringOrNull($request->input('filter.lga')),
             'ward' => $this->stringOrNull($request->input('filter.ward')),
+            'gender' => $this->stringOrNull($request->input('filter.gender')),
             'status' => $this->stringOrNull($request->input('filter.status')),
             'source' => $this->stringOrNull($request->input('filter.source')),
             'batch' => $this->stringOrNull($request->input('filter.batch')),
@@ -73,6 +74,7 @@ class BeneficiaryListExport
         $search = trim((string) ($filters['search'] ?? ''));
         $lga = $this->stringOrNull($filters['lga'] ?? null);
         $ward = $this->stringOrNull($filters['ward'] ?? null);
+        $gender = $this->stringOrNull($filters['gender'] ?? null);
         $status = $this->stringOrNull($filters['status'] ?? null);
         $source = $this->stringOrNull($filters['source'] ?? null);
         $batch = $this->stringOrNull($filters['batch'] ?? null);
@@ -92,6 +94,7 @@ class BeneficiaryListExport
             })
             ->when($lga !== null, fn (Builder $q) => $q->where('lga', $lga))
             ->when($ward !== null, fn (Builder $q) => $q->where('ward', $ward))
+            ->when($gender !== null, fn (Builder $q) => $q->where('gender', $gender))
             ->when($status !== null, fn (Builder $q) => $q->where('status', $status))
             ->when($source !== null, fn (Builder $q) => $q->where('registration_source', $source))
             ->when($batch !== null, fn (Builder $q) => $q->where('import_batch_id', $batch));

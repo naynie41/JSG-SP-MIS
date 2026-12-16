@@ -318,6 +318,8 @@ export interface Household {
   id: string
   owner_mda_id: string
   head_beneficiary_id: string | null
+  /** The designated head, or the member whose role is head. */
+  head_name?: string | null
   registration_source: string
   registration_date: string
   address: string | null

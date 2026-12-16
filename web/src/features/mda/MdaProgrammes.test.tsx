@@ -7,8 +7,8 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { ToastProvider } from '@/components/Toast/ToastProvider'
 import { MdaProgrammesPage } from './MdaProgrammesPage'
 import { MdaProgrammeDetailPage } from './MdaProgrammeDetailPage'
-import { MdaOverviewPage } from './MdaOverviewPage'
 import { programmeApi, activityApi } from '@/features/programmes/api'
+import { dashboardApi } from '@/features/dashboard/api'
 
 vi.mock('@/features/programmes/api', () => ({
   programmeApi: {
@@ -34,12 +34,7 @@ vi.mock('@/features/programmes/api', () => ({
     previewImport: vi.fn(),
   },
 }))
-// The Overview is one of the two entry points into the wizard.
-vi.mock('./api', () => ({ mdaApi: { actionRequired: vi.fn().mockResolvedValue({ pending_referrals: 0, pending_service_requests: 0, mda_id: 'm1' }) } }))
-vi.mock('@/features/dashboard/api', () => ({ dashboardApi: { get: vi.fn().mockResolvedValue({ metrics: {}, scope: {}, tier: 'operational', live: false, filters: {}, filter_options: {} }), opsMetrics: vi.fn(), export: vi.fn() } }))
-vi.mock('@/features/notifications/api', () => ({
-  notificationApi: { list: vi.fn().mockResolvedValue({ items: [] }), unreadCount: vi.fn().mockResolvedValue({ unread: 0 }), markRead: vi.fn(), markAllRead: vi.fn(), preferences: vi.fn(), updatePreferences: vi.fn() },
-}))
+vi.mock('@/features/dashboard/api', () => ({ dashboardApi: { get: vi.fn(), opsMetrics: vi.fn(), export: vi.fn() } }))
 
 const perms = { value: [] as string[] }
 vi.mock('@/lib/auth/AuthProvider', () => ({
@@ -50,6 +45,7 @@ vi.mock('@/lib/auth/AuthProvider', () => ({
 }))
 
 const listProgrammes = programmeApi.list as Mock
+const getDashboard = dashboardApi.get as Mock
 const getProgramme = programmeApi.get as Mock
 const listForProgramme = activityApi.listForProgramme as Mock
 
@@ -116,7 +112,6 @@ function renderAt(path: string) {
       <ToastProvider>
         <MemoryRouter initialEntries={[path]}>
           <Routes>
-            <Route path="/mda" element={<MdaOverviewPage />} />
             <Route path="/mda/programmes" element={<MdaProgrammesPage />} />
             <Route path="/mda/programmes/:id" element={<MdaProgrammeDetailPage />} />
             <Route path="/activities/:id" element={<div>Activity detail</div>} />
@@ -133,6 +128,7 @@ describe('MDA console — Programmes', () => {
     perms.value = ['programme.view', 'activity.view', 'activity.create', 'dashboard.view', 'beneficiary.create']
     listProgrammes.mockResolvedValue({ items: [PROGRAMME], pagination: { page: 1, per_page: 100, total: 1, total_pages: 1 } })
     getProgramme.mockResolvedValue(PROGRAMME)
+    getDashboard.mockResolvedValue({ metrics: {}, min_cell_size: null })
     listForProgramme.mockResolvedValue({ items: ACTIVITIES, pagination: { page: 1, per_page: 25, total: 2, total_pages: 1 } })
   })
 
@@ -161,7 +157,7 @@ describe('MDA console — Programmes', () => {
 
     // Await the DATA, not the table — the table renders skeleton rows while loading.
     await screen.findByText('Conditional Cash Transfer')
-    const table = screen.getByRole('table', { name: /programmes your MDA delivers/i })
+    const table = screen.getByRole('table', { name: 'Programmes' })
     expect(within(table).getByText('Cash transfer')).toBeInTheDocument()
     expect(within(table).getByText('2')).toBeInTheDocument()
   })
@@ -169,13 +165,16 @@ describe('MDA console — Programmes', () => {
   /* --------------------------------------- the MDA's own programmes (§10 rev) */
 
   it('never offers to edit or archive the shared catalogue', async () => {
+    const user = userEvent.setup()
     renderAt('/mda/programmes')
     await screen.findByText('Conditional Cash Transfer')
 
     // An MDA creates programmes of its own but never touches a central entry. The
     // controls must be absent, not merely disabled.
-    expect(screen.queryByRole('button', { name: /edit programme/i })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /archive/i })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Actions for Conditional Cash Transfer' }))
+    expect(screen.getByRole('menuitem', { name: 'Open' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: /edit/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: /archive/i })).not.toBeInTheDocument()
   })
 
   it('offers no way to create a programme without the permission', async () => {
@@ -197,8 +196,8 @@ describe('MDA console — Programmes', () => {
     // The form must say what happens next: an MDA that expects to start delivering
     // immediately would otherwise find the activity form refusing its programme.
     const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByText(/belongs to your MDA alone/i)).toBeInTheDocument()
-    expect(within(dialog).getByText(/goes to the System Administrator for approval/i)).toBeInTheDocument()
+    expect(within(dialog).getByText(/Only your MDA will see it/i)).toBeInTheDocument()
+    expect(within(dialog).getByText(/once the System Administrator approves it/i)).toBeInTheDocument()
     expect(within(dialog).getByRole('button', { name: /send for approval/i })).toBeInTheDocument()
   })
 
@@ -215,19 +214,18 @@ describe('MDA console — Programmes', () => {
     // reads the decision, which is the part that matters.
     expect(within(row).getByText('Waiting for approval')).toBeInTheDocument()
     expect(within(row).getByText('Your MDA')).toBeInTheDocument()
-    expect(screen.getByText(/1 programme is waiting for approval/i)).toBeInTheDocument()
   })
 
-  it('offers no Create activity inside a programme still waiting for approval', async () => {
+  it('offers no new activity inside a programme still waiting for approval', async () => {
     getProgramme.mockResolvedValue(MINE_PENDING)
     listForProgramme.mockResolvedValue({ items: [], pagination: { page: 1, per_page: 25, total: 0, total_pages: 1 } })
     renderAt('/mda/programmes/p2')
 
-    await screen.findByText('Maternal Cash Support')
+    await screen.findByRole('heading', { name: 'Maternal Cash Support' })
     // The server refuses an activity under an unapproved programme, so a button here
     // could only produce a validation error.
-    expect(screen.queryByRole('button', { name: /create activity/i })).not.toBeInTheDocument()
-    expect(screen.getByText(/add activities once it has been approved/i)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /new activity/i })).not.toBeInTheDocument()
+    expect(screen.getByText(/add activities once the System Administrator approves/i)).toBeInTheDocument()
   })
 
   it('offers a sent-back programme back to the System Administrator', async () => {
@@ -241,24 +239,29 @@ describe('MDA console — Programmes', () => {
     renderAt('/mda/programmes')
     await screen.findByText('Widows Support')
 
-    expect(screen.getByText(/1 was sent back, with the reason on the row/i)).toBeInTheDocument()
+    expect(screen.getByText('Sent back')).toBeInTheDocument()
     expect(screen.getByText(/Name it after the benefit, not the office/i)).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: /send again/i }))
     await waitFor(() => expect(programmeApi.submit).toHaveBeenCalledWith('p3'))
   })
 
-  it('refuses the module without programme.view', async () => {
+  it('shows only activities without programme.view, and refuses with neither', async () => {
     perms.value = ['activity.view']
-    renderAt('/mda/programmes')
+    const view = renderAt('/mda/programmes')
+    expect(await screen.findByRole('tab', { name: 'Activities' })).toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: 'Programmes' })).not.toBeInTheDocument()
+    view.unmount()
 
+    perms.value = []
+    renderAt('/mda/programmes')
     expect(await screen.findByText(/do not have permission to view programmes/i)).toBeInTheDocument()
     expect(listProgrammes).not.toHaveBeenCalled()
   })
 
   /* ------------------------------------------------------- inside a programme */
 
-  it('lists this MDA’s activities with timeline, budget, target, funding and status', async () => {
+  it('lists this MDA’s activities with dates, place, target, budget and status', async () => {
     renderAt('/mda/programmes/p1')
 
     await screen.findByText('CCT Dutse Q1')
@@ -275,35 +278,39 @@ describe('MDA console — Programmes', () => {
 
     expect(within(row).getByText('500')).toBeInTheDocument()
     expect(within(row).getByText('₦2,500,000.00')).toBeInTheDocument()
-    expect(within(row).getByText('State budget')).toBeInTheDocument()
     // Title-cased like every neighbouring cell — the row used to read
     // "Cash transfer · Individual · active", mixing presentation with the raw enum.
     expect(within(row).getByText('Active')).toBeInTheDocument()
     expect(within(row).getByText('Dutse')).toBeInTheDocument()
   })
 
-  it('shows an em dash, not a zero, where an activity has no beneficiaries', async () => {
+  it('says so, instead of showing a zero, where an activity has no beneficiaries', async () => {
     renderAt('/mda/programmes/p1')
     await screen.findByText('CCT staff training')
 
     // The staff-training activity has involves_beneficiaries=false, so it has no
     // target by design — reporting 0 would read as "nobody reached".
     const row = screen.getByRole('row', { name: /CCT staff training/i })
-    expect(within(row).getByText('—')).toBeInTheDocument()
-    expect(within(row).getByText('Not scheduled')).toBeInTheDocument()
+    expect(within(row).getByText('No beneficiaries')).toBeInTheDocument()
+    expect(within(row).getByText('Not set')).toBeInTheDocument()
   })
 
-  it('rolls up only the activities it actually lists', async () => {
+  it('shows this organisation’s progress against its own target and budget', async () => {
+    getDashboard.mockResolvedValue({
+      metrics: {
+        programme_performance: [
+          { programme_id: 'other', name: 'Other', target: 9, reached: 9, budget: { allocated: 0, spent: 0 } },
+          { programme_id: 'p1', name: PROGRAMME.name, target: 500, reached: 120, budget: { allocated: 300000000, spent: 0 } },
+        ],
+      },
+      min_cell_size: null,
+    })
     renderAt('/mda/programmes/p1')
-    await screen.findByText('CCT Dutse Q1')
 
-    // Scoped to the roll-up region: the same figures also appear in the table below,
-    // and the point of this test is that the summary agrees with those rows.
-    const summary = screen.getByRole('region', { name: /your delivery under this programme/i })
-    expect(within(summary).getByText('2')).toBeInTheDocument()               // your activities
-    expect(within(summary).getByText('500')).toBeInTheDocument()             // target total
-    expect(within(summary).getByText('₦3,000,000.00')).toBeInTheDocument()   // 2.5m + 0.5m
-    expect(within(summary).getByText(/across 1 activity with beneficiaries/i)).toBeInTheDocument()
+    const reached = (await screen.findByRole('heading', { name: 'People reached' })).closest('section')!
+    expect(reached).toHaveTextContent('120')
+    expect(reached).toHaveTextContent('380')
+    expect(screen.getByRole('heading', { name: 'Value delivered' })).toBeInTheDocument()
   })
 
   /* ------------------------------------------------------- View Activity */
@@ -313,7 +320,7 @@ describe('MDA console — Programmes', () => {
     renderAt('/mda/programmes/p1')
     await screen.findByText('CCT Dutse Q1')
 
-    await user.click(screen.getAllByRole('button', { name: 'View' })[0]!)
+    await user.click(screen.getByRole('link', { name: 'CCT Dutse Q1' }))
     expect(await screen.findByText('Activity detail')).toBeInTheDocument()
   })
 
@@ -324,39 +331,24 @@ describe('MDA console — Programmes', () => {
     renderAt('/mda/programmes/p1')
     await screen.findByText('CCT Dutse Q1')
 
-    await user.click(screen.getByRole('button', { name: /create activity/i }))
+    await user.click(screen.getByRole('button', { name: 'New activity' }))
 
     // The wizard's own conditional question (FR-REG-11) is present, which is how we
     // know this is the real wizard and not a local form.
     const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByLabelText(/does this activity involve beneficiaries/i)).toBeInTheDocument()
+    expect(within(dialog).getByLabelText(/does it register or serve people/i)).toBeInTheDocument()
 
     // Pinned: the catalogue picker is shown (so the officer can see WHICH programme)
     // but locked, so an in-context create can never land under the wrong one.
-    expect(within(dialog).getByLabelText(/^programme$/i)).toBeDisabled()
+    expect(within(dialog).getByLabelText(/^programme/i)).toBeDisabled()
   })
 
-  it('is the SAME wizard component, not a re-implementation', async () => {
-    const user = userEvent.setup()
-    renderAt('/mda/programmes/p1')
-    await screen.findByText('CCT Dutse Q1')
-    await user.click(screen.getByRole('button', { name: /create activity/i }))
-
-    const dialog = await screen.findByRole('dialog')
-    // The wizard's distinctive affordances: the conditional branch (FR-REG-11), its
-    // own field set, and the catalogue picker it locks when pinned. A bespoke
-    // in-context form would have none of these.
-    expect(within(dialog).getByLabelText(/does this activity involve beneficiaries/i)).toBeInTheDocument()
-    expect(within(dialog).getByLabelText('Name of activity')).toBeInTheDocument()
-    expect(within(dialog).getByLabelText(/^programme$/i)).toBeDisabled()
-  })
-
-  it('hides Create Activity without activity.create', async () => {
+  it('hides New activity without activity.create', async () => {
     perms.value = ['programme.view', 'activity.view']
     renderAt('/mda/programmes/p1')
     await screen.findByText('CCT Dutse Q1')
 
-    expect(screen.queryByRole('button', { name: /create activity/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /new activity/i })).not.toBeInTheDocument()
   })
 
   it('does not fetch activities without activity.view', async () => {

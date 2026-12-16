@@ -14,13 +14,7 @@ import type { Household } from './types'
 import layout from '@/features/shared/formLayout.module.css'
 import styles from './registry.module.css'
 
-export interface HouseholdListPageProps {
-  /** Rendered inside a host page that owns the heading (the MDA console).
-   *  Suppresses this page's own title block so the document keeps a single h1. */
-  embedded?: boolean
-}
-
-export function HouseholdListPage({ embedded = false }: HouseholdListPageProps = {}) {
+export function HouseholdListPage() {
   const { hasPermission, user } = useAuth()
   const canView = hasPermission('household.view')
   const canEdit = hasPermission('household.edit')
@@ -48,10 +42,7 @@ export function HouseholdListPage({ embedded = false }: HouseholdListPageProps =
       header: 'Household',
       render: (h) => (
         <div className={styles.cellStack}>
-          <Link to={`/households/${h.id}`} className={styles.mono}>
-            {h.id.slice(0, 8)}…
-          </Link>
-          <span className={styles.cellSub}>{h.head_beneficiary_id ? 'Head assigned' : 'No head yet'}</span>
+          <Link to={`/households/${h.id}`}>{h.head_name ?? 'No head yet'}</Link>
         </div>
       ),
     },
@@ -76,13 +67,11 @@ export function HouseholdListPage({ embedded = false }: HouseholdListPageProps =
 
   return (
     <div>
-      <div className={embedded ? `${layout.pageHead} ${layout.pageHeadEmbedded}` : layout.pageHead}>
-        {!embedded && (
-          <div className={layout.pageTitle}>
-            <span className="eyebrow">03 · Registry</span>
-            <h1 className="t-h1">Households</h1>
-          </div>
-        )}
+      <div className={layout.pageHead}>
+        <div className={layout.pageTitle}>
+          <span className="eyebrow">03 · Registry</span>
+          <h1 className="t-h1">Households</h1>
+        </div>
       </div>
 
       <DataTable

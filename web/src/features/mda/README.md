@@ -1,10 +1,11 @@
 # MDA console
 
-The delivery workspace for an MDA: six task-based modules plus a header, serving both
-MDA roles from **one navigation**.
+The delivery workspace for an MDA: six task-based modules plus a header, on **one navigation**.
 
-**It is a composition layer, not a module.** Every module arranges screens that already
-exist in their source feature and drives existing endpoints. The console owns no registry
+**It is a composition layer, not a module.** Every page arranges the lists, forms and hooks of
+their source features and drives existing endpoints. The look comes from `components/Console`
+(page, tabs, tables, filters, empty states) and `features/console` (charts, overview, record
+pages), shared with the administration console. The console owns no registry
 logic, no report engine, no matching engine and no notification path. The one endpoint it
 genuinely adds is `GET /mda/action-required` — the live "awaiting me" counters, which no
 other feature provides (see [Why one new endpoint](#why-one-new-endpoint)).
@@ -29,13 +30,13 @@ so it can see who belongs to it, and nothing more.
 
 | # | Module | Composes | Source phase |
 | --- | --- | --- | --- |
-| 1 | **Overview** | Phase 6 `/dashboard` aggregation (MDA-scoped) for KPIs; `GET /mda/action-required` for the live queue; Phase 5 notification feed for recent activity; Quick Actions that navigate into existing flows | Phase 6 + Phase 5 |
-| 2 | **Programmes** | `useProgrammes` with server-side `filter[participating]`; `ActivityFormModal` — the same conditional wizard `/activities` uses | Phase 4 (§10 — central catalogue + the MDA’s own, approved centrally) |
-| 3 | **Beneficiaries** | `BeneficiaryListPage`, `HouseholdListPage`, `ImportListPage` — all `embedded` | Phase 2 (FR-REG) + Phase 3 screening |
-| 4 | **Service Delivery** | `RecordBenefitPage` (§8.3), `DeliveriesTab` / `AggregateTab` / `FlagsTab` from `BenefitLedgerPage`, `BenefitsPanel`, `ReferralTable` both directions, `ServiceRequestsPage` | Phase 4 benefits + Phase 5 referrals + Phase 2/3 request-to-serve |
-| 5 | **Duplicate Resolution** | `ResolveRowControls` (the FR-DUP-09 gate lives there, not here), `MatchComparison`, `MatchRevealPanel`, `MatchStrengthBand`, `DuplicateSearchPage` | Phase 3 (FR-DUP) |
-| 6 | **Reports** | `ReportPanels` — the shared builder / catalogue / schedules / runs the admin console also composes — over the Phase 6 ad-hoc engine, plus the beneficiary list export | Phase 6 (FR-RPT-03/04) |
-| — | **Settings** (gear, not a nav link) | `/auth/me`, `/auth/password`, `/auth/mfa/disable`, `/notifications/preferences` | Phase 1 auth + Phase 5 notifier |
+| 1 | **Overview** | Phase 6 `/dashboard` aggregation (MDA-scoped) for the figures; `GET /mda/action-required`, the duplicate queue, unfinished uploads and open benefit flags for **Needs attention**; Phase 5 notification feed for recent activity; a **New** menu that opens the existing forms (`?new=1`) | Phase 6 + Phase 5 |
+| 2 | **Programmes** | `useAllProgrammes` (the server returns the assigned catalogue), `ActivityTable`, `ProgrammeFormModal`, and `ActivityFormModal` — the same wizard `/activities` uses | Phase 4 (§10 — central catalogue + the MDA’s own, approved centrally) |
+| 3 | **Beneficiaries** | People, Households and Uploads over the registry hooks; `UploadModal`, `EditBeneficiaryModal`. Records and uploads open at `/beneficiaries/:id`, `/households/:id` and `/imports/:id`, which other roles share | Phase 2 (FR-REG) + Phase 3 screening |
+| 4 | **Service delivery** | `DeliveryList` and `DoubleBenefits` from `BenefitLedgerPage`, `ReferralList`, `GrievanceList`, `ServiceRequestList` — each also the body of its own page | Phase 4 benefits + Phase 5 referrals + Phase 2/3 request-to-serve |
+| 5 | **Duplicates** | `MatchDialog`, which holds `ResolveRowControls` (the FR-DUP-09 gate lives there, not here); `useDecideMatches` for many rows at once; `PersonCheck`; `DuplicateProgress` | Phase 3 (FR-DUP) |
+| 6 | **Reports** | `MdaReportsDashboard`, the monthly project report, `ReportBuilderPanel` and `ReportHistory` over the Phase 6 engine. Summaries only: the list of people is exported from Beneficiaries | Phase 6 (FR-RPT-03/04) |
+| — | **Settings** (gear, not a nav link) | `/auth/me`, `ChangePasswordPanel` (`/auth/password`), `/notifications/preferences` | Phase 1 auth + Phase 5 notifier |
 | — | **Notifications** (header bell) | Phase 5 `Notifier`; role-aware deep-links via `linkFor` | Phase 5 (FR-NOT-01) |
 
 ## One role, and why the rail is still permission-gated
@@ -58,15 +59,14 @@ PRD §6.6, FR-UAM-08) both work in this console. A partner's staff hold the same
 feature branches on it.
 
 What does differ is **wording**, and it comes from one place: `workspaceIdentity.ts` reads
-the signed-in user's organisation type and returns the workspace name, the role label and
-the noun for "your …". Screens ask it instead of writing "MDA", so a partner reads *Partner
-workspace / Partner Admin / scoped to your organisation* while a ministry sees exactly what
-it always saw.
+the signed-in user's organisation type and returns the role label and the noun
+for "your …". Screens ask it instead of writing "MDA", so a partner reads *Partner Admin*
+and *your organisation* while a ministry reads *your MDA*.
 
 Three rules when adding copy here:
 
 - **Never hard-code "MDA"** for the signed-in user's own organisation — use `identity.org`
-  / `identity.orgLabel` / `identity.orgPossessive`.
+  or `identity.orgLabel`.
 - **Say "agency" for a third party.** "Another MDA referred a beneficiary to you" is wrong
   once the other party can be an NGO.
 - **This is display only.** The role key and permissions are untouched; the partner role
@@ -86,14 +86,19 @@ Pinned by `MdaRoleMatrixTest` (server) and `MdaGating.test.tsx` (UI).
   activity-bound upload, which is what lets every record carry provenance and be screened
   (Decisions §9, FR-REG-10).
 - **One flow, multiple entry points.** Create Activity opens the same
-  `ActivityFormModal` from Quick Actions and from a programme; a file reaches the same
+  `ActivityFormModal` from the New menu and from a programme; a file reaches the same
   `ParseImportBatch` → screening → `ImportCommitter` pipeline whether it arrives inline in
-  the wizard (`/activity-imports`) or through the Import Center
+  the wizard (`/activity-imports`) or through Uploads
   (`/beneficiaries/imports`). Proven by `OnePipelineTest`.
 - **Adjudication is probable-only.** An exact identifier match is a settled duplicate:
   discard-or-serve only, never a same-person question. The rule lives in
   `ResolveRowControls` and is enforced server-side with `ADJUDICATION_NOT_ALLOWED`
-  (FR-DUP-09).
+  (FR-DUP-09). For the same reason many rows can be served at once only when every one is an
+  exact match; possible matches can only be discarded together.
+- **Names, not IDs.** A person, household or organisation the reader cannot see is worded
+  ("Name not available"), never shown as a record ID.
+- **A failed count is not a zero.** Needs attention says it could not load rather than that
+  nothing is waiting.
 - **Ownership never transfers.** A referral routes a need; an accepted request-to-serve
   opens read access. Both leave `owner_mda_id` untouched (FR-OWN-02).
 - **The state catalogue is never edited here.** It is state-wide and unowned, and an MDA

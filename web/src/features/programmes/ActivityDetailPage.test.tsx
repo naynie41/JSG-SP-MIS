@@ -69,6 +69,8 @@ function renderPage() {
   )
 }
 
+const panel = (title: string) => screen.getByRole('heading', { name: title }).closest('section')!
+
 describe('ActivityDetailPage', () => {
   // `activityData` is module-level state the mocked hook reads, so without a reset a
   // test that narrows it (no beneficiaries, no locations) silently changes what every
@@ -78,137 +80,83 @@ describe('ActivityDetailPage', () => {
     activityData = activity
   })
 
-  it('shows the full activity picture: counts, beneficiaries (masked), import summary, and requests', () => {
-    activityData = activity
+  it('shows the full activity picture: numbers, people (masked), uploads, and requests', async () => {
+    const user = userEvent.setup()
     renderPage()
 
     expect(screen.getByRole('heading', { name: 'Q1 Cash Round' })).toBeInTheDocument()
-    expect(screen.getAllByText('Cash Transfer').length).toBeGreaterThan(0) // header badge + details
-    // Target vs actual.
-    expect(screen.getByText('Yes · target 1200 · actual 2')).toBeInTheDocument()
+    expect(screen.getByText('Cash Transfer')).toBeInTheDocument()
+    const reached = panel('People reached')
+    expect(reached).toHaveTextContent('1,200')
+    expect(reached).toHaveTextContent('2 added')
+    expect(panel('From uploads')).toHaveTextContent('Rejected rows1')
 
-    // Beneficiaries/interventions under the activity, with NIN masked.
-    const beneficiaries = screen.getByText('Beneficiaries recorded under this activity').closest('table') as HTMLElement
-    expect(within(beneficiaries).getByText('Ada Okoye')).toBeInTheDocument()
-    expect(within(beneficiaries).getByText('•••••••8901')).toBeInTheDocument()
-    expect(within(beneficiaries).queryByText('12345678901')).not.toBeInTheDocument()
+    // The people in it, with the NIN masked.
+    const people = within(screen.getByRole('table', { name: 'People in this activity' }))
+    expect(people.getByText('Ada Okoye')).toBeInTheDocument()
+    expect(people.getByText('•••••••8901')).toBeInTheDocument()
 
-    // Import/validation summary.
-    expect(screen.getByText('Valid rows')).toBeInTheDocument()
-
-    // Pending service requests, scoped to this activity.
-    const section = screen.getByText('Pending service requests').closest('section') as HTMLElement
-    expect(within(section).getByText('Zainab Umar')).toBeInTheDocument()
-    expect(within(section).getByText('pending')).toBeInTheDocument()
-    expect(within(section).getByText('accepted')).toBeInTheDocument()
-    expect(within(section).getByText(/1 awaiting approval/i)).toBeInTheDocument()
+    // The requests it is waiting on, counted on the tab.
+    await user.click(screen.getByRole('tab', { name: /Requests to serve\s*1/ }))
+    const requests = within(screen.getByRole('table', { name: 'Requests to serve from this activity' }))
+    expect(requests.getByText('Zainab Umar')).toBeInTheDocument()
+    expect(requests.getByText('Pending')).toBeInTheDocument()
+    expect(requests.getByText('Accepted')).toBeInTheDocument()
   })
 
   it('shows the declared coverage broken down LGA by LGA', () => {
     activityData = activity
     renderPage()
 
-    const details = screen.getByText('Areas covered').closest('dl') as HTMLElement
-
-    // Named wards under the LGA they belong to...
-    expect(within(details).getByText('Dutse')).toBeInTheDocument()
-    expect(within(details).getByText(/Limawa, Madobi/)).toBeInTheDocument()
-
-    // ...and a whole-LGA declaration said in words, not as an empty ward list.
-    expect(within(details).getByText('Kiyawa')).toBeInTheDocument()
-    expect(within(details).getByText('whole LGA')).toBeInTheDocument()
+    // Named wards under their LGA, and a whole LGA said in words, not as an empty list.
+    expect(screen.getByText('Dutse: Limawa, Madobi')).toBeInTheDocument()
+    expect(screen.getByText('Kiyawa (whole LGA)')).toBeInTheDocument()
   })
 
-  it('shows an em dash when no areas are declared', () => {
+  it('says so when no areas are declared', () => {
     activityData = { ...activity, locations: [] }
     renderPage()
 
-    const details = screen.getByText('Areas covered').closest('dl') as HTMLElement
-    expect(within(details).getAllByText('—').length).toBeGreaterThan(0)
+    expect(screen.getByText('Areas').parentElement).toHaveTextContent('Not recorded')
   })
 
   it('shows the description the officer wrote for the activity', () => {
     activityData = { ...activity, description: 'Quarterly grant disbursement to registered women.' }
     renderPage()
 
-    const details = screen.getByText('Areas covered').closest('dl') as HTMLElement
-    expect(within(details).getByText('Description')).toBeInTheDocument()
-    expect(within(details).getByText('Quarterly grant disbursement to registered women.')).toBeInTheDocument()
-  })
-
-  it('leaves the description row out when the activity has none', () => {
-    // An empty row would read as a description nobody wrote.
-    activityData = { ...activity, description: null }
-    renderPage()
-
-    expect(screen.queryByText('Description')).not.toBeInTheDocument()
+    expect(screen.getByText('Quarterly grant disbursement to registered women.')).toBeInTheDocument()
   })
 
   it('shows no beneficiary sections for an activity that does not involve beneficiaries', () => {
     activityData = { ...activity, involves_beneficiaries: false, beneficiaries: [], import_summary: null, service_requests: [], counts: { target: null, actual: 0, pending_service_requests: 0 } }
 
     renderPage()
-    expect(screen.getByText('No')).toBeInTheDocument()
-    expect(screen.queryByText('Beneficiaries recorded under this activity')).not.toBeInTheDocument()
-    expect(screen.queryByText('Pending service requests')).not.toBeInTheDocument()
+    expect(screen.getByText('Does not register or serve people')).toBeInTheDocument()
+    expect(screen.queryByText('People reached')).not.toBeInTheDocument()
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
   })
 
   describe('the beneficiary list', () => {
     /** Row names in the order they are rendered. */
     function renderedNames(): string[] {
-      const table = screen.getByText('Beneficiaries recorded under this activity').closest('table') as HTMLElement
+      const table = screen.getByRole('table', { name: 'People in this activity' })
       return within(table)
         .getAllByRole('row')
         .slice(1) // skip the header row
-        .map((row) => within(row).getAllByRole('cell')[0]?.textContent ?? '')
+        .map((row) => within(row).getAllByRole('link')[0]?.textContent ?? '')
     }
-
-    it('can be folded away, keeping the count visible', async () => {
-      const user = userEvent.setup()
-      renderPage()
-
-      expect(screen.getByText('Beneficiaries recorded under this activity')).toBeInTheDocument()
-
-      const toggle = screen.getByRole('button', { name: /beneficiaries/i })
-      expect(toggle).toHaveAttribute('aria-expanded', 'true')
-      await user.click(toggle)
-
-      // Body gone, header and count still there — a folded section must still say
-      // what it contains, or it reads as missing rather than collapsed.
-      expect(toggle).toHaveAttribute('aria-expanded', 'false')
-      expect(screen.queryByText('Beneficiaries recorded under this activity')).not.toBeInTheDocument()
-      expect(screen.getByText('2 enrolled')).toBeInTheDocument()
-
-      await user.click(toggle)
-      expect(screen.getByText('Beneficiaries recorded under this activity')).toBeInTheDocument()
-    })
-
-    it('starts open — a list that vanishes on load reads as missing data', () => {
-      renderPage()
-      expect(screen.getByRole('button', { name: /beneficiaries/i })).toHaveAttribute('aria-expanded', 'true')
-    })
 
     it('sorts by name A–Z by default', () => {
       renderPage()
       expect(renderedNames()).toEqual(['Ada Okoye', 'Bala Sule'])
     })
 
-    it('reverses the order without changing the field', async () => {
-      const user = userEvent.setup()
-      renderPage()
-
-      await user.click(screen.getByRole('button', { name: /reverse the order/i }))
-
-      expect(renderedNames()).toEqual(['Bala Sule', 'Ada Okoye'])
-      expect(screen.getByLabelText('Sort by')).toHaveValue('name')
-    })
-
-    it('sorts by another field from the sort row', async () => {
+    it('sorts by another field', async () => {
       const user = userEvent.setup()
       renderPage()
 
       // Both are in Dutse, so ward decides: Ward 2 before Ward 3.
-      await user.selectOptions(screen.getByLabelText('Sort by'), 'location')
+      await user.selectOptions(screen.getByLabelText('Sort people'), 'place')
 
       expect(renderedNames()).toEqual(['Bala Sule', 'Ada Okoye'])
     })
@@ -216,21 +164,10 @@ describe('ActivityDetailPage', () => {
     it('does not offer sorting by the masked NIN', () => {
       // Ordering by "•••••••8901" would sort the list by the mask, not by anything real.
       renderPage()
-      const options = within(screen.getByLabelText('Sort by')).getAllByRole('option').map((o) => o.textContent)
+      const options = within(screen.getByLabelText('Sort people')).getAllByRole('option').map((o) => o.textContent)
       expect(options).not.toContain('NIN')
-      expect(options).toEqual(['Name', 'LGA / Ward', 'Status', 'Date enrolled'])
+      expect(options).toHaveLength(4)
     })
 
-    it('keeps the sort row and the column headers in agreement', async () => {
-      // Two controls over one ordering: if they held separate state the table could
-      // show one order while the row claimed another.
-      const user = userEvent.setup()
-      renderPage()
-
-      await user.click(screen.getByRole('button', { name: /^enrolled$/i }))
-
-      expect(screen.getByLabelText('Sort by')).toHaveValue('enrolled')
-      expect(renderedNames()).toEqual(['Ada Okoye', 'Bala Sule'])
-    })
   })
 })

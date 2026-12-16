@@ -45,6 +45,27 @@ interface ListTableProps<T> {
   server?: ServerPage
 }
 
+export function SearchBox({
+  label,
+  value,
+  onChange,
+}: {
+  label: string
+  value: string
+  onChange: (value: string) => void
+}) {
+  return (
+    <input
+      type="search"
+      className={cn(styles.control, styles.search)}
+      placeholder={label}
+      aria-label={label}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+    />
+  )
+}
+
 /**
  * The console's list: search, filters, table, paging, and the two empty states a list
  * has ("nothing yet" and "no matches"). Filters rows in the browser unless `server` says
@@ -101,14 +122,11 @@ export function ListTable<T>({
       {(toolbar || search || filters.length > 0) && (
         <div className={styles.filters}>
           {search && (
-            <input
-              type="search"
-              className={cn(styles.control, styles.search)}
-              placeholder={search.label}
-              aria-label={search.label}
+            <SearchBox
+              label={search.label}
               value={query}
-              onChange={(event) => {
-                setQuery(event.target.value)
+              onChange={(value) => {
+                setQuery(value)
                 setLocalPage(1)
               }}
             />

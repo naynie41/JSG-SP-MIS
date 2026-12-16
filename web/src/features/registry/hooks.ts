@@ -33,7 +33,7 @@ export function useUpdateBeneficiary() {
     onSuccess: (beneficiary) => {
       qc.invalidateQueries({ queryKey: ['beneficiaries'] })
       qc.invalidateQueries({ queryKey: ['beneficiary', beneficiary.id] })
-      toast.success('Beneficiary updated', beneficiary.full_name)
+      toast.success('Person updated', beneficiary.full_name)
     },
   })
 }
@@ -55,9 +55,7 @@ export function useRecordConsent() {
       qc.invalidateQueries({ queryKey: ['data-sharing'] })
       toast.success(
         input.status === 'granted' ? 'Consent recorded' : 'Consent withdrawn',
-        input.status === 'granted'
-          ? 'Cross-MDA sharing may now proceed where a grant exists.'
-          : 'Any cross-MDA grant on this record is now suspended.',
+        input.status === 'granted' ? undefined : 'Other agencies can no longer open this record',
       )
     },
   })
@@ -96,10 +94,8 @@ export function useRevokeGrant(beneficiaryId: string) {
       // The server is idempotent: a second revoke succeeds without changing anything,
       // and saying "revoked" again would misreport what happened.
       toast.success(
-        result.revoked ? 'Access withdrawn' : 'Already withdrawn',
-        result.revoked
-          ? 'That MDA can no longer read this record. Deliveries already recorded are unaffected.'
-          : 'This access had already been withdrawn. Nothing changed.',
+        result.revoked ? 'Access ended' : 'Access had already ended',
+        result.revoked ? 'They can no longer open this record' : undefined,
       )
     },
   })
@@ -112,7 +108,7 @@ export function useDeleteBeneficiary() {
     mutationFn: (id: string) => beneficiaryApi.remove(id),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['beneficiaries'] })
-      toast.success('Beneficiary deleted')
+      toast.success('Person deleted')
     },
     onError: () => toast.error('Delete failed', 'Please try again.'),
   })
@@ -174,7 +170,7 @@ export function useMoveMember(householdId: string) {
       householdApi.moveMember(householdId, input),
     onSuccess: () => {
       refresh()
-      toast.success('Member moved', 'Previous membership closed. History retained.')
+      toast.success('Member moved')
     },
   })
 }
@@ -199,7 +195,7 @@ export function useDesignateHead(householdId: string) {
     mutationFn: (beneficiaryId: string) => householdApi.designateHead(householdId, beneficiaryId),
     onSuccess: () => {
       refresh()
-      toast.success('Head designated')
+      toast.success('Household head changed')
     },
   })
 }
@@ -260,7 +256,7 @@ export function useConfirmMapping(batchId: string) {
       // The queue is a second view of the same rows; a decision has to move both.
       qc.invalidateQueries({ queryKey: ['duplicates'] })
       qc.invalidateQueries({ queryKey: ['imports'] })
-      toast.success('Mapping confirmed', 'Validating and checking for duplicates…')
+      toast.success('Columns saved')
     },
   })
 }
@@ -296,7 +292,7 @@ export function useUploadImport() {
     }) => importApi.upload(file, programmeId, activityId, source),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['imports'] })
-      toast.success('File uploaded', 'Parsing and validating…')
+      toast.success('File uploaded')
     },
   })
 }
@@ -310,7 +306,7 @@ export function useConfirmImport() {
       qc.invalidateQueries({ queryKey: ['import', batch.id] })
       qc.invalidateQueries({ queryKey: ['imports'] })
       qc.invalidateQueries({ queryKey: ['beneficiaries'] })
-      toast.success('Import confirmed', 'Only new rows are committed. Linked rows raise a Service Request.')
+      toast.success('Saving people')
     },
   })
 }
@@ -343,7 +339,7 @@ export function useConfirmActivityImport() {
       qc.invalidateQueries({ queryKey: ['imports'] })
       qc.invalidateQueries({ queryKey: ['activities'] })
       qc.invalidateQueries({ queryKey: ['beneficiaries'] })
-      toast.success('Activity created', `New beneficiaries recorded under "${result.activity.name}"; served duplicates raised Service Requests.`)
+      toast.success('Activity created', result.activity.name)
     },
   })
 }
@@ -367,10 +363,7 @@ export function useResolveRow(batchId: string, options?: { silent?: boolean }) {
       // The queue is a second view of the same rows; a decision has to move both.
       qc.invalidateQueries({ queryKey: ['duplicates'] })
       if (silent) return
-      toast.success(
-        `Row ${variables.rowNumber} decided`,
-        `${RESOLUTION_LABELS[variables.input.resolution]} — recorded in the audit log.`,
-      )
+      toast.success(`Row ${variables.rowNumber} decided`, RESOLUTION_LABELS[variables.input.resolution])
     },
   })
 }
@@ -424,7 +417,7 @@ export function useRaiseServiceRequest() {
     mutationFn: (input: { beneficiary_id: string; reason?: string }) => serviceRequestApi.raise(input),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['service-requests'] })
-      toast.success('Service Request sent', 'Routed to the owning MDA for approval.')
+      toast.success('Request sent')
     },
   })
 }
@@ -461,7 +454,7 @@ export function useDecideServiceRequest(options?: { silent?: boolean }) {
       // work that is already done.
       qc.invalidateQueries({ queryKey: ['mda-action-required'] })
       if (silent) return
-      toast.success(request.status === 'accepted' ? 'Service Request accepted' : 'Service Request declined')
+      toast.success(request.status === 'accepted' ? 'Request accepted' : 'Request declined')
     },
   })
 }

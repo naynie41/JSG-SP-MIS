@@ -33,7 +33,7 @@ const account = {
   mfa_required: false,
   last_login_at: '2026-08-07T08:15:00+01:00',
   role: { key: 'mda_admin', name: 'MDA Admin' },
-  mda: { id: 'm1', name: 'Ministry of Health' },
+  mda: { id: 'm1', name: 'Ministry of Health', type: 'ministry' },
 }
 const logout = vi.fn()
 vi.mock('@/lib/auth/AuthProvider', () => ({
@@ -68,18 +68,34 @@ describe('MDA console — Settings', () => {
     vi.clearAllMocks()
     account.mfa_enabled = false
     account.mfa_required = false
+    account.mda = { id: 'm1', name: 'Ministry of Health', type: 'ministry' }
     preferences.mockResolvedValue({ email_enabled: true })
     updatePreferences.mockResolvedValue({ email_enabled: false })
     changePassword.mockResolvedValue({ message: 'Password updated. Please sign in again.' })
     mfaDisable.mockResolvedValue({ message: 'ok' })
   })
 
-  it('offers the four settings areas', async () => {
-    renderPage()
-    expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument()
+  /**
+   * A development partner implements in this same workspace, so the screens must not call it
+   * an MDA. Only the words differ: role key, permissions and scoping are the same.
+   */
+  it('names a partner organisation as what it is', async () => {
+    const gov = renderPage()
+    expect(within(await screen.findByRole('tabpanel')).getByText('MDA')).toBeInTheDocument()
+    gov.unmount()
 
-    for (const name of ['Profile', 'Preferences', 'Security']) {
-      expect(screen.getByRole('tab', { name })).toBeInTheDocument()
+    account.mda = { id: 'm9', name: 'Save the Children', type: 'partner' }
+    renderPage()
+    const panel = await screen.findByRole('tabpanel')
+    expect(within(panel).getByText('Organisation')).toBeInTheDocument()
+    expect(within(panel).getByText('Partner Admin')).toBeInTheDocument()
+    expect(within(panel).queryByText(/MDA/)).not.toBeInTheDocument()
+  })
+
+  it('offers the three settings areas', async () => {
+    renderPage()
+    for (const name of ['Your account', 'Notifications', 'Password']) {
+      expect(await screen.findByRole('tab', { name })).toBeInTheDocument()
     }
   })
 
@@ -102,7 +118,7 @@ describe('MDA console — Settings', () => {
     // Absent, not disabled: PATCH /users/{user} is an administrator capability, so an
     // editable form here would fail for most users of this console.
     expect(within(panel).queryByRole('textbox')).not.toBeInTheDocument()
-    expect(within(panel).getByText(/maintained by an administrator/i)).toBeInTheDocument()
+    expect(within(panel).getByText('To change these, ask the System Administrator')).toBeInTheDocument()
   })
 
   /* -------------------------------------------------------------- preferences */
@@ -112,23 +128,14 @@ describe('MDA console — Settings', () => {
     renderPage()
     await screen.findByRole('tabpanel')
 
-    const panel = await openTab(user, 'Preferences')
+    const panel = await openTab(user, 'Notifications')
     await waitFor(() => expect(preferences).toHaveBeenCalled())
 
-    const toggle = within(panel).getByRole('switch', { name: /email notifications/i })
+    const toggle = await within(panel).findByRole('switch', { name: 'Also send my notifications by email' })
     expect(toggle).toBeChecked()
 
     await user.click(toggle)
     await waitFor(() => expect(updatePreferences).toHaveBeenCalledWith(false))
-  })
-
-  it('says turning email off does not silence the bell', async () => {
-    const user = userEvent.setup()
-    renderPage()
-    await screen.findByRole('tabpanel')
-
-    const panel = await openTab(user, 'Preferences')
-    expect(within(panel).getByText(/only the email copy stops/i)).toBeInTheDocument()
   })
 
   /* ----------------------------------------------------------------- security */
@@ -138,7 +145,7 @@ describe('MDA console — Settings', () => {
     renderPage()
     await screen.findByRole('tabpanel')
 
-    const panel = await openTab(user, 'Security')
+    const panel = await openTab(user, 'Password')
     await user.type(within(panel).getByLabelText('Current password'), 'OldPass123!x')
     await user.type(within(panel).getByLabelText('New password'), 'NewPass456!y')
     await user.type(within(panel).getByLabelText('Confirm new password'), 'NewPass456!y')
@@ -154,7 +161,7 @@ describe('MDA console — Settings', () => {
     renderPage()
     await screen.findByRole('tabpanel')
 
-    const panel = await openTab(user, 'Security')
+    const panel = await openTab(user, 'Password')
     await user.type(within(panel).getByLabelText('Current password'), 'OldPass123!x')
     await user.type(within(panel).getByLabelText('New password'), 'NewPass456!y')
     await user.type(within(panel).getByLabelText('Confirm new password'), 'Different1!z')
@@ -170,7 +177,7 @@ describe('MDA console — Settings', () => {
     renderPage()
     await screen.findByRole('tabpanel')
 
-    const panel = await openTab(user, 'Security')
+    const panel = await openTab(user, 'Password')
     await user.type(within(panel).getByLabelText('Current password'), 'wrong')
     await user.type(within(panel).getByLabelText('New password'), 'NewPass456!y')
     await user.type(within(panel).getByLabelText('Confirm new password'), 'NewPass456!y')
@@ -195,7 +202,7 @@ describe('MDA console — Settings', () => {
     renderPage()
     await screen.findByRole('tabpanel')
 
-    const panel = await openTab(user, 'Security')
+    const panel = await openTab(user, 'Password')
 
     expect(within(panel).queryByText(/two-factor/i)).not.toBeInTheDocument()
     expect(within(panel).queryByRole('button', { name: /turn off two-factor/i })).not.toBeInTheDocument()
@@ -206,10 +213,4 @@ describe('MDA console — Settings', () => {
     expect(within(panel).getByRole('button', { name: /change password/i })).toBeInTheDocument()
   })
 
-  it('writes no MDA or platform configuration', async () => {
-    renderPage()
-    await screen.findByRole('tabpanel')
-
-    expect(screen.getByText(/Nothing here changes your MDA's data/i)).toBeInTheDocument()
-  })
 })

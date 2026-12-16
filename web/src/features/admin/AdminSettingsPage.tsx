@@ -4,12 +4,13 @@ import { Button } from '@/components/Button/Button'
 import { LoadError, Loading, Page, Panel } from '@/components/Console'
 import { TextField } from '@/components/Field/TextField'
 import { TextareaField } from '@/components/Field/TextareaField'
-import { ChangePasswordPanel } from '@/features/mda/MdaSettingsPage'
+import { ChangePasswordPanel } from '@/features/auth/ChangePasswordPanel'
+import { Pairs } from '@/features/console/Detail'
 import { sentence } from '@/lib/utils/text'
 import { AdminAuditPanel } from './AdminAuditPanel'
 import { useAdminSettings, useBroadcast } from './hooks'
 import type { AdminSettings, SettingRow } from './types'
-import styles from './console.module.css'
+import styles from '@/features/console/console.module.css'
 
 /** Plain wording for the values the server reports, by the key that sets each one. */
 const LABELS: Record<string, string> = {
@@ -45,14 +46,6 @@ function show({ value, source }: SettingRow): string {
   if (value === 'Enabled') return 'On'
   if (value === 'Disabled') return 'Off'
   return value
-}
-
-function Pairs({ items }: { items: [string, ReactNode][] }) {
-  return (
-    <dl className={styles.pairs}>
-      {items.flatMap(([label, value]) => [<dt key={label}>{label}</dt>, <dd key={`${label} value`}>{value}</dd>])}
-    </dl>
-  )
 }
 
 /** The server sends a dash for a value this deployment does not set; there is nothing to show. */

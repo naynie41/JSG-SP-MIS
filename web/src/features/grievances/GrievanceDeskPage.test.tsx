@@ -37,7 +37,7 @@ describe('GrievanceDeskPage (queue + logging)', () => {
     list.mockResolvedValue({
       items: [
         {
-          id: 'g-1', handling_mda_id: 'mda-1', beneficiary_id: 'ben-123', category: 'payment', channel: 'walk_in',
+          id: 'g-1', handling_mda_id: 'mda-1', beneficiary_id: 'ben-123', beneficiary_name: 'Amina Bello', category: 'payment', channel: 'walk_in',
           description: 'No payment', status: 'open', assignee_user_id: null, resolution_notes: null, submitted_by: 'u-1',
           escalation_level: 2, sla_breached_at: '2026-07-06T00:00:00Z',
           timeline: { created_at: '2026-07-01T00:00:00Z', assigned_at: null, started_at: null, resolved_at: null, closed_at: null },
@@ -47,12 +47,12 @@ describe('GrievanceDeskPage (queue + logging)', () => {
 
     renderDesk(<GrievanceDeskPage />)
 
-    // Wait for the row itself (its reference is unique — "Payment"/"Open" also
-    // appear in the filter dropdowns).
-    const row = (await screen.findByText('#g-1')).closest('tr')!
-    // Overdue/escalation indicator (FR-GRM-03) — flagged at escalation level 2.
-    expect(row.textContent).toMatch(/Overdue/)
-    expect(row.textContent).toMatch(/L2/)
+    // The person is named, never shown as an id.
+    const row = (await screen.findByText('Amina Bello')).closest('tr')!
+    expect(row).toHaveTextContent('No payment')
+    expect(row).toHaveTextContent('Open')
+    // Past its time limit (FR-GRM-03).
+    expect(row).toHaveTextContent('Overdue')
   })
 
   it('logs a new grievance on behalf of a beneficiary', async () => {
@@ -61,17 +61,12 @@ describe('GrievanceDeskPage (queue + logging)', () => {
     const user = userEvent.setup()
 
     renderDesk(<GrievanceDeskPage />)
-    await screen.findByRole('heading', { name: 'Grievance desk' })
+    await user.click((await screen.findAllByRole('button', { name: 'Log grievance' }))[0]!)
+    expect(await screen.findByRole('dialog', { name: 'Log grievance' })).toBeInTheDocument()
 
-    // Open the log dialog (header action).
-    await user.click(screen.getByRole('button', { name: 'Log grievance' }))
-    expect(await screen.findByRole('dialog', { name: 'Log a grievance' })).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('What happened'), { target: { value: 'Did not receive cash transfer' } })
 
-    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Did not receive cash transfer' } })
-
-    // Submit (the footer button, second in DOM order after the header one).
-    const submits = screen.getAllByRole('button', { name: 'Log grievance' })
-    await user.click(submits[submits.length - 1]!)
+    await user.click(screen.getByRole('button', { name: 'Save grievance' }))
 
     await waitFor(() =>
       expect(create).toHaveBeenCalledWith({

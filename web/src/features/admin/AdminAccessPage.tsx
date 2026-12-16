@@ -9,11 +9,11 @@ import { formatDateTime, formatDay } from '@/lib/utils/datetime'
 import { groupBy } from '@/lib/utils/groupBy'
 import { AdminRolesPanel } from './AdminRolesPanel'
 import { auditAction } from './auditActions'
-import { ChartPanel, COLOR, Columns, Stacked } from './charts'
+import { ChartPanel, COLOR, Columns, Stacked } from '@/features/console/charts'
 import { useLoginActivity } from './hooks'
 import type { LoginActivity, LoginActivityEntry } from './types'
-import { useStartNew } from './useStartNew'
-import styles from './console.module.css'
+import { useStartNew } from '@/features/console/useStartNew'
+import styles from '@/features/console/console.module.css'
 
 const OUTCOME = {
   success: { label: 'Success', variant: 'success' },

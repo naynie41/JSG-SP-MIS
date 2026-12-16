@@ -17,9 +17,9 @@ import { useAuth } from '@/lib/auth/AuthProvider'
 import { groupBy } from '@/lib/utils/groupBy'
 import { sentence } from '@/lib/utils/text'
 import { AdminAssignmentsPanel } from './AdminAssignmentsPanel'
-import { BarPanel, ChartPanel, Columns } from './charts'
-import { useStartNew } from './useStartNew'
-import styles from './console.module.css'
+import { BarPanel, ChartPanel, Columns } from '@/features/console/charts'
+import { useStartNew } from '@/features/console/useStartNew'
+import styles from '@/features/console/console.module.css'
 
 const count = (value: number) => value.toLocaleString()
 

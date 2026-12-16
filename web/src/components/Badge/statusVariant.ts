@@ -42,6 +42,10 @@ export const STATUS_VARIANTS: Record<string, BadgeVariant> = {
   'programme.active': 'success',
   'programme.closed': 'warning',
   'programme.archived': 'neutral',
+  'activity.draft': 'neutral',
+  'activity.active': 'success',
+  'activity.completed': 'info',
+  'activity.archived': 'neutral',
 
   // Whether a programme an MDA created has been cleared for use (§10, revised).
   // Separate from the lifecycle above: a programme can be "active" and still be
@@ -61,7 +65,7 @@ export const STATUS_VARIANTS: Record<string, BadgeVariant> = {
   'enrollment.graduated': 'info',
 
   // Benefit ledger status (FR-BEN-02)
-  'benefit.recorded': 'info',
+  'benefit.recorded': 'warning',
   'benefit.verified': 'success',
   'benefit.reversed': 'neutral',
 
@@ -71,7 +75,7 @@ export const STATUS_VARIANTS: Record<string, BadgeVariant> = {
   'flag.dismissed': 'neutral',
 
   // Referral lifecycle
-  'referral.created': 'neutral',
+  'referral.created': 'warning',
   'referral.accepted': 'info',
   'referral.more_info_requested': 'warning',
   'referral.in_progress': 'accent',
@@ -80,7 +84,7 @@ export const STATUS_VARIANTS: Record<string, BadgeVariant> = {
   'referral.rejected': 'danger',
 
   // Grievance lifecycle (FR-GRM-02)
-  'grievance.open': 'neutral',
+  'grievance.open': 'warning',
   'grievance.assigned': 'info',
   'grievance.in_progress': 'accent',
   'grievance.resolved': 'success',
@@ -91,9 +95,10 @@ export const STATUS_VARIANTS: Record<string, BadgeVariant> = {
   'import.error': 'danger',
 
   // Import batch lifecycle (FR-REG-02/06)
+  'batch.mapping_required': 'warning',
   'batch.pending': 'neutral',
   'batch.processing': 'accent',
-  'batch.preview_ready': 'info',
+  'batch.preview_ready': 'warning',
   'batch.committing': 'accent',
   'batch.completed': 'success',
   'batch.failed': 'danger',

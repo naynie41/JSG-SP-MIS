@@ -23,7 +23,8 @@ export function useLogGrievance() {
     mutationFn: (input: GrievanceInput) => grievanceApi.create(input),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['grievances'] })
-      toast.success('Grievance logged', 'It is now open in the desk queue.')
+      qc.invalidateQueries({ queryKey: ['mda-action-required'] })
+      toast.success('Grievance logged')
     },
   })
 }
@@ -33,6 +34,7 @@ function useGrievanceRefresh(id: string) {
   return () => {
     qc.invalidateQueries({ queryKey: ['grievance', id] })
     qc.invalidateQueries({ queryKey: ['grievances'] })
+    qc.invalidateQueries({ queryKey: ['mda-action-required'] })
   }
 }
 
@@ -43,13 +45,13 @@ export function useAssignGrievance(id: string) {
     mutationFn: (assigneeUserId: string) => grievanceApi.assign(id, assigneeUserId),
     onSuccess: () => {
       refresh()
-      toast.success('Grievance assigned', 'The assignee has been notified.')
+      toast.success('Grievance assigned')
     },
   })
 }
 
 const ACTION_TOAST: Record<GrievanceAction, string> = {
-  start: 'Marked in progress',
+  start: 'Work started',
   resolve: 'Grievance resolved',
   close: 'Grievance closed',
 }

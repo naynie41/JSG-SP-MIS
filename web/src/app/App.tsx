@@ -1,6 +1,6 @@
 import { lazy } from 'react'
 import type { ReactNode } from 'react'
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useParams } from 'react-router-dom'
 import { Spinner } from '@/components/Spinner/Spinner'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { isMdaRole } from '@/features/mda/roles'
@@ -118,6 +118,25 @@ function HomeDashboard() {
   if (isMdaRole(roleKey)) return <Navigate to="/mda" replace />
   if (hasPermission('dashboard.view')) return <MdaDashboardPage />
   return <DashboardPage />
+}
+
+/**
+ * A list that MDA users work through in their own console. They are sent to that tab; every
+ * other role gets the standalone page. Record pages (`/beneficiaries/:id`) are shared.
+ */
+function OwnConsole({ to, children }: { to: string; children: ReactNode }) {
+  const { user } = useAuth()
+  return isMdaRole(user?.role?.key) ? <Navigate to={to} replace /> : <>{children}</>
+}
+
+/** The programme page an MDA reads is its own: the same programme with its own activities. */
+function ProgrammeRoute() {
+  const { id } = useParams()
+  return (
+    <OwnConsole to={`/mda/programmes/${id}`}>
+      <ProgrammeDetailPage />
+    </OwnConsole>
+  )
 }
 
 /** Keeps authenticated users away from /login. */
@@ -242,32 +261,32 @@ export function App() {
           <Route path="coordination" element={<PartnerCoordinationPage />} />
           <Route path="investment" element={<PartnerInvestmentPage />} />
         </Route>
-        <Route path="/beneficiaries" element={<BeneficiaryListPage />} />
+        <Route path="/beneficiaries" element={<OwnConsole to="/mda/beneficiaries"><BeneficiaryListPage /></OwnConsole>} />
         <Route path="/beneficiaries/:id" element={<BeneficiaryDetailPage />} />
-        <Route path="/households" element={<HouseholdListPage />} />
+        <Route path="/households" element={<OwnConsole to="/mda/beneficiaries?tab=households"><HouseholdListPage /></OwnConsole>} />
         <Route path="/households/:id" element={<HouseholdDetailPage />} />
-        <Route path="/imports" element={<ImportListPage />} />
+        <Route path="/imports" element={<OwnConsole to="/mda/beneficiaries?tab=imports"><ImportListPage /></OwnConsole>} />
         <Route path="/imports/:id" element={<ImportBatchPage />} />
         {/* One flagged row per screen — the adjudication queue (FR-DUP-09). */}
         <Route path="/imports/:id/adjudicate" element={<AdjudicateQueuePage />} />
-        <Route path="/duplicate-search" element={<DuplicateSearchPage />} />
-        <Route path="/service-requests" element={<ServiceRequestsPage />} />
+        <Route path="/duplicate-search" element={<OwnConsole to="/mda/duplicate-resolution?tab=check"><DuplicateSearchPage /></OwnConsole>} />
+        <Route path="/service-requests" element={<OwnConsole to="/mda/service-delivery?tab=service-requests"><ServiceRequestsPage /></OwnConsole>} />
         {/* Addressable so notification emails can point somewhere real (FR-NOT-02). */}
-        <Route path="/settings/notifications" element={<NotificationPreferencesPage />} />
+        <Route path="/settings/notifications" element={<OwnConsole to="/mda/settings?tab=notifications"><NotificationPreferencesPage /></OwnConsole>} />
         <Route path="/matching" element={<MatchingConfigPage />} />
-        <Route path="/registry" element={<RegistryHubPage />} />
-        <Route path="/coordination" element={<CoordinationHubPage />} />
-        <Route path="/programmes" element={<ProgrammesHubPage />} />
-        <Route path="/programmes/list" element={<ProgrammeListPage />} />
-        <Route path="/programmes/:id" element={<ProgrammeDetailPage />} />
-        <Route path="/activities" element={<ActivitiesPage />} />
+        <Route path="/registry" element={<OwnConsole to="/mda/beneficiaries"><RegistryHubPage /></OwnConsole>} />
+        <Route path="/coordination" element={<OwnConsole to="/mda/service-delivery"><CoordinationHubPage /></OwnConsole>} />
+        <Route path="/programmes" element={<OwnConsole to="/mda/programmes"><ProgrammesHubPage /></OwnConsole>} />
+        <Route path="/programmes/list" element={<OwnConsole to="/mda/programmes"><ProgrammeListPage /></OwnConsole>} />
+        <Route path="/programmes/:id" element={<ProgrammeRoute />} />
+        <Route path="/activities" element={<OwnConsole to="/mda/programmes?tab=activities"><ActivitiesPage /></OwnConsole>} />
         <Route path="/activities/:id" element={<ActivityDetailPage />} />
-        <Route path="/benefits/record" element={<RecordBenefitPage />} />
+        <Route path="/benefits/record" element={<OwnConsole to="/mda/service-delivery?new=1"><RecordBenefitPage /></OwnConsole>} />
         <Route path="/benefits/bulk" element={<BulkDeliveryPage />} />
-        <Route path="/benefits/ledger" element={<BenefitLedgerPage />} />
-        <Route path="/referrals" element={<ReferralsPage />} />
+        <Route path="/benefits/ledger" element={<OwnConsole to="/mda/service-delivery"><BenefitLedgerPage /></OwnConsole>} />
+        <Route path="/referrals" element={<OwnConsole to="/mda/service-delivery?tab=referrals"><ReferralsPage /></OwnConsole>} />
         <Route path="/referrals/:id" element={<ReferralDetailPage />} />
-        <Route path="/grievances" element={<GrievanceDeskPage />} />
+        <Route path="/grievances" element={<OwnConsole to="/mda/service-delivery?tab=grievances"><GrievanceDeskPage /></OwnConsole>} />
         <Route path="/grievances/:id" element={<GrievanceDetailPage />} />
         <Route path="/gis" element={<GisDashboardPage />} />
         <Route path="/users" element={<UserListPage />} />

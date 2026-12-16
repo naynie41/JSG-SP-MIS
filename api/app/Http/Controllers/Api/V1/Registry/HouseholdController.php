@@ -32,7 +32,7 @@ class HouseholdController extends Controller
 
         $perPage = min(max($request->integer('per_page', 25), 1), 100);
         $page = Household::query()
-            ->with('currentMemberships')
+            ->with('currentMemberships.beneficiary')
             ->latest('registration_date')
             ->latest('id')
             ->paginate($perPage);

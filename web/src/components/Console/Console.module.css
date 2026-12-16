@@ -58,6 +58,21 @@
   outline-color: var(--accent);
 }
 
+.tabCount {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: var(--radius-full);
+  background: var(--warning-soft);
+  color: var(--warning-ink);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;
@@ -266,6 +281,19 @@
   min-width: 180px;
 }
 
+/* A column of tick boxes is as wide as a tick box. */
+.table tr:has(td:first-child > input) > td:first-child {
+  width: 1%;
+  min-width: 0;
+  padding-right: 0;
+}
+
+.table input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--forest);
+}
+
 .table th {
   color: var(--text-muted-strong);
   font-size: var(--fs-label);
@@ -399,6 +427,32 @@
   display: grid;
   place-items: center;
   padding: var(--space-8);
+}
+
+/* --------------------------------------------------------------- selected rows */
+
+.selection {
+  position: sticky;
+  z-index: 2;
+  bottom: var(--space-4);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin-top: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  font-size: var(--fs-ui);
+  font-weight: 500;
+}
+
+.selectionActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-left: auto;
 }
 
 /* ----------------------------------------------------------- segmented switch */

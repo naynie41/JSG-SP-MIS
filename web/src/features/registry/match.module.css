@@ -1,0 +1,108 @@
+/* Deciding a possible duplicate: the evidence, then the choice. */
+
+.evidence {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.evidence + .evidence {
+  margin-top: var(--space-5);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--border);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+
+.head strong {
+  font-size: var(--fs-body);
+  font-weight: 600;
+}
+
+.head p {
+  flex-basis: 100%;
+}
+
+.quiet {
+  color: var(--text-muted-strong);
+  font-size: var(--fs-label);
+}
+
+.scroll {
+  overflow-x: auto;
+}
+
+.comparison {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-ui);
+}
+
+.comparison th,
+.comparison td {
+  padding: var(--space-2) var(--space-3) var(--space-2) 0;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.comparison thead th,
+.comparison tbody th {
+  color: var(--text-muted-strong);
+  font-size: var(--fs-label);
+  font-weight: 400;
+}
+
+.comparison td {
+  overflow-wrap: anywhere;
+}
+
+/* ------------------------------------------------------------------- strength */
+
+.strength {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.track {
+  position: relative;
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: var(--surface-mint);
+}
+
+.fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--forest);
+}
+
+.mark {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  background: var(--ink);
+}
+
+/* ------------------------------------------------------------------- decision */
+
+.decision {
+  display: grid;
+  gap: var(--space-4);
+  justify-items: start;
+}
+
+.decision > *:not(button) {
+  width: 100%;
+}
+
+.dialog {
+  display: grid;
+  gap: var(--space-5);
+}

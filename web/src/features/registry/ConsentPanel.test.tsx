@@ -65,22 +65,22 @@ describe('Beneficiary consent', () => {
     // "No" would misrepresent the record: nobody has decided. The distinction matters
     // to whoever has to justify how the data was handled.
     expect(screen.getByText('Not recorded')).toBeInTheDocument()
-    expect(screen.getByText(/Consent is never assumed/i)).toBeInTheDocument()
+    expect(screen.getByText(/until consent is given/)).toBeInTheDocument()
+    expect(screen.queryByText('Withdrawn')).not.toBeInTheDocument()
   })
 
   it('shows a granted decision with when it was recorded', () => {
     renderPanel(beneficiary('granted', '2026-08-01T10:30:00+01:00'))
 
-    expect(screen.getByText('Granted')).toBeInTheDocument()
-    expect(screen.getByText(/Last recorded/)).toBeInTheDocument()
-    expect(screen.queryByText(/Last recorded —/)).not.toBeInTheDocument()
+    expect(screen.getByText('Given')).toBeInTheDocument()
+    expect(screen.getByText(/^Recorded 1 Aug/)).toBeInTheDocument()
   })
 
-  it('says a withdrawal suspends existing grants', () => {
+  it('says a withdrawal stops other agencies opening the record', () => {
     renderPanel(beneficiary('withdrawn', '2026-08-02T10:30:00+01:00'))
 
     expect(screen.getByText('Withdrawn')).toBeInTheDocument()
-    expect(screen.getByText(/grant on this record is suspended/i)).toBeInTheDocument()
+    expect(screen.getByText('Other agencies cannot open this record')).toBeInTheDocument()
   })
 
   /* ------------------------------------------------------------- owner only */
@@ -91,7 +91,7 @@ describe('Beneficiary consent', () => {
 
     await user.click(screen.getByRole('button', { name: /record consent/i }))
     const dialog = await screen.findByRole('dialog')
-    await user.type(within(dialog).getByLabelText(/how was consent obtained/i), 'Signed enrolment form')
+    await user.type(within(dialog).getByLabelText('How was consent given?'), 'Signed enrolment form')
     await user.click(within(dialog).getByRole('button', { name: /record consent/i }))
 
     await waitFor(() =>
@@ -110,7 +110,7 @@ describe('Beneficiary consent', () => {
     const dialog = await screen.findByRole('dialog')
     await user.click(within(dialog).getByRole('button', { name: /record consent/i }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/how consent was obtained/i)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Say how consent was given')
     expect(recordConsent).not.toHaveBeenCalled()
   })
 
@@ -122,7 +122,7 @@ describe('Beneficiary consent', () => {
     await user.click(screen.getByRole('button', { name: /withdraw consent/i }))
     const dialog = await screen.findByRole('dialog')
     // A person withdrawing consent does not have to explain themselves.
-    expect(within(dialog).queryByLabelText(/how was consent obtained/i)).not.toBeInTheDocument()
+    expect(within(dialog).queryByLabelText('How was consent given?')).not.toBeInTheDocument()
 
     await user.click(within(dialog).getByRole('button', { name: /withdraw consent/i }))
     await waitFor(() => expect(recordConsent).toHaveBeenCalledWith('b-1', expect.objectContaining({ status: 'withdrawn' })))
@@ -134,16 +134,15 @@ describe('Beneficiary consent', () => {
     expect(screen.getByRole('button', { name: /withdraw consent/i })).toBeInTheDocument()
   })
 
-  it('is read-only for a non-owner and names who can change it', () => {
+  it('is read-only for a non-owner', () => {
     auth.mdaId = 'm-other'
     renderPanel(beneficiary('granted', '2026-08-01T10:30:00+01:00'))
 
     // Consent belongs to the data controller — the owning MDA.
     expect(screen.queryByRole('button', { name: /record consent/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /withdraw consent/i })).not.toBeInTheDocument()
-    expect(screen.getByText(/Only Ministry of Health can record/i)).toBeInTheDocument()
     // …but the status is still visible, because whether they may act depends on it.
-    expect(screen.getByText('Granted')).toBeInTheDocument()
+    expect(screen.getByText('Given')).toBeInTheDocument()
   })
 
   /* ------------------------------------------------------------------- errors */
@@ -155,17 +154,9 @@ describe('Beneficiary consent', () => {
 
     await user.click(screen.getByRole('button', { name: /record consent/i }))
     const dialog = await screen.findByRole('dialog')
-    await user.type(within(dialog).getByLabelText(/how was consent obtained/i), 'Verbal at registration')
+    await user.type(within(dialog).getByLabelText('How was consent given?'), 'Verbal at registration')
     await user.click(within(dialog).getByRole('button', { name: /record consent/i }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/Only the owner MDA may record consent/i)
-  })
-
-  /* -------------------------------------------------------------------- audit */
-
-  it('tells the user the change is kept and audited', () => {
-    renderPanel(beneficiary('unknown'))
-
-    expect(screen.getByText(/immutable history entry and written to the audit log/i)).toBeInTheDocument()
   })
 })

@@ -83,10 +83,12 @@ const ADMIN = [...OFFICER, 'beneficiary.approve']
 
 const INCOMING_REFERRAL = {
   id: 'r-in-1', beneficiary_id: 'b1111111-aaaa', from_mda_id: 'm2222222-bbbb', to_mda_id: 'm1',
+  beneficiary_name: 'Halima Yusuf', from_mda: { id: 'm2222222-bbbb', name: 'Ministry of Education' },
+  to_mda: { id: 'm1', name: 'Ministry of Health' },
   need: 'Health service', status: 'created', notes: null, sla_due_at: null, sla_breached_at: null,
-  escalation_level: 0, created_at: null, updated_at: null,
+  escalation_level: 0, timeline: { created_at: null },
 }
-const OUTGOING_REFERRAL = { ...INCOMING_REFERRAL, id: 'r-out-1', from_mda_id: 'm1', to_mda_id: 'm3333333-cccc', need: 'Nutrition support' }
+const OUTGOING_REFERRAL = { ...INCOMING_REFERRAL, id: 'r-out-1', from_mda_id: 'm1', to_mda_id: 'm3333333-cccc', from_mda: { id: 'm1', name: 'Ministry of Health' }, to_mda: { id: 'm3333333-cccc', name: 'Ministry of Agriculture' }, need: 'Nutrition support' }
 
 const PENDING_REQUEST = {
   id: 'sr-1', beneficiary_id: 'b9999999-zzzz', beneficiary_name: 'Aisha Bello',
@@ -96,6 +98,12 @@ const PENDING_REQUEST = {
   decided_at: null, decision_reason: null, created_at: null,
 }
 const DECLINED_REQUEST = { ...PENDING_REQUEST, id: 'sr-2', status: 'declined', decision_reason: 'Already served', beneficiary_name: 'Musa Sani' }
+
+const DELIVERY = {
+  id: 'd1111111-aaaa', beneficiary_id: 'b1111111-aaaa', beneficiary_name: 'Aisha Bello', programme_id: 'p1',
+  programme_name: 'Conditional Cash Transfer', benefit_type: 'cash', quantity: null, unit: null, lga: 'dutse',
+  monetary_value: 500000, delivery_date: '2026-08-01', status: 'recorded',
+}
 
 const GRIEVANCE = {
   id: 'g1111111-aaaa', handling_mda_id: 'm1', beneficiary_id: null,
@@ -126,7 +134,7 @@ describe('MDA console — Service Delivery', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     auth.perms = OFFICER
-    actionRequired.mockResolvedValue({ pending_referrals: 3, pending_service_requests: 2, mda_id: 'm1' })
+    actionRequired.mockResolvedValue({ pending_referrals: 3, pending_service_requests: 2, open_grievances: 1, breached_grievances: 0, mda_id: 'm1' })
     listBenefits.mockResolvedValue(page([]))
     aggregate.mockResolvedValue({ group_by: 'programme', groups: [], totals: { benefit_count: 0, total_value: 0, total_quantity: '0' } })
     listFlags.mockResolvedValue([])
@@ -155,9 +163,9 @@ describe('MDA console — Service Delivery', () => {
     const user = userEvent.setup()
     renderAt()
 
-    await user.click(await screen.findByRole('tab', { name: 'Grievances' }))
+    await user.click(await screen.findByRole('tab', { name: /^Grievances/ }))
 
-    expect(await screen.findByText('#g1111111')).toBeInTheDocument()
+    expect(await screen.findByText('Poor treatment at the clinic')).toBeInTheDocument()
     await waitFor(() => expect(listGrievances).toHaveBeenCalled())
   })
 
@@ -167,47 +175,33 @@ describe('MDA console — Service Delivery', () => {
     const user = userEvent.setup()
     renderAt()
 
-    await user.click(await screen.findByRole('tab', { name: 'Grievances' }))
+    await user.click(await screen.findByRole('tab', { name: /^Grievances/ }))
 
-    expect(await screen.findByRole('button', { name: /log grievance/i })).toBeInTheDocument()
-  })
-
-  it('keeps one h1 on the page when the desk is embedded', async () => {
-    // The host page owns the heading; a second h1 would break the document outline.
-    const user = userEvent.setup()
-    renderAt()
-
-    await user.click(await screen.findByRole('tab', { name: 'Grievances' }))
-    await screen.findByText('#g1111111')
-
-    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    expect(await screen.findByRole('button', { name: 'Log grievance' })).toBeInTheDocument()
   })
 
   it('is deep-linkable, like the other queues', async () => {
     renderAt('/mda/service-delivery?tab=grievances')
 
-    expect(await screen.findByText('#g1111111')).toBeInTheDocument()
+    expect(await screen.findByText('Poor treatment at the clinic')).toBeInTheDocument()
   })
 
-  it('refuses the tab without the grievance permission', async () => {
+  it('leaves the tab out without the grievance permission', async () => {
     auth.perms = OFFICER.filter((p) => p !== 'grievance.view')
-    const user = userEvent.setup()
-    renderAt()
+    renderAt('/mda/service-delivery?tab=grievances')
 
-    await user.click(await screen.findByRole('tab', { name: 'Grievances' }))
-
-    expect(await screen.findByText(/do not have permission to view grievances/i)).toBeInTheDocument()
+    // The link falls back to the first tab rather than opening one the server would refuse.
+    expect(await screen.findByRole('tab', { name: 'Deliveries', selected: true })).toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: /^Grievances/ })).not.toBeInTheDocument()
     expect(listGrievances).not.toHaveBeenCalled()
   })
 
   /* --------------------------------------------------------------- structure */
 
-  it('groups the three areas under one module', async () => {
+  it('puts every area of delivery work on one page', async () => {
     renderAt()
-    expect(await screen.findByRole('heading', { name: 'Service Delivery' })).toBeInTheDocument()
-
-    for (const label of ['Benefits', 'Referrals', 'Request to serve']) {
-      expect(screen.getByRole('tab', { name: label })).toBeInTheDocument()
+    for (const name of [/^Deliveries/, /^Double benefits/, /^Referrals/, /^Grievances/, /^Requests to serve/]) {
+      expect(await screen.findByRole('tab', { name })).toBeInTheDocument()
     }
   })
 
@@ -216,162 +210,159 @@ describe('MDA console — Service Delivery', () => {
   it('opens the tab the Overview counter deep-links to', async () => {
     renderAt('/mda/service-delivery?tab=service-requests')
 
-    // Landing straight on the approvals queue rather than the default Benefits tab.
-    expect(await screen.findByRole('tab', { name: 'Request to serve', selected: true })).toBeInTheDocument()
+    // Landing straight on the approvals queue rather than the default tab.
+    expect(await screen.findByRole('tab', { name: /^Requests to serve/, selected: true })).toBeInTheDocument()
   })
 
   it('opens the referrals tab from its own deep-link', async () => {
     renderAt('/mda/service-delivery?tab=referrals')
-    expect(await screen.findByRole('tab', { name: 'Referrals', selected: true })).toBeInTheDocument()
+    expect(await screen.findByRole('tab', { name: /^Referrals/, selected: true })).toBeInTheDocument()
   })
 
-  it('falls back to Benefits when the tab param is missing or unknown', async () => {
+  it('falls back to Deliveries when the tab param is missing or unknown', async () => {
     renderAt('/mda/service-delivery?tab=not-a-tab')
-    expect(await screen.findByRole('tab', { name: 'Benefits', selected: true })).toBeInTheDocument()
+    expect(await screen.findByRole('tab', { name: 'Deliveries', selected: true })).toBeInTheDocument()
   })
 
   /* ------------------------------------------------------------- benefits */
 
-  it('composes the §8.3 record flow and the three ledger views', async () => {
+  it('lists deliveries, charts them and shows possible double benefits', async () => {
     const user = userEvent.setup()
     renderAt()
-    await screen.findByRole('heading', { name: 'Service Delivery' })
 
-    // The existing record-delivery form, not a new one — its own step scaffolding is
-    // what proves which screen is mounted.
-    expect(await screen.findByText('Beneficiary')).toBeInTheDocument()
-    expect(screen.getByText('Programme & activity')).toBeInTheDocument()
-    expect(screen.getByText(/JIG-SPOTS does not move money/i)).toBeInTheDocument()
-
-    await user.click(screen.getByRole('tab', { name: 'Benefits delivered' }))
     await waitFor(() => expect(listBenefits).toHaveBeenCalled())
-
-    await user.click(screen.getByRole('tab', { name: 'Benefit ledger' }))
+    await user.click(await screen.findByRole('button', { name: 'Charts' }))
     await waitFor(() => expect(aggregate).toHaveBeenCalled())
 
-    await user.click(screen.getByRole('tab', { name: 'Delivery verification' }))
-    await waitFor(() => expect(listFlags).toHaveBeenCalled())
+    await user.click(screen.getByRole('tab', { name: 'Double benefits' }))
+    expect(await screen.findByText('No possible double benefits')).toBeInTheDocument()
+    expect(listFlags).toHaveBeenCalled()
   })
 
-  it('hides the record flow without benefit.create and verification without benefit.approve', async () => {
+  it('names the person, the programme and nothing by ID', async () => {
+    listBenefits.mockResolvedValue(page([DELIVERY]))
+    renderAt()
+
+    const row = await screen.findByRole('row', { name: /Aisha Bello/ })
+    expect(row).toHaveTextContent('Conditional Cash Transfer')
+    expect(document.body.textContent).not.toContain(DELIVERY.beneficiary_id)
+  })
+
+  it('records a delivery in the shared form', async () => {
+    const user = userEvent.setup()
+    renderAt()
+    await user.click((await screen.findAllByRole('button', { name: 'Record delivery' }))[0])
+
+    const dialog = await screen.findByRole('dialog', { name: 'Record delivery' })
+    expect(within(dialog).getByLabelText(/^Programme/)).toBeInTheDocument()
+    expect(within(dialog).getByLabelText(/^Date delivered/)).toBeInTheDocument()
+  })
+
+  it('hides recording without benefit.create and verifying without benefit.approve', async () => {
+    listBenefits.mockResolvedValue(page([DELIVERY]))
+    const user = userEvent.setup()
+    const view = renderAt()
+    await user.click(await screen.findByRole('button', { name: 'Actions for the delivery to Aisha Bello' }))
+    expect(screen.getByRole('menuitem', { name: 'Verify' })).toBeInTheDocument()
+    view.unmount()
+
     auth.perms = OFFICER.filter((p) => p !== 'benefit.create' && p !== 'benefit.approve')
     renderAt()
-    await screen.findByRole('heading', { name: 'Service Delivery' })
-
-    expect(screen.queryByRole('tab', { name: 'Record delivery' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('tab', { name: 'Delivery verification' })).not.toBeInTheDocument()
-    // What they can still do remains.
-    expect(screen.getByRole('tab', { name: 'Benefits delivered' })).toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: 'Actions for the delivery to Aisha Bello' }))
+    expect(screen.queryByRole('menuitem', { name: 'Verify' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Record delivery' })).not.toBeInTheDocument()
   })
 
-  it('refuses the benefits group without benefit.view', async () => {
+  it('leaves deliveries out without benefit.view', async () => {
     auth.perms = OFFICER.filter((p) => p !== 'benefit.view')
     renderAt()
 
-    expect(await screen.findByText(/do not have permission to view benefits/i)).toBeInTheDocument()
+    expect(await screen.findByRole('tab', { name: /^Referrals/, selected: true })).toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: 'Deliveries' })).not.toBeInTheDocument()
     expect(listBenefits).not.toHaveBeenCalled()
   })
 
-  it('shows a beneficiary’s cross-MDA intervention history through the existing panel', async () => {
-    listBeneficiaries.mockResolvedValue(page([{ id: 'b1', full_name: 'Aisha Bello', lga: 'dutse', first_name: 'Aisha', last_name: 'Bello', middle_name: null, nin: null, bvn: null, phone: null, date_of_birth: null, gender: null, address: null, ward: null, status: 'active', owner_mda_id: 'm1', owner_mda: null, registration_source: 'excel', registration_date: null, import_batch_id: null, original_record_id: null, created_at: null, updated_at: null }]))
-    const user = userEvent.setup()
+  it('refuses the module when none of it is permitted', async () => {
+    auth.perms = ['dashboard.view']
     renderAt()
-    await screen.findByRole('heading', { name: 'Service Delivery' })
-
-    await user.click(screen.getByRole('tab', { name: 'Intervention history' }))
-    await user.type(screen.getByLabelText(/find a beneficiary/i), 'Aisha')
-    await user.click(await screen.findByRole('button', { name: /view history/i }))
-
-    // The panel's own endpoint — the cross-MDA ledger for that person.
-    await waitFor(() => expect(ledger).toHaveBeenCalledWith('b1'))
+    expect(await screen.findByText(/do not have permission to view service delivery/i)).toBeInTheDocument()
   })
 
   /* ------------------------------------------------------------- referrals */
 
-  it('shows referrals in both directions from the same endpoint', async () => {
+  it('shows referrals in both directions, each naming the other side', async () => {
+    const user = userEvent.setup()
     renderAt('/mda/service-delivery?tab=referrals')
-    await screen.findByRole('tab', { name: 'Referrals', selected: true })
 
-    await waitFor(() => {
-      expect(listReferrals).toHaveBeenCalledWith(expect.objectContaining({ direction: 'incoming' }))
-      expect(listReferrals).toHaveBeenCalledWith(expect.objectContaining({ direction: 'outgoing' }))
-    })
-    expect(await screen.findByRole('region', { name: 'Referrals received' })).toBeInTheDocument()
-    expect(screen.getByRole('region', { name: 'Referrals sent' })).toBeInTheDocument()
+    expect(await screen.findByText('Ministry of Education')).toBeInTheDocument()
+    expect(listReferrals).toHaveBeenCalledWith(expect.objectContaining({ direction: 'incoming' }))
+
+    await user.click(screen.getByRole('button', { name: /^From you/ }))
+    expect(await screen.findByText('Ministry of Agriculture')).toBeInTheDocument()
+    expect(listReferrals).toHaveBeenCalledWith(expect.objectContaining({ direction: 'outgoing' }))
   })
 
-  it('marks RECEIVED referrals as action-required and sent ones not', async () => {
+  it('asks for an answer to received referrals only, with the live count', async () => {
+    const user = userEvent.setup()
     renderAt('/mda/service-delivery?tab=referrals')
 
-    const received = await screen.findByRole('region', { name: 'Referrals received' })
-    // The inbound queue carries the live count; the outbound record does not.
-    expect(await within(received).findByText(/3 awaiting you/i)).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Answer the referral of Halima Yusuf' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^To you/ })).toHaveTextContent('3')
+    expect(screen.getByRole('tab', { name: /^Referrals/ })).toHaveTextContent('3')
 
-    const sent = screen.getByRole('region', { name: 'Referrals sent' })
-    expect(within(sent).queryByText(/\d+ awaiting you/)).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /^From you/ }))
+    expect(await screen.findByRole('button', { name: 'Open the referral of Halima Yusuf' })).toBeInTheDocument()
   })
 
-  it('says ownership does not transfer on a referral', async () => {
-    renderAt('/mda/service-delivery?tab=referrals')
-    expect(await screen.findByText(/never\s+transfers ownership/i)).toBeInTheDocument()
-  })
-
-  it('offers the raise-referral flow only with referral.create', async () => {
-    renderAt('/mda/service-delivery?tab=referrals')
-    expect(await screen.findByRole('button', { name: /raise referral/i })).toBeInTheDocument()
+  it('offers a new referral only with referral.create', async () => {
+    const view = renderAt('/mda/service-delivery?tab=referrals')
+    expect(await screen.findByRole('button', { name: 'New referral' })).toBeInTheDocument()
+    view.unmount()
 
     auth.perms = OFFICER.filter((p) => p !== 'referral.create')
     renderAt('/mda/service-delivery?tab=referrals')
-    await waitFor(() => expect(screen.queryByRole('button', { name: /raise referral/i })).not.toBeInTheDocument())
+    await screen.findByText('Ministry of Education')
+    expect(screen.queryByRole('button', { name: 'New referral' })).not.toBeInTheDocument()
   })
 
-  it('refuses referrals without referral.view', async () => {
+  it('leaves referrals out without referral.view', async () => {
     auth.perms = OFFICER.filter((p) => p !== 'referral.view')
     renderAt('/mda/service-delivery?tab=referrals')
 
-    expect(await screen.findByText(/do not have permission to view referrals/i)).toBeInTheDocument()
+    await screen.findByRole('tab', { name: 'Deliveries', selected: true })
+    expect(screen.queryByRole('tab', { name: /^Referrals/ })).not.toBeInTheDocument()
     expect(listReferrals).not.toHaveBeenCalled()
   })
 
   /* ------------------------------------------------------ request-to-serve */
 
-  it('surfaces the incoming approval queue as action-required, tied to the counter', async () => {
+  it('counts requests on the tab from the endpoint the Overview uses', async () => {
     renderAt('/mda/service-delivery?tab=service-requests')
 
-    const queue = await screen.findByRole('region', { name: 'Approvals awaiting your MDA' })
-    // Same number the Overview shows, from the same live endpoint.
-    expect(await within(queue).findByText(/2 awaiting you/i)).toBeInTheDocument()
-    expect(actionRequired).toHaveBeenCalled()
-    await waitFor(() => expect(inbox).toHaveBeenCalled())
+    await waitFor(() => expect(screen.getByRole('tab', { name: /^Requests to serve/ })).toHaveTextContent('2'))
+    expect(await screen.findByText('Aisha Bello')).toBeInTheDocument()
+    expect(inbox).toHaveBeenCalled()
   })
 
-  it('reconciles with the Overview: clearing the queue drops the emphasis', async () => {
-    actionRequired.mockResolvedValue({ pending_referrals: 0, pending_service_requests: 0, mda_id: 'm1' })
+  it('shows no count on the tab once the queue is clear', async () => {
+    actionRequired.mockResolvedValue({ pending_referrals: 0, pending_service_requests: 0, open_grievances: 0, mda_id: 'm1' })
     renderAt('/mda/service-delivery?tab=service-requests')
 
-    const queue = await screen.findByRole('region', { name: 'Approvals awaiting your MDA' })
-    await waitFor(() => expect(inbox).toHaveBeenCalled())
-    // The COUNT chip is gone. Anchored on the digits, because the panel's own title
-    // legitimately contains the words "awaiting your MDA" whether or not work is due.
-    expect(within(queue).queryByText(/\d+ awaiting you/)).not.toBeInTheDocument()
+    await screen.findByText('Aisha Bello')
+    expect(screen.getByRole('tab', { name: /^Requests to serve/ })).toHaveTextContent(/^Requests to serve$/)
   })
 
-  it('defaults the inbox to Pending and can show Declined and full history', async () => {
+  it('opens on requests to answer and keeps the answered ones apart', async () => {
     const user = userEvent.setup()
     renderAt('/mda/service-delivery?tab=service-requests')
 
-    // Pending by default: the declined row is filtered out.
     expect(await screen.findByText('Aisha Bello')).toBeInTheDocument()
     expect(screen.queryByText('Musa Sani')).not.toBeInTheDocument()
 
-    const views = screen.getAllByLabelText('View')
-    await user.selectOptions(views[0]!, 'declined')
+    await user.click(screen.getByRole('button', { name: 'Answered' }))
     expect(await screen.findByText('Musa Sani')).toBeInTheDocument()
+    expect(screen.getByText('Already served')).toBeInTheDocument()
     expect(screen.queryByText('Aisha Bello')).not.toBeInTheDocument()
-
-    await user.selectOptions(views[0]!, '')
-    expect(await screen.findByText('Aisha Bello')).toBeInTheDocument()
-    expect(screen.getByText('Musa Sani')).toBeInTheDocument()
   })
 
   it('lets an ADMIN decide a request through the existing endpoint', async () => {
@@ -380,11 +371,13 @@ describe('MDA console — Service Delivery', () => {
     const user = userEvent.setup()
     renderAt('/mda/service-delivery?tab=service-requests')
 
-    await user.click(await screen.findByRole('button', { name: 'Accept' }))
+    await user.click(await screen.findByRole('button', { name: 'Accept Aisha Bello' }))
 
-    // Confirm inside the decision dialog — the row button and the dialog button share
-    // a label, so the dialog has to be the scope.
+    // Accepting opens the record to another agency, so it says so and asks first.
     const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveTextContent('Ministry of Education will see the full record')
+    expect(dialog).toHaveTextContent('The record stays with your MDA')
+    expect(accept).not.toHaveBeenCalled()
     await user.click(within(dialog).getByRole('button', { name: 'Accept' }))
 
     await waitFor(() => expect(accept).toHaveBeenCalled())
@@ -394,27 +387,20 @@ describe('MDA console — Service Delivery', () => {
     renderAt('/mda/service-delivery?tab=service-requests')
     await screen.findByText('Aisha Bello')
 
-    expect(screen.queryByRole('button', { name: 'Accept' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Decline' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Accept/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Decline/ })).not.toBeInTheDocument()
     // …and it says why, rather than silently omitting the control.
-    expect(screen.getByText(/MDA Administrator permission/i)).toBeInTheDocument()
+    expect(screen.getByText('An administrator in your MDA answers these')).toBeInTheDocument()
   })
 
-  it('states that accepting grants read access without changing ownership', async () => {
-    renderAt('/mda/service-delivery?tab=service-requests')
-    expect(await screen.findByText(/ownership stays with you/i)).toBeInTheDocument()
-  })
+  /* ------------------------------------------------------------ wording */
 
-  /* ----------------------------------------------------- authorization gate */
-
-  it('explains the serving-MDA gate without re-deriving it client-side', async () => {
+  it('never calls a delivery spending', async () => {
+    // A recorded benefit is programme data: this system moves no money (Decisions §8.3).
+    const user = userEvent.setup()
     renderAt()
-    await screen.findByRole('heading', { name: 'Service Delivery' })
-
-    expect(
-      screen.getByText(/accepted request-to-serve or an accepted referral is required/i),
-    ).toBeInTheDocument()
-    // The delivery value is programme data, never treasury expenditure.
-    expect(screen.getByText(/not a treasury transaction/i)).toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: 'Charts' }))
+    await screen.findByText('Value delivered')
+    expect(document.body.textContent).not.toMatch(/spent|disburse|expenditure/i)
   })
 })

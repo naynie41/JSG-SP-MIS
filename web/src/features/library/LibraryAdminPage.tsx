@@ -13,7 +13,7 @@ import { LibraryFormModal } from './LibraryFormModal'
 import { fileKindLabel, formatBytes } from './format'
 import { useDeleteResource, useLibraryAdmin, useResourceStatus } from './hooks'
 import type { LibraryCategory, LibraryResource } from './types'
-import consolePage from '@/features/admin/console.module.css'
+import consolePage from '@/features/console/console.module.css'
 
 const STATUSES = [
   { value: 'published', label: 'Published' },

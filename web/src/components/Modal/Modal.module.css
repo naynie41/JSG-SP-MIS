@@ -23,6 +23,10 @@
   animation: rise var(--transition) ease;
 }
 
+.wide {
+  max-width: 760px;
+}
+
 .header {
   display: flex;
   align-items: flex-start;

@@ -32,7 +32,3 @@ const toOptions = <T extends string>(labels: Record<T, string>): SelectOption[] 
 
 export const GRIEVANCE_CATEGORY_OPTIONS = toOptions(GRIEVANCE_CATEGORY_LABELS)
 export const GRIEVANCE_CHANNEL_OPTIONS = toOptions(GRIEVANCE_CHANNEL_LABELS)
-
-/** Filters (empty = all). */
-export const GRIEVANCE_STATUS_FILTER: SelectOption[] = [{ value: '', label: 'All statuses' }, ...toOptions(GRIEVANCE_STATUS_LABELS)]
-export const GRIEVANCE_CATEGORY_FILTER: SelectOption[] = [{ value: '', label: 'All categories' }, ...GRIEVANCE_CATEGORY_OPTIONS]

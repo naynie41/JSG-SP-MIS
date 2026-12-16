@@ -297,6 +297,15 @@ $C spmis:reset-admin-mfa admin@spmis.example.gov.ng
 # sign-in. The password is unchanged.
 ```
 
+People imported from Excel before the birth-date fix may have no date of birth. This
+fills them in from the original uploads, where those files still exist. Take a backup
+before `--apply`.
+
+```bash
+$C registry:recover-birth-dates            # report only: counts per import batch
+$C registry:recover-birth-dates --apply    # write the dates; every change is audited
+```
+
 ### 2.7 Verify
 ```bash
 curl -fsS https://spmis.example.gov.ng/api/v1/health | jq .        # "status":"ok"
