@@ -51,12 +51,13 @@ const MdaDuplicateResolutionPage = lazy(() => import('@/features/mda/MdaDuplicat
 const MdaReportsPage = lazy(() => import('@/features/mda/MdaReportsPage').then((m) => ({ default: m.MdaReportsPage })))
 const MdaSettingsPage = lazy(() => import('@/features/mda/MdaSettingsPage').then((m) => ({ default: m.MdaSettingsPage })))
 
-const ExecutiveLayout = lazy(() => import('@/features/dashboard/ExecutiveLayout').then((m) => ({ default: m.ExecutiveLayout })))
-const ExecutiveOverviewPage = lazy(() => import('@/features/dashboard/executivePages').then((m) => ({ default: m.ExecutiveOverviewPage })))
-const ExecutiveProgrammesPage = lazy(() => import('@/features/dashboard/executivePages').then((m) => ({ default: m.ExecutiveProgrammesPage })))
-const ExecutiveRegistryPage = lazy(() => import('@/features/dashboard/executivePages').then((m) => ({ default: m.ExecutiveRegistryPage })))
-const ExecutiveCoordinationPage = lazy(() => import('@/features/dashboard/executivePages').then((m) => ({ default: m.ExecutiveCoordinationPage })))
-const ExecutiveCoveragePage = lazy(() => import('@/features/dashboard/executivePages').then((m) => ({ default: m.ExecutiveCoveragePage })))
+const ExecutiveLayout = lazy(() => import('@/features/executive/ExecutiveLayout').then((m) => ({ default: m.ExecutiveLayout })))
+const ExecutiveOverviewPage = lazy(() => import('@/features/executive/OverviewPage').then((m) => ({ default: m.OverviewPage })))
+const ExecutiveProgrammesPage = lazy(() => import('@/features/executive/ProgrammesPage').then((m) => ({ default: m.ProgrammesPage })))
+const ExecutiveProgrammePage = lazy(() => import('@/features/executive/ProgrammePage').then((m) => ({ default: m.ProgrammePage })))
+const ExecutivePeoplePage = lazy(() => import('@/features/executive/PeoplePage').then((m) => ({ default: m.PeoplePage })))
+const ExecutiveAgenciesPage = lazy(() => import('@/features/executive/AgenciesPage').then((m) => ({ default: m.AgenciesPage })))
+const ExecutiveMapPage = lazy(() => import('@/features/executive/MapPage').then((m) => ({ default: m.MapPage })))
 
 const PartnerLayout = lazy(() => import('@/features/dashboard/PartnerLayout').then((m) => ({ default: m.PartnerLayout })))
 const PartnerOverviewPage = lazy(() => import('@/features/dashboard/partnerPages').then((m) => ({ default: m.PartnerOverviewPage })))
@@ -250,9 +251,10 @@ export function App() {
         <Route path="/executive" element={<ExecutiveLayout />}>
           <Route index element={<ExecutiveOverviewPage />} />
           <Route path="programmes" element={<ExecutiveProgrammesPage />} />
-          <Route path="registry" element={<ExecutiveRegistryPage />} />
-          <Route path="coordination" element={<ExecutiveCoordinationPage />} />
-          <Route path="coverage" element={<ExecutiveCoveragePage />} />
+          <Route path="programmes/:id" element={<ExecutiveProgrammePage />} />
+          <Route path="registry" element={<ExecutivePeoplePage />} />
+          <Route path="coordination" element={<ExecutiveAgenciesPage />} />
+          <Route path="coverage" element={<ExecutiveMapPage />} />
         </Route>
         <Route path="/partner" element={<PartnerLayout />}>
           <Route index element={<PartnerOverviewPage />} />

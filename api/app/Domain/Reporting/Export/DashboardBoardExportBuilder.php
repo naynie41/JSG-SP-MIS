@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Domain\Reporting\Export;
 
-use App\Domain\Programme\Models\Programme;
 use App\Domain\Registry\Enums\RegistrationSource;
 use App\Domain\Reporting\Export\Charts\SvgChart;
 use App\Domain\Reporting\Support\DashboardFilter;
@@ -30,13 +29,15 @@ use Illuminate\Support\Str;
  */
 class DashboardBoardExportBuilder
 {
+    use WritesReportFigures;
+
     /** Chart widths in the PDF's px: half a content column, and the full column. */
-    private const HALF = 330;
+    private const HALF = 320;
 
     /** A4 content is ~730px at 96dpi; this leaves the card its padding. */
     private const FULL = 686;
 
-    private const CATEGORY_COLORS = ['#008300', '#2A78D6', '#EDA100', '#E87BA4'];
+    private const CATEGORY_COLORS = ['#55751C', '#1F84B0', '#B5731A', '#8A5AA8'];
 
     private const OTHER_COLOR = '#9A9C93';
 
@@ -64,8 +65,6 @@ class DashboardBoardExportBuilder
     private const HOUSEHOLD_BANDS = ['1' => '1 person', '2-3' => '2–3 people', '4-6' => '4–6 people', '7+' => '7+ people'];
 
     private const LGA_LIMIT = 10;
-
-    private ?int $minimum = null;
 
     /**
      * @param  array<string, mixed>  $dashboard  the payload `DashboardService::forUser()` returns
@@ -516,143 +515,5 @@ class DashboardBoardExportBuilder
         ], $programmes);
 
         return [$columns, $rows];
-    }
-
-    /* --------------------------------------------------------------- wording */
-
-    /** The filters in force, in words, so the file says what it covers. */
-    private function filterLabel(DashboardFilter $filter): string
-    {
-        $programme = null;
-        if ($filter->programmeId !== null) {
-            $name = Programme::query()->whereKey($filter->programmeId)->value('name');
-            $programme = is_string($name) ? $name : 'Selected programme';
-        }
-
-        $period = match (true) {
-            $filter->year !== null && $filter->quarter !== null => "Q{$filter->quarter} {$filter->year}",
-            $filter->year !== null && $filter->month !== null => Carbon::create($filter->year, $filter->month, 1)->format('F Y'),
-            $filter->year !== null => (string) $filter->year,
-            $filter->quarter !== null => "Q{$filter->quarter}, all years",
-            default => 'All periods',
-        };
-
-        return implode(' · ', [
-            $period,
-            $programme ?? 'All programmes',
-            $filter->lga !== null ? Str::headline($filter->lga) : 'All LGAs',
-            ...($filter->ward !== null ? [Str::headline($filter->ward)] : []),
-        ]);
-    }
-
-    /**
-     * @param  array{uri: string, width: int, height: int}|null  $chart
-     * @param  list<array{label: string, value: string, color?: string}>  $items
-     */
-    private function figure(
-        string $title,
-        string $subtitle,
-        ?array $chart,
-        array $items,
-        ?string $emptyNote,
-        ?string $note = null,
-        bool $wide = false,
-    ): ReportFigure {
-        if ($chart === null) {
-            return new ReportFigure($title, $subtitle, note: $emptyNote, wide: $wide);
-        }
-
-        return new ReportFigure($title, $subtitle, $chart['uri'], $chart['width'], $chart['height'], $items, $note, $wide);
-    }
-
-    /**
-     * @param  mixed  $raw
-     * @return list<array{month: string, value: float}>
-     */
-    private function points($raw): array
-    {
-        return array_values(array_map(
-            static fn (array $point): array => ['month' => (string) ($point['month'] ?? ''), 'value' => (float) ($point['value'] ?? 0)],
-            array_slice(array_filter((array) $raw, 'is_array'), -12),
-        ));
-    }
-
-    /**
-     * Latest, highest and total, so the chart's shape comes with its numbers.
-     *
-     * @param  list<array{month: string, value: float}>  $points
-     * @param  callable(float): string  $format
-     * @return list<array{label: string, value: string}>
-     */
-    private function trendItems(array $points, callable $format): array
-    {
-        if ($points === []) {
-            return [];
-        }
-
-        $values = array_map(static fn (array $p): float => $p['value'], $points);
-        $latest = $points[count($points) - 1];
-        $highest = $points[(int) array_search(max($values), $values, true)];
-
-        return [
-            $this->item('Latest, '.$this->monthLong($latest['month']), $format($latest['value'])),
-            $this->item('Highest, '.$this->monthLong($highest['month']), $format($highest['value'])),
-            $this->item('Last '.count($points).' months', $format(array_sum($values))),
-        ];
-    }
-
-    /**
-     * @param  list<array{label: string, value: int, color: string}>  $parts
-     * @return list<array{label: string, value: string, color: string}>
-     */
-    private function shareItems(array $parts): array
-    {
-        $total = array_sum(array_map(static fn (array $p): int => $p['value'], $parts));
-
-        return array_map(fn (array $part): array => [
-            'label' => $part['label'],
-            'value' => $this->count($part['value']).($this->held($part['value']) || $total === 0 ? '' : ' · '.round($part['value'] / $total * 100).'%'),
-            'color' => $part['color'],
-        ], $parts);
-    }
-
-    /** @return array{label: string, value: string} */
-    private function item(string $label, string $value): array
-    {
-        return ['label' => $label, 'value' => $value];
-    }
-
-    private function monthLong(string $ym): string
-    {
-        $date = Carbon::createFromFormat('Y-m', $ym);
-
-        return $date === null ? $ym : $date->format('M Y');
-    }
-
-    private function ratio(mixed $value): ?float
-    {
-        return $value === null ? null : (float) $value;
-    }
-
-    private function held(int $n): bool
-    {
-        return $this->minimum !== null && $this->minimum > 0 && $n > 0 && $n < $this->minimum;
-    }
-
-    private function count(mixed $n): string
-    {
-        $value = (int) $n;
-
-        return $this->held($value) ? '< '.$this->minimum : number_format($value);
-    }
-
-    private function naira(mixed $kobo): string
-    {
-        return '₦'.number_format(((int) $kobo) / 100, 2);
-    }
-
-    private function percent(mixed $ratio): string
-    {
-        return $ratio === null ? '—' : round((float) $ratio * 100).'%';
     }
 }

@@ -95,15 +95,15 @@ export const NAV_CONFIG: NavConfigSection[] = [
     ],
   },
   {
-    // Executive briefing suite — one routed page per section (Phase 6E).
+    // Executive view — one routed page per subject (Phase 6E).
     label: '',
     roles: ['executive'],
     items: [
       { label: 'Overview', to: '/executive', icon: GaugeCircle, permission: 'dashboard.view', end: true },
       { label: 'Programmes', to: '/executive/programmes', icon: ClipboardList, permission: 'dashboard.view' },
-      { label: 'Registry', to: '/executive/registry', icon: UserSquare2, permission: 'dashboard.view' },
-      { label: 'Coordination', to: '/executive/coordination', icon: Split, permission: 'dashboard.view' },
-      { label: 'Coverage Map', to: '/executive/coverage', icon: MapPinned, permission: 'dashboard.view' },
+      { label: 'People', to: '/executive/registry', icon: Users, permission: 'dashboard.view' },
+      { label: 'Agencies', to: '/executive/coordination', icon: Building2, permission: 'dashboard.view' },
+      { label: 'Map', to: '/executive/coverage', icon: MapPinned, permission: 'dashboard.view' },
     ],
   },
   {

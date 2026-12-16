@@ -96,6 +96,28 @@
   --console-chart-1: #55751c;
   --console-chart-2: #1f84b0;
   --console-chart-3: #c98a22;
+  /* Executive charts add a third and fourth benefit type, the pale rest of a bar, and
+     how something is going. The dark set is for the presentation; each was checked for
+     colour-blind separation on its own background. */
+  --executive-chart-3: #b5731a;
+  --executive-chart-4: #8a5aa8;
+  --chart-pale: #cfdba9;
+  --tone-good: #3f7d2c;
+  --tone-warn: #d08f22;
+  --tone-bad: #b8483e;
+  --tone-open: #c9cbc1;
+  --briefing: #20270c;
+  --briefing-wash: rgba(255, 255, 255, 0.05);
+  --briefing-track: rgba(255, 255, 255, 0.13);
+  --briefing-chart-1: #86a82a;
+  --briefing-chart-2: #3f9cc9;
+  --briefing-chart-3: #c98a22;
+  --briefing-chart-4: #a77bc8;
+  --briefing-pale: #56622f;
+  --briefing-tip: #0b0e04;
+  --briefing-open: #6f7653;
+  --briefing-warn: #f0b24a;
+  --briefing-bad: #ee8a7c;
   --chart-track: #e9eedb; /* the empty part of a meter */
   --chart-rest: #e3ead0; /* the remaining part of a whole */
 

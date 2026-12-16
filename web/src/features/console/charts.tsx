@@ -34,7 +34,7 @@ export function shareOf(part: number, whole: number): string {
 
 interface ChartPanelProps {
   title: string
-  note?: string
+  note?: ReactNode
   className?: string
   /** The chart's figures; the first column is the label. */
   table: { columns: string[]; rows: string[][] }
@@ -178,7 +178,7 @@ export function Columns({
   points: ColumnPoint[]
   unit: string
   format?: (value: number) => string
-  height?: number
+  height?: number | string
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const { tip, bind } = useTooltip(ref)

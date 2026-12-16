@@ -53,7 +53,9 @@ datasets (referrals/grievances) don't apply.
 `Export/` — one `ReportData` (format-agnostic) rendered by three `ReportExporter`s:
 
 - **CSV** (native), **Excel** (PhpSpreadsheet), **PDF** (Dompdf, branded
-  `resources/views/reports/pdf.blade.php` — forest letterhead, crest slot).
+  `resources/views/reports/pdf.blade.php`: the state crest on a forest letterhead, in the
+  platform's own fonts from `resources/fonts`). The executive PDF is a laid-out report
+  (`ExecutiveReportBuilder`); its CSV and Excel stay rows (`ExecutiveExportBuilder`).
 - **PII masking is centralised**: `ReportData::cell()` masks any column flagged
   `sensitive` (`SensitiveMasker`, last-4 rule) before any exporter sees it. The
   standard/ad-hoc catalogues are aggregate-only, so there are no PII columns to begin

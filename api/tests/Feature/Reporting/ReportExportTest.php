@@ -129,7 +129,6 @@ class ReportExportTest extends TestCase
         $html = View::make('reports.pdf', ['data' => $this->sampleData()])->render();
 
         $this->assertStringContainsString('Jigawa State', $html);
-        $this->assertStringContainsString('State', $html);       // crest slot placeholder
         $this->assertStringContainsString('Test report', $html); // title
         $this->assertStringContainsString('#2C3512', $html);     // forest brand colour
     }

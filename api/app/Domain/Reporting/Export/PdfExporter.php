@@ -11,12 +11,17 @@ use Illuminate\Support\Facades\View;
 
 /**
  * Branded PDF export (PRD FR-RPT-03) via Dompdf, rendering the design-system report
- * template (`resources/views/reports/pdf.blade.php`) — forest letterhead with a crest
- * slot, lime accent, and a readable table. DejaVu Sans is used so the ₦ symbol and
- * the masking glyph render.
+ * template (`resources/views/reports/pdf.blade.php`): the state crest on a forest
+ * letterhead, then the figures and the table.
+ *
+ * The platform's fonts are read from `resources/fonts`, already measured, so nothing is
+ * fetched or registered while rendering. DejaVu Sans covers the letters they lack.
  */
 class PdfExporter implements ReportExporter
 {
+    /** A table with more columns than this is laid on its side. */
+    private const PORTRAIT_COLUMNS = 8;
+
     public function format(): ReportFormat
     {
         return ReportFormat::Pdf;
@@ -26,17 +31,27 @@ class PdfExporter implements ReportExporter
     {
         $html = View::make('reports.pdf', [
             'data' => $data,
-            'crest' => $data->crest ? $this->crest() : null,
+            'crest' => $this->crest(),
         ])->render();
 
         $options = new Options;
         $options->set('defaultFont', 'DejaVu Sans');
         $options->set('isRemoteEnabled', false);
+        $options->set('fontDir', resource_path('fonts'));
+        $options->set('fontCache', storage_path('framework/cache'));
 
         $dompdf = new Dompdf($options);
         $dompdf->loadHtml($html);
-        $dompdf->setPaper('A4', 'portrait');
+        $dompdf->setPaper('A4', count($data->columns) > self::PORTRAIT_COLUMNS ? 'landscape' : 'portrait');
         $dompdf->render();
+
+        // Written after rendering, once the number of pages is known.
+        $canvas = $dompdf->getCanvas();
+        $metrics = $dompdf->getFontMetrics();
+        $font = $metrics->getFont('Hanken Grotesk');
+        $pages = $canvas->get_page_count();
+        $right = $canvas->get_width() - 27 - $metrics->getTextWidth("Page {$pages} of {$pages}", $font, 7);
+        $canvas->page_text($right, $canvas->get_height() - 32, 'Page {PAGE_NUM} of {PAGE_COUNT}', $font, 7, [0.32, 0.34, 0.29]);
 
         return (string) $dompdf->output();
     }
@@ -47,7 +62,7 @@ class PdfExporter implements ReportExporter
      *
      * Dompdf cannot place a PNG without the GD extension, and it fails the whole render
      * when it tries. A missing logo must never cost someone their export, so without GD
-     * the letterhead keeps its placeholder slot and the report is otherwise unchanged.
+     * the letterhead goes without it and the report is otherwise unchanged.
      */
     private function crest(): ?string
     {

@@ -18,7 +18,7 @@ final readonly class ReportData
      * @param  list<ReportColumn>  $columns
      * @param  list<array<string, scalar|null>>  $rows  keyed by column key
      * @param  list<ReportSummarySection>  $summary  headline counts printed above the table
-     * @param  bool  $crest  print the state crest on the letterhead
+     * @param  bool  $crest  print the state crest on the Excel summary sheet; a PDF always carries it
      * @param  list<array{label: string, value: string, note?: string}>  $highlights  headline tiles
      * @param  list<ReportFigure>  $figures  chart cards, printed before the table
      */

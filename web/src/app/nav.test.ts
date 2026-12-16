@@ -20,7 +20,7 @@ describe('navSectionsFor', () => {
 
   it('gives an Executive the five briefing pages, not the generic rail', () => {
     const items = navSectionsFor('executive', all).flatMap((s) => s.items)
-    expect(items.map((i) => i.label)).toEqual(['Overview', 'Programmes', 'Registry', 'Coordination', 'Coverage Map'])
+    expect(items.map((i) => i.label)).toEqual(['Overview', 'Programmes', 'People', 'Agencies', 'Map'])
     expect(items.map((i) => i.to)).toEqual(['/executive', '/executive/programmes', '/executive/registry', '/executive/coordination', '/executive/coverage'])
 
     // The generic operator links are hidden, and the partner suite is never offered.

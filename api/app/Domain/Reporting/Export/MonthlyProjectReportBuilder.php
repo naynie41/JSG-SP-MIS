@@ -33,7 +33,7 @@ class MonthlyProjectReportBuilder
     private const FULL = 686;
 
     /** Half the content width, for the two figures that sit side by side. */
-    private const HALF = 330;
+    private const HALF = 320;
 
     public function __construct(private readonly MonthlyProjectService $projects) {}
 

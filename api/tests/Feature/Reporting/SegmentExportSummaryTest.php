@@ -157,13 +157,13 @@ class SegmentExportSummaryTest extends TestCase
         $this->assertNotNull($plain);
     }
 
-    public function test_the_pdf_carries_the_crest_and_the_summary(): void
+    public function test_every_pdf_carries_the_crest(): void
     {
         $pdf = app(PdfExporter::class)->render($this->exportData('mdaAdmin'));
         $this->assertStringContainsString('/Subtype /Image', $pdf);
 
         $plain = app(PdfExporter::class)->render($this->exportData('mdaAdmin', withSummary: false));
-        $this->assertStringNotContainsString('/Subtype /Image', $plain, 'reports that did not ask for the crest keep the placeholder');
+        $this->assertStringContainsString('/Subtype /Image', $plain, 'with or without a summary');
     }
 
     public function test_a_php_without_gd_still_produces_the_pdf_without_the_crest(): void

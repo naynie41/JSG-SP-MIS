@@ -14,9 +14,12 @@ use App\Domain\Programme\Models\Programme;
 use App\Domain\Registry\Models\Beneficiary;
 use App\Domain\Reporting\Export\Charts\SvgChart;
 use App\Domain\Reporting\Export\DashboardBoardExportBuilder;
+use App\Domain\Reporting\Export\ExecutiveReportBuilder;
+use App\Domain\Reporting\Export\PdfExporter;
 use App\Domain\Reporting\Export\ReportColumn;
 use App\Domain\Reporting\Export\ReportData;
 use App\Domain\Reporting\Export\ReportFigure;
+use App\Domain\Reporting\Services\DashboardScopeResolver;
 use App\Domain\Reporting\Services\DashboardService;
 use App\Domain\Reporting\Services\DashboardSnapshotService;
 use App\Domain\Reporting\Support\DashboardFilter;
@@ -110,6 +113,87 @@ class DashboardExportTest extends TestCase
         $noRole = User::factory()->create(['mda_id' => $this->mda->id, 'role_id' => null]);
 
         $this->download($noRole, '?format=csv')->assertStatus(403);
+    }
+
+    /* ----------------------------------------------------------- executive report */
+
+    /**
+     * @param  list<array<string, mixed>>  $areas  coverage rows, by boundary code
+     */
+    private function executiveReport(array $areas = []): ReportData
+    {
+        $executive = $this->user(null, RoleKey::Executive);
+        $square = static fn (float $lon): array => ['type' => 'Polygon', 'coordinates' => [[[$lon, 12.0], [$lon + 0.3, 12.0], [$lon + 0.3, 12.3], [$lon, 12.0]]]];
+
+        return app(ExecutiveReportBuilder::class)->build(
+            app(DashboardService::class)->forUser($executive),
+            DashboardFilter::none(),
+            app(DashboardScopeResolver::class)->forUser($executive),
+            ['rows' => $areas, 'boundaries' => [
+                ['code' => 'dutse', 'name' => 'Dutse', 'geometry' => $square(9.0)],
+                ['code' => 'gumel', 'name' => 'Gumel', 'geometry' => $square(9.4)],
+                ['code' => 'auyo', 'name' => 'Auyo', 'geometry' => $square(9.8)],
+            ]],
+        );
+    }
+
+    public function test_the_executive_pdf_is_a_report_under_the_crest(): void
+    {
+        $response = $this->download($this->user(null, RoleKey::Executive), '?format=pdf')->assertOk();
+        $this->assertStringContainsString('/Subtype /Image', $response->streamedContent(), 'the crest is on the letterhead');
+
+        $data = $this->executiveReport([['key' => 'dutse', 'name' => 'Dutse', 'served' => 40], ['key' => 'gumel', 'name' => 'Gumel', 'served' => 9]]);
+
+        $this->assertSame(['People supported', 'People registered', 'Value delivered', 'Areas with support'], array_column($data->highlights, 'label'));
+        $this->assertSame('2', $data->highlights[3]['value']);
+        $this->assertSame('of 3 local government areas', $data->highlights[3]['note']);
+        $this->assertSame('1 of 3', $this->figure($data, 'Needs attention')->items[0]['value']);
+        $this->assertSame(['40 or more people', '9–39 people', 'No support yet'], array_column($this->figure($data, 'Where support has reached')->items, 'label'));
+        $this->assertSame('Programme', $data->columns[0]->label);
+    }
+
+    public function test_the_executive_pdf_withholds_small_groups(): void
+    {
+        // One person has been supported, through a programme that planned for four.
+        $data = $this->executiveReport([['key' => 'dutse', 'name' => 'Dutse', 'served' => 3]]);
+
+        $this->assertSame('Under 5', $data->highlights[0]['value']);
+        $this->assertSame('Under 5', $data->rows[0]['reached']);
+        $this->assertSame('Under 100%', $data->rows[0]['progress'], 'the share would give the count back');
+
+        $html = View::make('reports.pdf', ['data' => $data])->render();
+        $this->assertStringNotContainsString('Secretname', $html);
+
+        $svg = base64_decode(substr((string) $this->figure($data, 'People supported by area')->image, strlen('data:image/svg+xml;base64,')));
+        $this->assertStringContainsString('Under 5', $svg);
+        $this->assertStringNotContainsString('>3<', $svg);
+    }
+
+    public function test_the_executive_pdf_survives_an_empty_register(): void
+    {
+        Benefit::query()->delete();
+        Beneficiary::query()->forceDelete();
+        Activity::query()->forceDelete();
+        app(DashboardSnapshotService::class)->refreshAll();
+
+        $data = $this->executiveReport();
+
+        $this->assertSame('0', $data->highlights[0]['value']);
+        $this->assertSame([], $data->rows);
+        $this->assertStringStartsWith('%PDF', app(PdfExporter::class)->render($data));
+    }
+
+    public function test_chart_text_is_set_in_a_font_that_has_its_letters(): void
+    {
+        $font = static fn (string $label): string => base64_decode(substr((string) SvgChart::bars([['label' => $label, 'count' => 3, 'text' => 'x']], 330)['uri'], strlen('data:image/svg+xml;base64,')));
+
+        $this->assertStringContainsString('fonts/HankenGrotesk-Regular"', $font('Dutse'));
+        $this->assertStringContainsString('fonts/SpaceGrotesk-Medium"', $font('₦4,000'));
+        $this->assertStringContainsString('fonts/DejaVuSans"', $font('Ɗanjuma'));
+        foreach (['HankenGrotesk-Regular', 'HankenGrotesk-Bold', 'SpaceGrotesk-Medium'] as $name) {
+            $this->assertFileExists(resource_path("fonts/{$name}.ttf"));
+            $this->assertFileExists(resource_path("fonts/{$name}.ufm"));
+        }
     }
 
     /* ----------------------------------------------------------- MDA dashboard */

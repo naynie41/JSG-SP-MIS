@@ -81,15 +81,21 @@ export function AppLayout() {
       return
     }
     setRouteAnnouncement(`${currentLabel} page loaded`)
-    mainRef.current?.focus()
+    // Left to itself, focusing scrolls the first line of the page under the fixed top bar.
+    mainRef.current?.focus({ preventScroll: true })
+    window.scrollTo(0, 0)
   }, [location.pathname, currentLabel])
 
   // The consoles name their page in the top bar, so the pages themselves start with their
   // content. A record's page has its own name as the h1, so there the bar only says where
   // in the console it belongs.
   const inConsole =
-    section !== undefined || (roleKey === 'system_administrator' && location.pathname.startsWith('/admin'))
-  const PageTitle = section !== undefined && section !== location.pathname ? 'p' : 'h1'
+    section !== undefined ||
+    (roleKey === 'system_administrator' && location.pathname.startsWith('/admin')) ||
+    (roleKey === 'executive' && location.pathname.startsWith('/executive'))
+  const onRecord =
+    (section !== undefined && section !== location.pathname) || location.pathname.startsWith('/executive/programmes/')
+  const PageTitle = onRecord ? 'p' : 'h1'
 
   async function handleLogout() {
     await logout()
