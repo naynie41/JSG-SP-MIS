@@ -61,7 +61,7 @@ class DashboardExportController extends Controller
         // A PDF is read, so it is laid out as a report; the other two are worked on, so they are rows.
         $data = $format === ReportFormat::Pdf
             ? $this->report->build($dashboard, $filter, $scope, $this->map($scope, $filter))
-            : $this->builder->build($dashboard['metrics'], $scope->label);
+            : $this->builder->build($dashboard, $scope->label);
         $bytes = $this->exporters->for($format)->render($data);
 
         $this->audit->record('dashboard.exported', after: [
@@ -72,7 +72,7 @@ class DashboardExportController extends Controller
             'rows' => $data->rowCount(),
         ]);
 
-        $filename = 'executive-dashboard-'.now()->format('Ymd-His').'.'.$format->extension();
+        $filename = ($scope->isPartner() ? 'funded-programmes-' : 'executive-dashboard-').now()->format('Ymd-His').'.'.$format->extension();
 
         return response()->streamDownload(static function () use ($bytes): void {
             echo $bytes;

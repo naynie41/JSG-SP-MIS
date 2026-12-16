@@ -25,6 +25,7 @@
   --x-gap: 14px;
   --x-row: 42px;
   --x-row-small: 36px;
+  --x-pair: 7px;
   --x-bar: 14px;
   --x-dot: 14px;
   --x-wing: 46px;
@@ -484,6 +485,16 @@ a.row:hover strong {
   white-space: nowrap;
 }
 
+/* A place, who else is there, and a link. */
+.overlap {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto;
+  gap: var(--space-1) var(--space-5);
+  align-items: center;
+  min-height: 68px;
+  padding: 10px 0;
+}
+
 /* A switch in a panel's heading sits level with the title. */
 .pages header [role='group'] {
   margin-bottom: 0;
@@ -798,6 +809,9 @@ a.tile:hover {
   .attention li > span {
     grid-column: 1 / -1;
     order: 1;
+  }
+  .overlap {
+    grid-template-columns: minmax(0, 1fr);
   }
   .say {
     font-size: 19px;

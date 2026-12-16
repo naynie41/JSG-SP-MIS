@@ -212,13 +212,13 @@ export function buildSlides(model: ExecutiveModel): Slide[] {
     add(
       'Money',
       <>
-        <em>{shareOf(most.value, sumOf(parts, (part) => part.value))}</em> of the money was spent on{' '}
+        <em>{shareOf(most.value, sumOf(parts, (part) => part.value))}</em> of the value delivered was{' '}
         {most.label === 'Other' ? 'other support' : most.label.toLowerCase()}
       </>,
       <div className={styles.tall}>
         <SpendSplit model={model} />
       </div>,
-      model.types.slice(0, 3).map((type) => [figure(type.count), `${type.name.toLowerCase()} benefits given`]),
+      model.types.slice(0, 3).map((type) => [peopleText(type.count, model.minimum), `${type.name.toLowerCase()} benefits given`]),
     )
   }
   const funded = agencies.filter((agency) => agency.budget > 0).sort((a, b) => b.value / b.budget - a.value / a.budget)
@@ -457,7 +457,7 @@ function programmeSlides(model: ExecutiveModel, add: Add) {
   if (gaps.length > 0) {
     const ahead = gaps.filter((gap) => gap.ahead > 0).length
     const { programme } = ahead > 0 ? gaps[0] : gaps[gaps.length - 1]
-    const money: Fact = [shareOf(programme.spent, programme.budget), `of the ${programme.name} budget used`]
+    const money: Fact = [shareOf(programme.spent, programme.budget), `of the ${programme.name} budget delivered`]
     const people: Fact = [
       peopleShare(programme.reached, programme.target, minimum),
       ahead > 0 ? 'of its people reached, the widest gap' : 'of its people reached',

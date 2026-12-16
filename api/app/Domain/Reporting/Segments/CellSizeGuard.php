@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Reporting\Segments;
 
+use App\Domain\Reporting\Support\DashboardScope;
+
 /**
  * Small-cell suppression for aggregate output (NFR-PRV-01, NDPA/NDPR).
  *
@@ -31,6 +33,23 @@ class CellSizeGuard
     public function minimum(): int
     {
         return max(0, (int) config('reporting.min_cell_size', self::DEFAULT_MINIMUM));
+    }
+
+    /**
+     * The smallest count a scope may be told, or null for every count: an MDA already holds
+     * the records behind its own figures, so nothing is kept from it.
+     */
+    public function minimumFor(DashboardScope $scope): ?int
+    {
+        return $scope->tier() === 'operational' ? null : $this->minimum();
+    }
+
+    /** A count as a report prints it for this scope: the number, or "Under 5". */
+    public function write(int $count, DashboardScope $scope): string
+    {
+        $minimum = $this->minimumFor($scope);
+
+        return $minimum !== null && $count > 0 && $count < $minimum ? "Under {$minimum}" : (string) $count;
     }
 
     /**

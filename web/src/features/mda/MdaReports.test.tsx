@@ -40,7 +40,6 @@ vi.mock('@/features/dashboard/api', () => ({
   dashboardApi: { get: vi.fn(() => new Promise(() => {})), opsMetrics: vi.fn(), export: vi.fn() },
   filterParams: () => ({}),
 }))
-vi.mock('@/features/dashboard/BandChoroplethMap', () => ({ BandChoroplethMap: () => null }))
 
 const perms = { value: [] as string[] }
 vi.mock('@/lib/auth/AuthProvider', () => ({

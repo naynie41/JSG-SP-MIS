@@ -191,7 +191,7 @@ class SegmentReportService
     {
         $base = $this->queries->query($definition, $access->scope)->reorder();
         $total = (clone $base)->count();
-        $withheld = '< '.$this->guard->minimum();
+        $withheld = 'Under '.$this->guard->minimum();
 
         if ($this->guard->totalIsSuppressed($total, $access->cellSizeGuard && ! $access->showsRows())) {
             return [new ReportSummarySection('Overview', [['label' => 'People in this report', 'value' => $withheld]])];

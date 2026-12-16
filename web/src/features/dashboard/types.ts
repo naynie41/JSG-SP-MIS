@@ -519,10 +519,6 @@ export interface FilterOptions {
 /** Oversight tier — statewide (Governor/Executive), operational (MDA), or partner. */
 export type ScopeTier = 'statewide' | 'operational' | 'partner'
 
-/** Drill-down: jump to a tab, optionally applying a scoped filter patch. The patch
- * flows through the same filter machinery, so a drill can only ever narrow in scope. */
-export type DrillFn = (tab: string, patch?: Partial<DashboardFilterValue>) => void
-
 export interface DashboardResponse {
   scope: { kind: string; label: string; tier?: ScopeTier }
   /** True when the metrics were recomputed live for an active filter. */

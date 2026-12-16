@@ -55,7 +55,8 @@
         table.data td { padding: 7px 9px; border-bottom: 1px solid #E8EADF; font-size: 10.5px; vertical-align: top; }
         table.data tr { page-break-inside: avoid; }
         table.data .num { text-align: right; }
-        table.data td.num { white-space: nowrap; }
+        table.data td.num, table.data td.date { white-space: nowrap; }
+        .cut { margin: 0 0 10px 0; padding: 9px 11px; background: #EEF1E4; border-radius: 6px; font-size: 10.5px; }
         .empty { padding: 18px 9px; color: #52564A; }
 
         .foot { position: fixed; bottom: -32px; left: 0; right: 0; color: #52564A; font-size: 9px; border-top: 1px solid #DDE0D3; padding-top: 7px; }
@@ -145,18 +146,16 @@
 
     {{-- A short table under the charts starts whole on the next page rather than leaving
          a few orphan rows; a long one flows across pages as usual. --}}
-    @php($keepTogether = $data->figures !== [] && $data->rowCount() <= 15)
+    @php($keepTogether = $data->figures !== [] && $data->summary === [] && $data->rowCount() <= 10)
     @if ($keepTogether)
         <div style="page-break-inside: avoid;">
     @endif
-    @if ($data->figures !== [] && $data->columns !== [])
-        <div class="table-title">{{ ['mda-dashboard' => 'How your programmes are doing', 'executive-report' => 'Every programme'][$data->reportKey] ?? 'Details' }}</div>
-    @endif
-
     @if ($data->summary !== [])
-        {{-- Three sections to a row: Dompdf lays out tables reliably, flex not at all. --}}
+        {{-- Three sections to a row: Dompdf lays out tables reliably, flex not at all. A long --}}
+        {{-- one is run in three columns of its own, since a row cannot break across pages. --}}
+        @php([$long, $short] = collect($data->summary)->partition(fn ($section) => count($section->items) > 12)->map->values())
         <table class="summary">
-            @foreach (array_chunk($data->summary, 3) as $sections)
+            @foreach ($short->chunk(3)->map->values() as $sections)
                 <tr>
                     @foreach ($sections as $section)
                         <td class="section">
@@ -176,14 +175,39 @@
                     @endfor
                 </tr>
             @endforeach
+            @foreach ($long as $section)
+                <tr>
+                    @foreach (array_chunk($section->items, (int) ceil(count($section->items) / 3)) as $items)
+                        <td class="section">
+                            <div class="section-title">{{ $loop->first ? $section->title : "\u{00A0}" }}</div>
+                            <table class="items">
+                                @foreach ($items as $item)
+                                    <tr>
+                                        <td>{{ $item['label'] }}</td>
+                                        <td class="value">{{ $item['value'] }}</td>
+                                    </tr>
+                                @endforeach
+                            </table>
+                        </td>
+                    @endforeach
+                </tr>
+            @endforeach
         </table>
+    @endif
+
+    @if ($data->figures !== [] && $data->columns !== [])
+        <div class="table-title">{{ ['mda-dashboard' => 'How your programmes are doing', 'state-dashboard' => 'How programmes are doing', 'executive-report' => 'Every programme', 'monthly_project' => 'Every project'][$data->reportKey] ?? 'Details' }}</div>
     @endif
 
     {{-- A report with no COLUMNS has no table — it is figures only, like "People in the
          register". Without this guard such a report ends on a lone "No data for this
          scope.", which reads as a failure on a page that is in fact complete. A report
          that HAS columns and no rows still says so: that genuinely is an empty result. --}}
+    @php($rows ??= $data->rows)
     @if ($data->columns !== [])
+        @if (count($rows) < $data->rowCount())
+            <div class="cut">This PDF shows the first {{ number_format(count($rows)) }} of {{ number_format($data->rowCount()) }} rows. Choose CSV or Excel for the full list.</div>
+        @endif
         <table class="data">
             <thead>
                 <tr>
@@ -193,10 +217,12 @@
                 </tr>
             </thead>
             <tbody>
-                @forelse ($data->rows as $row)
+                @forelse ($rows as $row)
                     <tr>
                         @foreach ($data->columns as $column)
-                            <td class="{{ $column->numeric ? 'num' : '' }}">{{ $data->cell($row, $column) }}</td>
+                            @php($cell = $data->cell($row, $column))
+                            @php($text = \App\Domain\Reporting\Export\PdfExporter::readable($cell))
+                            <td class="{{ $column->numeric ? 'num' : ($text !== $cell ? 'date' : '') }}">{{ $text }}</td>
                         @endforeach
                     </tr>
                 @empty
@@ -204,6 +230,9 @@
                 @endforelse
             </tbody>
         </table>
+        @if ($data->tableNote)
+            <div class="figure-note">{{ $data->tableNote }}</div>
+        @endif
     @endif
     @if ($keepTogether)
         </div>

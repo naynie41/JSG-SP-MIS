@@ -323,7 +323,7 @@ class MonthlyProjectService
         }
 
         if ($completion !== null && $completion < (float) config('reporting.programme_traffic_light.yellow_min', 0.5)) {
-            $out[] = 'Reached '.round($completion * 100).'% of its target to date.';
+            $out[] = 'Under '.round((float) config('reporting.programme_traffic_light.yellow_min', 0.5) * 100).'% of its target reached to date.';
         }
 
         if ($budget > 0 && $spent > $budget) {

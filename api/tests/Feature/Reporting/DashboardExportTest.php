@@ -85,6 +85,20 @@ class DashboardExportTest extends TestCase
         $this->assertStringNotContainsString('beneficiary_id', $body);
     }
 
+    public function test_the_csv_withholds_small_groups_of_people(): void
+    {
+        // One person has been helped; with the threshold off, the file may say so.
+        $executive = $this->user(null, RoleKey::Executive);
+        $served = fn (): string => collect(explode("\n", $this->download($executive, '?format=csv')->assertOk()->streamedContent()))
+            ->first(fn (string $line): bool => str_contains($line, 'Total beneficiaries'), '');
+
+        $this->assertStringContainsString('Under 5', $served());
+
+        config(['reporting.min_cell_size' => 0]);
+        $this->assertStringNotContainsString('Under', $served());
+        $this->assertStringContainsString('1', $served());
+    }
+
     public function test_export_supports_excel_and_pdf(): void
     {
         $exec = $this->user(null, RoleKey::Executive);
@@ -268,12 +282,12 @@ class DashboardExportTest extends TestCase
         $this->assertSame([2, 2, 2, 2, 2], array_map('count', $data->figureRows()));
     }
 
-    public function test_the_mda_pdf_draws_the_lga_map_shaded_by_band(): void
+    public function test_the_mda_pdf_shades_the_lga_map_by_how_many_live_there(): void
     {
         $officer = $this->user($this->mda, RoleKey::MdaAdmin);
         $square = static fn (float $lon, float $lat): array => ['type' => 'Polygon', 'coordinates' => [[[$lon, $lat], [$lon + 0.3, $lat], [$lon + 0.3, $lat + 0.3], [$lon, $lat + 0.3], [$lon, $lat]]]];
         $map = [
-            'rows' => [['key' => 'dutse', 'band' => 'red'], ['key' => 'gumel', 'band' => 'green']],
+            'rows' => [['key' => 'dutse', 'beneficiary_count' => 3], ['key' => 'gumel', 'beneficiary_count' => 40]],
             'boundaries' => [
                 ['code' => 'dutse', 'name' => 'Dutse', 'geometry' => $square(9.3, 11.7)],
                 ['code' => 'gumel', 'name' => 'Gumel', 'geometry' => $square(9.4, 12.6)],
@@ -286,10 +300,42 @@ class DashboardExportTest extends TestCase
         $figure = $this->figure($data, 'Coverage across your LGAs');
         $svg = base64_decode(substr((string) $figure->image, strlen('data:image/svg+xml;base64,')));
         $this->assertSame(3, substr_count($svg, '<path'));
-        $this->assertStringContainsString('#B23A31', $svg); // Dutse, low
-        $this->assertStringContainsString('#2F7D3B', $svg); // Gumel, high
-        $this->assertStringContainsString('#C9CBC1', $svg); // Auyo, no coverage
-        $this->assertSame('1 LGA', array_column($figure->items, 'value')[0]);
+        $this->assertStringContainsString('#7F9E3C', $svg); // Dutse, fewer
+        $this->assertStringContainsString('#33480F', $svg); // Gumel, most
+        $this->assertStringContainsString('#E3E5DC', $svg); // Auyo, nobody
+        $this->assertSame(['40 or more people', '3–39 people', 'No beneficiaries yet'], array_column($figure->items, 'label'));
+    }
+
+    public function test_the_board_counts_idle_programmes_instead_of_listing_them(): void
+    {
+        Programme::factory()->individual()->count(2)->create(['status' => 'active', 'name' => 'Nothing planned']);
+        app(DashboardSnapshotService::class)->refreshAll();
+        $admin = $this->user(null, RoleKey::SystemAdministrator);
+
+        $data = app(DashboardBoardExportBuilder::class)->build(app(DashboardService::class)->forUser($admin), DashboardFilter::none(), stateWide: true);
+
+        $this->assertNotContains('Nothing planned', array_column($data->rows, 'programme'));
+        $this->assertStringContainsString('no activity yet', (string) $data->tableNote);
+    }
+
+    public function test_a_wide_card_never_leaves_half_a_row_empty(): void
+    {
+        $card = static fn (string $title, bool $wide = false): ReportFigure => new ReportFigure($title, wide: $wide);
+        $data = new ReportData('x', 'x', 'x', 'x', now(), [], [], figures: [$card('a'), $card('wide', true), $card('b'), $card('c')]);
+
+        $this->assertSame([['a', 'b'], ['wide'], ['c']], array_map(static fn (array $row): array => array_column($row, 'title'), $data->figureRows()));
+    }
+
+    public function test_a_long_table_is_cut_in_the_pdf_and_says_so(): void
+    {
+        $limit = PdfExporter::rowLimit(1);
+        $rows = array_fill(0, $limit + 1, ['a' => '2026-08-22']);
+        $data = new ReportData('x', 'x', 'x', 'x', now(), [new ReportColumn('a', 'A')], $rows);
+
+        $html = View::make('reports.pdf', ['data' => $data, 'rows' => array_slice($rows, 0, 2)])->render();
+
+        $this->assertStringContainsString('first 2 of '.number_format($limit + 1).' rows', $html);
+        $this->assertSame(2, substr_count($html, '22 Aug 2026'));
     }
 
     public function test_without_boundaries_the_map_card_says_so(): void

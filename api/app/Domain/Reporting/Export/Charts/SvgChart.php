@@ -238,7 +238,7 @@ final class SvgChart
         $format ??= static fn (int $value): string => number_format($value);
 
         $rowHeight = 20;
-        $labelWidth = (int) min($width >= 560 ? 230 : 130, $width * 0.38);
+        $labelWidth = (int) min($width >= 560 ? 230 : 150, max($width * 0.38, 5 * max(array_map(static fn (array $r): int => mb_strlen($r['label']), $rows))));
         $texts = array_map(static fn (array $r): string => $r['text'] ?? (self::held($r['count'], $minimum) ? 'Under '.$minimum : $format($r['count'])), $rows);
         $valueWidth = (int) max(44, 5.4 * max(array_map(mb_strlen(...), $texts)));
         $trackX = $labelWidth + 6;
@@ -252,7 +252,11 @@ final class SvgChart
             $held = self::held($row['count'], $minimum);
             $cy = $i * $rowHeight + $rowHeight / 2;
             $label = mb_strlen($row['label']) > $maxChars ? mb_substr($row['label'], 0, $maxChars - 1).'…' : $row['label'];
-            $fill = $held ? 8 : max(2, min(1, $row['count'] / $max) * $trackWidth);
+            $fill = match (true) {
+                $held => 8,
+                $row['count'] <= 0 => 0,
+                default => max(2, min(1, $row['count'] / $max) * $trackWidth),
+            };
 
             $body .= self::text(0, $cy + 3, $label, 9, self::INK, 'start');
             $body .= '<rect x="'.$trackX.'" y="'.self::n($cy - 3.5).'" width="'.self::n($trackWidth).'" height="7" rx="3.5" fill="'.self::TRACK.'"/>';

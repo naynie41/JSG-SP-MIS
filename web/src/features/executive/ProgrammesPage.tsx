@@ -8,8 +8,7 @@ import { compactNaira, monthLong } from '@/features/reports/charts/geometry'
 import { plural } from '@/lib/utils/text'
 import { Monthly } from './charts'
 import { useExecutive } from './context'
-import { figure } from './format'
-import { BASE } from './model'
+import { peopleText } from './format'
 import { PageHead } from './PageHead'
 import { CostPanel, MoneyAndPeoplePanel, RankedPanel, SpendPanel, TimePanel } from './panels'
 import { ProgrammeRows, Status, STATUS } from './pieces'
@@ -19,7 +18,7 @@ import styles from './executive.module.css'
 const SHOW: Record<string, TrafficLight> = { track: 'green', behind: 'yellow', far: 'red' }
 
 export function ProgrammesPage() {
-  const { model, href } = useExecutive()
+  const { model, href, base } = useExecutive()
   const [params] = useSearchParams()
   const [by, setBy] = useState<'people' | 'money'>('people')
 
@@ -27,7 +26,7 @@ export function ProgrammesPage() {
   const waiting = show === 'waiting'
   const light = SHOW[show]
   const shown = light ? model.programmes.filter((programme) => programme.light === light) : model.programmes
-  const { programmes, notStarted } = model
+  const { programmes, notStarted, minimum } = model
   const percent = (share: number) => Math.round(share * 100)
   const [onTrack, behind] = [percent(model.onTrack), percent(model.behind)]
 
@@ -39,7 +38,7 @@ export function ProgrammesPage() {
   // Choosing the tile that is on goes back to everything.
   const tile = (key: string) => ({
     className: styles.tile,
-    to: href(show === key ? `${BASE}/programmes` : `${BASE}/programmes?show=${key}`),
+    to: href(show === key ? `${base}/programmes` : `${base}/programmes?show=${key}`),
     'aria-current': show === key ? ('true' as const) : undefined,
   })
 
@@ -51,7 +50,7 @@ export function ProgrammesPage() {
           : 'No programme is under way yet'}
       </PageHead>
 
-      <nav className={styles.tiles} aria-label="Show programmes by progress">
+      <nav className={styles.tiles} aria-label="Show programmes by progress" data-count={notStarted.length > 0 ? 4 : 3}>
         {Object.entries(SHOW).map(([key, value]) => (
           <Link key={key} {...tile(key)}>
             <b>{programmes.filter((programme) => programme.light === value).length}</b>
@@ -59,11 +58,13 @@ export function ProgrammesPage() {
             <span>{meaning[key]}</span>
           </Link>
         ))}
-        <Link {...tile('waiting')}>
-          <b>{notStarted.length}</b>
-          <Badge dot>Not started</Badge>
-          <span>No activity yet</span>
-        </Link>
+        {notStarted.length > 0 && (
+          <Link {...tile('waiting')}>
+            <b>{notStarted.length}</b>
+            <Badge dot>Not started</Badge>
+            <span>No activity yet</span>
+          </Link>
+        )}
       </nav>
 
       {waiting ? (
@@ -107,7 +108,7 @@ export function ProgrammesPage() {
             </ChartPanel>
             <RankedPanel
               title="Benefits delivered, by type"
-              rows={model.types.map((type) => ({ label: type.name, value: type.count, text: figure(type.count) }))}
+              rows={model.types.map((type) => ({ label: type.name, value: type.count, text: peopleText(type.count, minimum) }))}
               unit="benefits"
               columns={['Type', 'Benefits']}
             />

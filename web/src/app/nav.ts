@@ -112,10 +112,10 @@ export const NAV_CONFIG: NavConfigSection[] = [
     roles: ['development_partner'],
     items: [
       { label: 'Overview', to: '/partner', icon: GaugeCircle, permission: 'dashboard.view', end: true },
-      { label: 'Programmes & Results', to: '/partner/programmes', icon: ClipboardList, permission: 'dashboard.view' },
-      { label: 'Registry', to: '/partner/registry', icon: UserSquare2, permission: 'dashboard.view' },
-      { label: 'Coordination', to: '/partner/coordination', icon: Split, permission: 'dashboard.view' },
-      { label: 'Investment Map', to: '/partner/investment', icon: MapPinned, permission: 'dashboard.view' },
+      { label: 'Programmes', to: '/partner/programmes', icon: ClipboardList, permission: 'dashboard.view' },
+      { label: 'People', to: '/partner/registry', icon: Users, permission: 'dashboard.view' },
+      { label: 'Agencies', to: '/partner/coordination', icon: Building2, permission: 'dashboard.view' },
+      { label: 'Map', to: '/partner/investment', icon: MapPinned, permission: 'dashboard.view' },
     ],
   },
   {

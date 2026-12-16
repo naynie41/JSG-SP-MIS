@@ -7,7 +7,7 @@ const all = () => true
 describe('navSectionsFor', () => {
   it('gives a Development Partner the five funding-suite pages, not the generic rail', () => {
     const items = navSectionsFor('development_partner', all).flatMap((s) => s.items)
-    expect(items.map((i) => i.label)).toEqual(['Overview', 'Programmes & Results', 'Registry', 'Coordination', 'Investment Map'])
+    expect(items.map((i) => i.label)).toEqual(['Overview', 'Programmes', 'People', 'Agencies', 'Map'])
     expect(items.map((i) => i.to)).toEqual(['/partner', '/partner/programmes', '/partner/registry', '/partner/coordination', '/partner/investment'])
 
     // The generic operator links + Administration are hidden for a partner.

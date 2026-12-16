@@ -49,6 +49,11 @@
   -webkit-line-clamp: var(--x-lines, none);
 }
 
+/* Two lines in one row would otherwise touch the next row's. */
+.name:has(small) {
+  padding-block: var(--x-pair, 0);
+}
+
 .name small {
   display: block;
   color: var(--text-muted-strong);

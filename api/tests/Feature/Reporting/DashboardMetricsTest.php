@@ -67,12 +67,12 @@ class DashboardMetricsTest extends TestCase
         $this->progA = Programme::factory()->individual()->create(['status' => 'active']);
         $this->progB = Programme::factory()->individual()->create(['status' => 'active']);
         ProgrammeFunder::create(['programme_id' => $this->progA->id, 'user_id' => $this->users['partner']->id]);
-        Activity::factory()->forProgramme($this->progA, $this->mdaA)->create(['budget_amount' => 1_000_000, 'funding_partner_id' => $this->users['partner']->id]);
+        $funded = Activity::factory()->forProgramme($this->progA, $this->mdaA)->create(['budget_amount' => 1_000_000, 'funding_partner_id' => $this->users['partner']->id]);
         Activity::factory()->forProgramme($this->progB, $this->mdaB)->create(['budget_amount' => 500_000]);
 
         // Benefits: A delivers 100k + 200k to two distinct A beneficiaries; B delivers 150k.
-        $this->benefit($aBens[0], $this->progA, $this->mdaA, 100_000, 'dutse');
-        $this->benefit($aBens[1], $this->progA, $this->mdaA, 200_000, 'dutse');
+        $this->benefit($aBens[0], $this->progA, $this->mdaA, 100_000, 'dutse', $funded);
+        $this->benefit($aBens[1], $this->progA, $this->mdaA, 200_000, 'dutse', $funded);
         $this->benefit($bBens[0], $this->progB, $this->mdaB, 150_000, 'hadejia');
 
         // One A→B referral (created) and one grievance handled by A (open).
@@ -101,10 +101,10 @@ class DashboardMetricsTest extends TestCase
         ]);
     }
 
-    private function benefit(Beneficiary $beneficiary, Programme $programme, Mda $mda, int $kobo, string $lga): void
+    private function benefit(Beneficiary $beneficiary, Programme $programme, Mda $mda, int $kobo, string $lga, ?Activity $activity = null): void
     {
         Benefit::factory()->create([
-            'beneficiary_id' => $beneficiary->id, 'programme_id' => $programme->id, 'mda_id' => $mda->id,
+            'beneficiary_id' => $beneficiary->id, 'programme_id' => $programme->id, 'mda_id' => $mda->id, 'activity_id' => $activity?->id,
             'monetary_value' => $kobo, 'lga' => $lga, 'status' => 'verified',
         ]);
     }

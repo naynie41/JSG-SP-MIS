@@ -5,11 +5,12 @@ import { Icon } from '@/components/Icon/Icon'
 import { shareOf } from '@/features/console/charts'
 import { compactNaira } from '@/features/reports/charts/geometry'
 import { isHeld } from '@/features/reports/counts'
+import { useAuth } from '@/lib/auth/AuthProvider'
 import { formatDay } from '@/lib/utils/datetime'
 import { sentence } from '@/lib/utils/text'
 import { useExecutive } from './context'
 import { figure, peopleShare, peopleText } from './format'
-import { BASE, costPerPerson, timeLeft, timeUsed } from './model'
+import { costPerPerson, timeLeft, timeUsed } from './model'
 import { Meter, Status, STATUS } from './pieces'
 import styles from './executive.module.css'
 
@@ -17,12 +18,13 @@ import styles from './executive.module.css'
 const ACTIVITY_STATE: Record<string, string> = { active: '', draft: 'Not started', completed: 'Finished' }
 
 export function ProgrammePage() {
-  const { model, href } = useExecutive()
+  const { model, href, base } = useExecutive()
+  const { hasPermission } = useAuth()
   const { id } = useParams()
   const programme = model.programmes.find((item) => item.id === id)
 
   const back = (
-    <Link className={styles.back} to={href(`${BASE}/programmes`)}>
+    <Link className={styles.back} to={href(`${base}/programmes`)}>
       <Icon icon={ArrowLeft} size={16} />
       Programmes
     </Link>
@@ -107,35 +109,37 @@ export function ProgrammePage() {
         </Panel>
       </div>
 
-      <Panel title="Activities" className={styles.below}>
-        <ul className={styles.rows}>
-          {activities.map((activity) => (
-            <li key={activity.id} className={styles.row} data-plain>
-              <span className={styles.rowName}>
-                <strong>{activity.name}</strong>
-                <small>
-                  {[activity.agency, ACTIVITY_STATE[activity.status] ?? sentence(activity.status)]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </small>
-              </span>
-              <Meter part={activity.reached} whole={activity.target} tone={STATUS[activity.light].tone} />
-              <span className={styles.rowFigure}>
-                <b>
-                  {activity.target > 0
-                    ? peopleShare(activity.reached, activity.target, minimum)
-                    : peopleText(activity.reached, minimum)}
-                </b>
-                <small>
-                  {activity.target > 0
-                    ? `${peopleText(activity.reached, minimum)} of ${figure(activity.target)}`
-                    : 'No target set'}
-                </small>
-              </span>
-            </li>
-          ))}
-        </ul>
-      </Panel>
+      {hasPermission('activity.view') && (
+        <Panel title="Activities" className={styles.below}>
+          <ul className={styles.rows}>
+            {activities.map((activity) => (
+              <li key={activity.id} className={styles.row} data-plain>
+                <span className={styles.rowName}>
+                  <strong>{activity.name}</strong>
+                  <small>
+                    {[activity.agency, ACTIVITY_STATE[activity.status] ?? sentence(activity.status), activity.note]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </small>
+                </span>
+                <Meter part={activity.reached} whole={activity.target} tone={STATUS[activity.light].tone} />
+                <span className={styles.rowFigure}>
+                  <b>
+                    {activity.target > 0
+                      ? peopleShare(activity.reached, activity.target, minimum)
+                      : peopleText(activity.reached, minimum)}
+                  </b>
+                  <small>
+                    {activity.target > 0
+                      ? `${peopleText(activity.reached, minimum)} of ${figure(activity.target)}`
+                      : 'No target set'}
+                  </small>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
     </>
   )
 }

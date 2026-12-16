@@ -7,26 +7,27 @@ import { NothingYet } from '@/features/console/charts'
 import { titleCase } from '@/features/registry/constants'
 import { compactNaira } from '@/features/reports/charts/geometry'
 import { isHeld } from '@/features/reports/counts'
-import { AreaMap, MEASURE_OPTIONS, MEASURES, measureText } from './charts'
+import { AreaMap, measureOptions, measureText } from './charts'
 import type { Measure } from './charts'
 import { useExecutive } from './context'
 import { figure, peopleShare, peopleText } from './format'
 import { useAreas } from './hooks'
 import type { Area } from './model'
 import { PageHead } from './PageHead'
-import { ReachPanel } from './panels'
+import { AreaPanel, ReachPanel } from './panels'
 import { Meter } from './pieces'
 import styles from './executive.module.css'
 
 const MOST_WARDS = 40
 
 export function MapPage() {
-  const { model } = useExecutive()
+  const { model, measures } = useExecutive()
   const [params, setParams] = useSearchParams()
   const { areas, minimum } = model
+  const showsRegistered = measures.includes('registered')
 
   const asked = params.get('measure') ?? ''
-  const measure: Measure = asked in MEASURES ? (asked as Measure) : 'supported'
+  const measure: Measure = measures.find((item) => item === asked) ?? measures[0]
   const area = areas.find((item) => item.name === params.get('area'))
 
   const choose = (key: 'measure' | 'area', value: string | null) =>
@@ -38,10 +39,11 @@ export function MapPage() {
     })
 
   const places = `${areas.filter((item) => item[measure] > 0).length} of ${areas.length} local government areas`
-  const finding = {
+  const finding: Record<Measure, string> = {
     supported: `Support has reached ${places}`,
     registered: `People are registered in ${places}`,
     value: `${compactNaira(model.value)} delivered across ${places}`,
+    committed: `${compactNaira(model.budget)} committed across ${places}`,
   }
 
   return (
@@ -53,7 +55,7 @@ export function MapPage() {
         <section className={styles.card} aria-label="Map">
           <Segmented
             label="Show on the map"
-            options={MEASURE_OPTIONS}
+            options={measureOptions(measures)}
             value={measure}
             onChange={(next) => choose('measure', next)}
           />
@@ -64,6 +66,9 @@ export function MapPage() {
             selected={area?.name}
             onPick={(name) => choose('area', name)}
           />
+          {measure === 'committed' && (
+            <p className={styles.note}>An activity that works in several areas counts its full budget in each</p>
+          )}
         </section>
         <section className={styles.side} aria-label={area ? area.name : 'All areas'}>
           {area ? (
@@ -73,15 +78,28 @@ export function MapPage() {
           )}
         </section>
       </div>
-      <ReachPanel title="Registered and supported in every area" className={styles.below} />
+      {showsRegistered ? (
+        <ReachPanel title="Registered and supported in every area" className={styles.below} />
+      ) : (
+        <div className={styles.even}>
+          <AreaPanel title="People supported, by area" measure="supported" />
+          <AreaPanel title="Value delivered, by area" measure="value" />
+        </div>
+      )}
     </>
   )
 }
 
 function AreaDetail({ area, onBack }: { area: Area; onBack: () => void }) {
-  const { minimum } = useExecutive().model
+  const {
+    measures,
+    model: { minimum },
+  } = useExecutive()
+  const showsRegistered = measures.includes('registered')
   const facts: [string, string][] = [
-    ['People registered', peopleText(area.registered, minimum)],
+    showsRegistered
+      ? ['People registered', peopleText(area.registered, minimum)]
+      : ['Committed', compactNaira(area.committed)],
     ['People supported', peopleText(area.supported, minimum)],
     ['Value delivered', compactNaira(area.value)],
     ['Households', peopleText(area.households, minimum)],
@@ -103,11 +121,15 @@ function AreaDetail({ area, onBack }: { area: Area; onBack: () => void }) {
           </div>
         ))}
       </dl>
-      <h3 className={styles.subhead}>Share of registered people supported</h3>
-      <Meter part={area.supported} whole={area.registered} />
-      <p className={styles.ends}>
-        <b>{peopleShare(area.supported, area.registered, minimum)}</b>
-      </p>
+      {showsRegistered && (
+        <>
+          <h3 className={styles.subhead}>Share of registered people supported</h3>
+          <Meter part={area.supported} whole={area.registered} />
+          <p className={styles.ends}>
+            <b>{peopleShare(area.supported, area.registered, minimum)}</b>
+          </p>
+        </>
+      )}
       <h3 className={styles.subhead}>Agencies working here</h3>
       {area.agencies.length > 0 ? (
         <ul className={styles.plain}>
@@ -158,7 +180,7 @@ function Places({ measure, onPick }: { measure: Measure; onPick: (area: string) 
 
 /** Wards come from their own request, made only once someone asks for them. */
 function Wards() {
-  const { model, filter } = useExecutive()
+  const { model, filter, measures } = useExecutive()
   const { minimum } = model
   const wards = useAreas('ward', filter, true)
 
@@ -175,7 +197,8 @@ function Wards() {
   return (
     <>
       <p className={styles.note}>
-        People registered{rows.length > MOST_WARDS && `, ${MOST_WARDS} largest of ${rows.length}`}
+        People {measures.includes('registered') ? 'registered' : 'supported'}
+        {rows.length > MOST_WARDS && `, ${MOST_WARDS} largest of ${rows.length}`}
       </p>
       <ul className={styles.places}>
         {rows.slice(0, MOST_WARDS).map((ward) => (

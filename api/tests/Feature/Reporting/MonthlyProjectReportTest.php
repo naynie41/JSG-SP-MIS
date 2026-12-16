@@ -291,7 +291,7 @@ class MonthlyProjectReportTest extends TestCase
         $this->assertContains('Value delivered', $labels);
 
         $value = collect($data->highlights)->firstWhere('label', 'Value delivered');
-        $this->assertStringContainsString('6,000.00', (string) $value['value']);
+        $this->assertStringContainsString('6,000', (string) $value['value']);
         // 400k -> 600k is +50%, and the note names the month it is measured against.
         $this->assertStringContainsString('+50% on July 2026', (string) $value['note']);
     }

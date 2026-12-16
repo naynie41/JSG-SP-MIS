@@ -5,13 +5,13 @@ import { NothingYet, shareOf } from '@/features/console/charts'
 import { compactNaira } from '@/features/reports/charts/geometry'
 import { cn } from '@/lib/utils/cn'
 import { formatDateTime } from '@/lib/utils/datetime'
-import { AreaMap, length, MEASURE_OPTIONS } from './charts'
+import { AreaMap, length, measureOptions } from './charts'
 import type { Measure } from './charts'
 import { useExecutive } from './context'
 import { figure, peopleShare, peopleText } from './format'
 import { BASE, supportedAreas } from './model'
 import { PageHead } from './PageHead'
-import { AgePanel, ReachPanel, SpendPanel, ValuePanel } from './panels'
+import { AgePanel, AttentionPanel, ReachPanel, SpendPanel, ValuePanel } from './panels'
 import { Meter, More, ProgrammeRows } from './pieces'
 import styles from './executive.module.css'
 
@@ -52,7 +52,7 @@ export function OverviewPage() {
 }
 
 function Hero() {
-  const { model, filtered, href } = useExecutive()
+  const { model, filtered, href, measures } = useExecutive()
   const navigate = useNavigate()
   const [measure, setMeasure] = useState<Measure>('supported')
   const { registered, supported, minimum } = model
@@ -95,7 +95,7 @@ function Hero() {
         </dl>
       </div>
       <div className={styles.heroMap}>
-        <Segmented label="Show on the map" options={MEASURE_OPTIONS} value={measure} onChange={setMeasure} />
+        <Segmented label="Show on the map" options={measureOptions(measures)} value={measure} onChange={setMeasure} />
         <AreaMap
           dark
           names={12}
@@ -106,33 +106,6 @@ function Hero() {
         />
       </div>
     </section>
-  )
-}
-
-function AttentionPanel() {
-  const { model } = useExecutive()
-  return (
-    <Panel title="Needs attention">
-      {model.attention.length === 0 ? (
-        <NothingYet>{model.registered > 0 ? 'Nothing needs attention' : 'Nothing to show yet'}</NothingYet>
-      ) : (
-        <ul className={styles.attention}>
-          {model.attention.map((item) => (
-            <li key={item.label} data-tone={item.tone}>
-              <b>
-                {item.count.toLocaleString()}
-                {item.of !== undefined && <small> of {item.of.toLocaleString()}</small>}
-              </b>
-              <span>
-                <strong>{item.label}</strong>
-                {item.note && <small>{item.note}</small>}
-              </span>
-              <More to={item.to}>{item.action}</More>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Panel>
   )
 }
 

@@ -11,7 +11,6 @@ import { length } from './charts'
 import type { Tone } from './charts'
 import { useExecutive } from './context'
 import { figure, peopleShare, peopleText } from './format'
-import { BASE } from './model'
 import type { Programme } from './model'
 import styles from './executive.module.css'
 
@@ -76,7 +75,7 @@ export function leadAgency({ agencies }: Programme): string {
 }
 
 export function ProgrammeRows({ programmes, money = false }: { programmes: Programme[]; money?: boolean }) {
-  const { model, href } = useExecutive()
+  const { model, href, base } = useExecutive()
   const { minimum } = model
 
   return (
@@ -90,7 +89,7 @@ export function ProgrammeRows({ programmes, money = false }: { programmes: Progr
             : [peopleText(reached, minimum), 'reached']
         return (
           <li key={programme.id}>
-            <Link className={styles.row} to={href(`${BASE}/programmes/${programme.id}`)}>
+            <Link className={styles.row} to={href(`${base}/programmes/${programme.id}`)}>
               <span className={styles.rowName}>
                 <strong>{programme.name}</strong>
                 <small>{leadAgency(programme)}</small>

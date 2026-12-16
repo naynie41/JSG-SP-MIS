@@ -29,7 +29,7 @@ export function makeExecutivePayload(): DashboardResponse {
       wards: ['zango'],
       years: [2026, 2025],
     },
-    computed_at: new Date().toISOString(),
+    computed_at: '2026-09-15T09:00:00.000Z',
     metrics: {
       registry: {
         beneficiaries: { total: 9100, by_status: { active: 8600, flagged: 480, suspended: 20 }, by_source: {}, by_lga: {} },
@@ -237,7 +237,7 @@ export function makeExecutivePayload(): DashboardResponse {
           total_runs: 40,
           succeeded: 37,
           failed: 3,
-          last_run_at: new Date().toISOString(),
+          last_run_at: '2026-09-15T09:00:00.000Z',
           api_registrations: 512,
           connectors: 4,
           sources: ['socu', 'government_system', 'kobo', 'api'],

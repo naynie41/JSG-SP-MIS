@@ -115,8 +115,8 @@ class SegmentExportSummaryTest extends TestCase
         $data = $this->exportData('executive');
 
         $this->assertSame('6', $this->section($data, 'Overview')['People in this report']);
-        $this->assertSame('< 5', $this->section($data, 'Gender')['Women']);
-        $this->assertSame('< 5', $this->section($data, 'Gender')['Men']);
+        $this->assertSame('Under 5', $this->section($data, 'Gender')['Women']);
+        $this->assertSame('Under 5', $this->section($data, 'Gender')['Men']);
         // Zero discloses nothing, so it is not dressed up as withheld.
         $this->assertSame('0', $this->section($data, 'Gender')['Not recorded']);
     }
@@ -126,7 +126,7 @@ class SegmentExportSummaryTest extends TestCase
         $data = $this->exportData('executive', filters: ['gender' => ['values' => ['male']]]);
 
         $this->assertCount(1, $data->summary);
-        $this->assertSame(['People in this report' => '< 5'], $this->section($data, 'Overview'));
+        $this->assertSame(['People in this report' => 'Under 5'], $this->section($data, 'Overview'));
     }
 
     public function test_without_the_flag_an_export_is_exactly_as_before(): void

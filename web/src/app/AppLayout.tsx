@@ -51,7 +51,7 @@ export function AppLayout() {
     const offRail = OFF_RAIL_LABELS[path]
     if (offRail) return offRail
     // Pick the MOST specific matching rail item (longest `to`) so e.g.
-    // `/partner/programmes` resolves to "Programmes & Results", not "Overview".
+    // `/partner/programmes` resolves to "Programmes", not "Overview".
     let best: { label: string; to: string } | null = null
     for (const section of NAV_CONFIG) {
       for (const item of section.items) {

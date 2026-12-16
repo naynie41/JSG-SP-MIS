@@ -30,11 +30,6 @@ class ExecutiveReportBuilder
 
     private const FULL = 686;
 
-    private const NO_SUPPORT = '#E3E5DC';
-
-    /** The web app's map ramp, pale to dark. */
-    private const SHADES = ['#B3C97C', '#7F9E3C', '#33480F'];
-
     private const STANDING = [
         'green' => ['On track', SvgChart::STANDING_GOOD],
         'yellow' => ['Behind', SvgChart::STANDING_FAIR],
@@ -174,9 +169,20 @@ class ExecutiveReportBuilder
         $allocated = (int) ($m['benefits']['budget']['allocated'] ?? 0);
         $value = (int) ($m['benefits']['budget']['utilized_value'] ?? 0);
 
+        // A funder's figures hold only the people helped, so a share of the register means nothing.
+        $fund = $m['partner_funding'] ?? null;
+        $people = $fund !== null
+            ? [
+                ['label' => 'People supported', 'value' => $this->count($supported), 'note' => $this->count($fund['reach']['households_reached'] ?? 0).' households reached'],
+                ['label' => 'Programmes funded', 'value' => number_format((int) $fund['funded_programmes']), 'note' => 'with '.number_format((int) $fund['funded_activities']).' activities'],
+            ]
+            : [
+                ['label' => 'People supported', 'value' => $this->count($supported), 'note' => $this->shareOfPeople($supported, $registered).' of people registered'],
+                ['label' => 'People registered', 'value' => $this->count($registered), 'note' => 'and '.$this->count($m['population']['total_households'] ?? 0).' households'],
+            ];
+
         return [
-            ['label' => 'People supported', 'value' => $this->count($supported), 'note' => $this->shareOfPeople($supported, $registered).' of people registered'],
-            ['label' => 'People registered', 'value' => $this->count($registered), 'note' => 'and '.$this->count($m['population']['total_households'] ?? 0).' households'],
+            ...$people,
             ['label' => 'Value delivered', 'value' => SvgChart::compactNaira($value), 'note' => $allocated > 0 ? $this->percent($value / $allocated).' of the '.SvgChart::compactNaira($allocated).' budget' : 'No budget set'],
             ['label' => 'Areas with support', 'value' => (string) count($this->reached($areas)), 'note' => 'of '.count($areas).' local government areas'],
         ];
@@ -202,7 +208,10 @@ class ExecutiveReportBuilder
             }
         };
 
-        $add('Local government areas that have had no support yet', count($areas) - count($this->reached($areas)), count($areas));
+        // No funder is expected to cover the whole state.
+        if (! isset($m['partner_funding'])) {
+            $add('Local government areas that have had no support yet', count($areas) - count($this->reached($areas)), count($areas));
+        }
         $add('Programmes far behind target', count(array_filter($programmes, static fn (array $p): bool => $p['light'] === 'red')), count($programmes));
         // A chosen period empties the months outside it, which is not a break in support.
         if ($filter->year === null && $filter->quarter === null && $filter->month === null) {
@@ -224,46 +233,9 @@ class ExecutiveReportBuilder
             return null;
         }
 
-        // Classes of roughly equal size, so the map separates areas however counts are spread.
-        $values = array_map(fn (array $area): int => $this->drawn($area['supported']), array_values($this->reached($areas)));
-        sort($values);
-        $starts = [];
-        foreach (array_keys(self::SHADES) as $i) {
-            if ($values !== []) {
-                $starts[] = $values[intdiv($i * count($values), count(self::SHADES))];
-            }
-        }
-        $starts = array_values(array_unique($starts));
-        $shades = array_slice(self::SHADES, count(self::SHADES) - count($starts));
+        [$chart, $items] = $this->shadedMap($map['boundaries'], array_map(static fn (array $area): int => $area['supported'], $areas), 'No support yet', 232);
 
-        $counts = array_fill(0, count($starts), 0);
-        $shapes = [];
-        foreach ($map['boundaries'] as $boundary) {
-            $supported = $this->drawn($areas[$boundary['code']]['supported'] ?? 0);
-            $class = null;
-            foreach ($starts as $i => $from) {
-                $class = $supported >= $from ? $i : $class;
-            }
-            if ($class !== null) {
-                $counts[$class]++;
-            }
-            $geometry = is_string($boundary['geometry']) ? (array) json_decode($boundary['geometry'], true) : (array) $boundary['geometry'];
-            $shapes[] = ['geometry' => $geometry, 'color' => $class === null ? self::NO_SUPPORT : $shades[$class]];
-        }
-
-        $items = [];
-        foreach (array_reverse($starts, true) as $i => $from) {
-            $to = ($starts[$i + 1] ?? null) === null ? null : $starts[$i + 1] - 1;
-            $range = match ($to) {
-                null => number_format($from).' or more',
-                $from => number_format($from),
-                default => number_format($from).'–'.number_format($to),
-            };
-            $items[] = ['label' => "{$range} people", 'value' => $this->areaCount($counts[$i]), 'color' => $shades[$i]];
-        }
-        $items[] = ['label' => 'No support yet', 'value' => $this->areaCount(count($areas) - count($values)), 'color' => self::NO_SUPPORT];
-
-        return $this->figure('Where support has reached', 'People supported in each local government area', SvgChart::map($shapes, self::HALF, 232), $items, 'No boundary shapes to draw.');
+        return $this->figure('Where support has reached', 'People supported in each local government area', $chart, $items, 'No boundary shapes to draw.');
     }
 
     /** @param  array<string, array{name: string, supported: int}>  $areas */
@@ -314,10 +286,10 @@ class ExecutiveReportBuilder
         $types = array_values(array_filter((array) ($m['benefits']['by_type'] ?? []), static fn (array $t): bool => ($t['benefit_count'] ?? 0) > 0));
         usort($types, static fn (array $a, array $b): int => $b['benefit_count'] <=> $a['benefit_count']);
 
-        $rows = array_map(static fn (array $type): array => [
+        $rows = array_map(fn (array $type): array => [
             'label' => ($type['key'] ?? '') !== '' ? Str::headline((string) $type['key']) : 'Not set',
             'count' => (int) $type['benefit_count'],
-            'text' => number_format((int) $type['benefit_count']).' · '.SvgChart::compactNaira((float) ($type['total_value'] ?? 0)),
+            'text' => $this->count($type['benefit_count']).' · '.SvgChart::compactNaira((float) ($type['total_value'] ?? 0)),
         ], $types);
 
         return $this->figure('What was delivered', 'Number of deliveries, and their value', SvgChart::bars($rows, self::HALF), [], 'No support delivered in this view yet.');
@@ -367,7 +339,7 @@ class ExecutiveReportBuilder
         ], array_values((array) ($m['demographics']['gender_by_age'] ?? [])));
 
         return $this->figure(
-            'Who is registered',
+            isset($m['partner_funding']) ? 'Who was supported' : 'Who is registered',
             'Women and men by age, as a share of everyone shown',
             SvgChart::pyramid($bands, self::FULL, $this->minimum),
             [],
@@ -444,31 +416,6 @@ class ExecutiveReportBuilder
     private function reached(array $areas): array
     {
         return array_filter($areas, static fn (array $area): bool => $area['supported'] > 0);
-    }
-
-    private function areaCount(int $count): string
-    {
-        return $count.' '.Str::plural('area', $count);
-    }
-
-    /** What a mark is drawn from: a withheld count is drawn as the smallest one possible. */
-    private function drawn(int $count): int
-    {
-        return $this->held($count) ? 1 : $count;
-    }
-
-    /** For a withheld count, the ceiling of its share and never the share itself. */
-    private function shareOfPeople(int $part, int $whole): string
-    {
-        if ($part === 0 || $whole <= 0) {
-            return '0%';
-        }
-        if ($this->held($part)) {
-            return 'Under '.(int) min(100, ceil((int) $this->minimum / $whole * 100)).'%';
-        }
-        $share = (int) round($part / $whole * 100);
-
-        return $share === 0 ? 'Under 1%' : "{$share}%";
     }
 
     /**

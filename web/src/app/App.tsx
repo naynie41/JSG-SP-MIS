@@ -59,12 +59,11 @@ const ExecutivePeoplePage = lazy(() => import('@/features/executive/PeoplePage')
 const ExecutiveAgenciesPage = lazy(() => import('@/features/executive/AgenciesPage').then((m) => ({ default: m.AgenciesPage })))
 const ExecutiveMapPage = lazy(() => import('@/features/executive/MapPage').then((m) => ({ default: m.MapPage })))
 
-const PartnerLayout = lazy(() => import('@/features/dashboard/PartnerLayout').then((m) => ({ default: m.PartnerLayout })))
-const PartnerOverviewPage = lazy(() => import('@/features/dashboard/partnerPages').then((m) => ({ default: m.PartnerOverviewPage })))
-const PartnerProgrammesPage = lazy(() => import('@/features/dashboard/partnerPages').then((m) => ({ default: m.PartnerProgrammesPage })))
-const PartnerRegistryPage = lazy(() => import('@/features/dashboard/partnerPages').then((m) => ({ default: m.PartnerRegistryPage })))
-const PartnerCoordinationPage = lazy(() => import('@/features/dashboard/partnerPages').then((m) => ({ default: m.PartnerCoordinationPage })))
-const PartnerInvestmentPage = lazy(() => import('@/features/dashboard/partnerPages').then((m) => ({ default: m.PartnerInvestmentPage })))
+const PartnerLayout = lazy(() => import('@/features/partner/PartnerLayout').then((m) => ({ default: m.PartnerLayout })))
+const PartnerOverviewPage = lazy(() => import('@/features/partner/OverviewPage').then((m) => ({ default: m.OverviewPage })))
+const PartnerProgrammePage = lazy(() => import('@/features/partner/ProgrammePage').then((m) => ({ default: m.ProgrammePage })))
+const PartnerPeoplePage = lazy(() => import('@/features/partner/PeoplePage').then((m) => ({ default: m.PeoplePage })))
+const PartnerAgenciesPage = lazy(() => import('@/features/partner/AgenciesPage').then((m) => ({ default: m.AgenciesPage })))
 
 const StyleguidePage = lazy(() => import('@/features/styleguide/StyleguidePage').then((m) => ({ default: m.StyleguidePage })))
 const MdaListPage = lazy(() => import('@/features/mdas/MdaListPage').then((m) => ({ default: m.MdaListPage })))
@@ -258,10 +257,11 @@ export function App() {
         </Route>
         <Route path="/partner" element={<PartnerLayout />}>
           <Route index element={<PartnerOverviewPage />} />
-          <Route path="programmes" element={<PartnerProgrammesPage />} />
-          <Route path="registry" element={<PartnerRegistryPage />} />
-          <Route path="coordination" element={<PartnerCoordinationPage />} />
-          <Route path="investment" element={<PartnerInvestmentPage />} />
+          <Route path="programmes" element={<ExecutiveProgrammesPage />} />
+          <Route path="programmes/:id" element={<PartnerProgrammePage />} />
+          <Route path="registry" element={<PartnerPeoplePage />} />
+          <Route path="coordination" element={<PartnerAgenciesPage />} />
+          <Route path="investment" element={<ExecutiveMapPage />} />
         </Route>
         <Route path="/beneficiaries" element={<OwnConsole to="/mda/beneficiaries"><BeneficiaryListPage /></OwnConsole>} />
         <Route path="/beneficiaries/:id" element={<BeneficiaryDetailPage />} />

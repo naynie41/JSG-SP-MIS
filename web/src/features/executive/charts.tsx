@@ -343,7 +343,7 @@ export function MoneyAndPeople({ programmes, minimum }: { programmes: Programme[
               className={styles.spanRow}
               {...on(
                 programme.name,
-                { value: shareOf(programme.spent, programme.budget), label: 'of budget used', color: COLOR.two },
+                { value: shareOf(programme.spent, programme.budget), label: 'of budget delivered', color: COLOR.two },
                 { value: peopleShare(programme.reached, programme.target, minimum), label: 'of people reached', color: COLOR.one },
               )}
             >
@@ -361,7 +361,7 @@ export function MoneyAndPeople({ programmes, minimum }: { programmes: Programme[
       </ul>
       <Keys
         items={[
-          [COLOR.two, 'Budget used'],
+          [COLOR.two, 'Budget delivered'],
           [COLOR.one, 'People reached'],
         ]}
       />
@@ -538,15 +538,18 @@ export function Outcome({ total, parts, note }: { total: number; parts: OutcomeP
 
 /* ---------------------------------------------------------------------- map */
 
-export type Measure = 'supported' | 'registered' | 'value'
+export type Measure = 'supported' | 'registered' | 'value' | 'committed'
 
 export const MEASURES: Record<Measure, { label: string; unit: string; none: string }> = {
   supported: { label: 'Supported', unit: 'people supported', none: 'No support yet' },
   registered: { label: 'Registered', unit: 'people registered', none: 'Nobody registered' },
   value: { label: 'Value', unit: 'delivered', none: 'Nothing delivered' },
+  committed: { label: 'Committed', unit: 'committed', none: 'No funding' },
 }
 
-export const MEASURE_OPTIONS = (Object.keys(MEASURES) as Measure[]).map((value) => ({ value, label: MEASURES[value].label }))
+export const measureOptions = (measures: Measure[]) => measures.map((value) => ({ value, label: MEASURES[value].label }))
+
+const isMoney = (measure: Measure) => measure === 'value' || measure === 'committed'
 
 /** The first shade is for areas with nothing; when there are none, the palest green takes its place. */
 const RAMPS = {
@@ -555,7 +558,7 @@ const RAMPS = {
 }
 
 export const measureText = (area: Area, measure: Measure, minimum: number | null) =>
-  measure === 'value' ? compactNaira(area.value) : peopleText(area[measure], minimum)
+  isMoney(measure) ? compactNaira(area[measure]) : peopleText(area[measure], minimum)
 
 /** Names for the leading areas, leaving out any that would sit on one already placed. */
 function placeNames(areas: Area[], measure: Measure, most: number) {
@@ -601,7 +604,7 @@ export function AreaMap({
   )
   const byName = new Map(areas.map((area) => [area.name, area]))
   const { label, unit, none } = MEASURES[measure]
-  const money = measure === 'value'
+  const money = isMoney(measure)
 
   const action = (name: string) =>
     onPick && {

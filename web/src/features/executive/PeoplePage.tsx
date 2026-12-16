@@ -6,9 +6,8 @@ import type { RankedRow } from './charts'
 import { useExecutive } from './context'
 import { figure, peopleShare, peopleText } from './format'
 import { BASE } from './model'
-import type { Area } from './model'
 import { PageHead } from './PageHead'
-import { AgePanel, RankedPanel, RegisteredPanel } from './panels'
+import { AgePanel, AreaPanel, RankedPanel, RegisteredPanel } from './panels'
 import { More, Tiles } from './pieces'
 import styles from './executive.module.css'
 
@@ -19,12 +18,6 @@ export function PeoplePage() {
   const { minimum, registered } = model
 
   const count = (label: string, value: number): RankedRow => ({ label, value, text: peopleText(value, minimum) })
-  const leading = (of: 'registered' | 'supported') =>
-    model.areas
-      .filter((area: Area) => area[of] > 0)
-      .sort((a, b) => b[of] - a[of])
-      .slice(0, MOST_AREAS)
-      .map((area) => count(area.name, area[of]))
 
   return (
     <>
@@ -82,19 +75,17 @@ export function PeoplePage() {
             <NothingYet>Nobody is registered yet</NothingYet>
           )}
         </Panel>
-        <RankedPanel
+        <AreaPanel
           title="Most people registered"
+          measure="registered"
+          most={MOST_AREAS}
           note={<More to={`${BASE}/coverage?measure=registered`}>See map</More>}
-          rows={leading('registered')}
-          unit="people registered"
-          columns={['Area', 'Registered']}
         />
-        <RankedPanel
+        <AreaPanel
           title="Most people supported"
+          measure="supported"
+          most={MOST_AREAS}
           note={<More to={`${BASE}/coverage`}>See map</More>}
-          rows={leading('supported')}
-          unit="people supported"
-          columns={['Area', 'Supported']}
         />
         <RankedPanel
           title="How people were registered"

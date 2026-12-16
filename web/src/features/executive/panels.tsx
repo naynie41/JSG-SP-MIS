@@ -1,11 +1,14 @@
 import type { ReactNode } from 'react'
-import { ChartPanel, shareOf } from '@/features/console/charts'
+import { Panel } from '@/components/Console'
+import { ChartPanel, NothingYet, shareOf } from '@/features/console/charts'
 import { compactNaira, monthLong } from '@/features/reports/charts/geometry'
 import { formatDay } from '@/lib/utils/datetime'
 import {
   byEnd,
   byGap,
   byRegistered,
+  MEASURES,
+  measureText,
   MoneyAndPeople,
   Pyramid,
   Ranked,
@@ -16,11 +19,13 @@ import {
   Timeline,
   ValueSoFar,
 } from './charts'
-import type { RankedRow } from './charts'
+import type { Measure, RankedRow } from './charts'
 import { useExecutive } from './context'
 import { figure, peopleShare, peopleText } from './format'
-import { BASE, costPerPerson, sumOf, timeLeft } from './model'
+import { costPerPerson, sumOf, timeLeft } from './model'
 import type { ExecutiveModel } from './model'
+import { More } from './pieces'
+import styles from './executive.module.css'
 
 /** Charts that stand on more than one page, each with its figures as a table. */
 
@@ -96,7 +101,7 @@ export function SpendPanel() {
   const total = sumOf(parts, (part) => part.value)
   return (
     <ChartPanel
-      title="What the money was spent on"
+      title="Value delivered, by type of support"
       table={{
         columns: ['Type', 'Value', 'Share'],
         rows: parts.map((part) => [part.label, compactNaira(part.value), shareOf(part.value, total)]),
@@ -109,7 +114,7 @@ export function SpendPanel() {
 
 /** Every area, or the `most` with the largest registers. */
 export function ReachPanel({ title, most, note, className }: { title: string; most?: number; note?: ReactNode; className?: string }) {
-  const { model, href } = useExecutive()
+  const { model, href, map } = useExecutive()
   const { minimum } = model
   const areas = byRegistered(model.areas).slice(0, most)
   return (
@@ -131,7 +136,7 @@ export function ReachPanel({ title, most, note, className }: { title: string; mo
         areas={areas}
         minimum={minimum}
         columns={most ? undefined : 2}
-        link={(area) => href(`${BASE}/coverage?area=${encodeURIComponent(area)}`)}
+        link={(area) => href(`${map}?area=${encodeURIComponent(area)}`)}
       />
     </ChartPanel>
   )
@@ -163,9 +168,9 @@ export function MoneyAndPeoplePanel() {
   } = useExecutive()
   return (
     <ChartPanel
-      title="Money used and people reached"
+      title="Budget delivered and people reached"
       table={{
-        columns: ['Programme', 'Budget used', 'People reached'],
+        columns: ['Programme', 'Budget delivered', 'People reached'],
         rows: byGap(programmes).map(({ programme }) => [
           programme.name,
           shareOf(programme.spent, programme.budget),
@@ -221,5 +226,45 @@ export function CostPanel() {
       unit="per person"
       columns={['Programme', 'Cost per person']}
     />
+  )
+}
+
+export function AttentionPanel() {
+  const { model } = useExecutive()
+  return (
+    <Panel title="Needs attention">
+      {model.attention.length === 0 ? (
+        <NothingYet>{model.registered > 0 ? 'Nothing needs attention' : 'Nothing to show yet'}</NothingYet>
+      ) : (
+        <ul className={styles.attention}>
+          {model.attention.map((item) => (
+            <li key={item.label} data-tone={item.tone}>
+              <b>
+                {item.count.toLocaleString()}
+                {item.of !== undefined && <small> of {item.of.toLocaleString()}</small>}
+              </b>
+              <span>
+                <strong>{item.label}</strong>
+                {item.note && <small>{item.note}</small>}
+              </span>
+              <More to={item.to}>{item.action}</More>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  )
+}
+
+/** The areas with the most of one measure, as a ranked list. */
+export function AreaPanel({ title, measure, most, note }: { title: string; measure: Measure; most?: number; note?: ReactNode }) {
+  const { areas, minimum } = useExecutive().model
+  const rows = areas
+    .filter((area) => area[measure] > 0)
+    .sort((a, b) => b[measure] - a[measure])
+    .slice(0, most)
+    .map((area) => ({ label: area.name, value: area[measure], text: measureText(area, measure, minimum) }))
+  return (
+    <RankedPanel title={title} note={note} rows={rows} unit={MEASURES[measure].unit} columns={['Area', MEASURES[measure].label]} />
   )
 }

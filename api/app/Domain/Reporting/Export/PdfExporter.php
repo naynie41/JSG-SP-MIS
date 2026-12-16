@@ -7,6 +7,7 @@ namespace App\Domain\Reporting\Export;
 use App\Domain\Reporting\Export\Contracts\ReportExporter;
 use Dompdf\Dompdf;
 use Dompdf\Options;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\View;
 
 /**
@@ -22,6 +23,13 @@ class PdfExporter implements ReportExporter
     /** A table with more columns than this is laid on its side. */
     private const PORTRAIT_COLUMNS = 8;
 
+    /**
+     * The most table cells one file holds. Dompdf keeps the whole document in memory: this
+     * many take about 260 MB of the 512 MB allowed, and 9,000 run out. A longer list is cut
+     * short and says so; CSV and Excel carry every row.
+     */
+    private const MAX_CELLS = 4000;
+
     public function format(): ReportFormat
     {
         return ReportFormat::Pdf;
@@ -31,6 +39,7 @@ class PdfExporter implements ReportExporter
     {
         $html = View::make('reports.pdf', [
             'data' => $data,
+            'rows' => array_slice($data->rows, 0, self::rowLimit(count($data->columns))),
             'crest' => $this->crest(),
         ])->render();
 
@@ -54,6 +63,22 @@ class PdfExporter implements ReportExporter
         $canvas->page_text($right, $canvas->get_height() - 32, 'Page {PAGE_NUM} of {PAGE_COUNT}', $font, 7, [0.32, 0.34, 0.29]);
 
         return (string) $dompdf->output();
+    }
+
+    /** A date or a timestamp as a reader writes it; anything else as it came. */
+    public static function readable(string $value): string
+    {
+        return match (1) {
+            preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) => Carbon::parse($value)->format('j M Y'),
+            preg_match('/^\d{4}-\d{2}-\d{2}T[\d:.]+(Z|[+-]\d{2}:\d{2})$/', $value) => Carbon::parse($value)->format('j M Y, H:i'),
+            default => $value,
+        };
+    }
+
+    /** How many rows of this many columns one file holds. */
+    public static function rowLimit(int $columns): int
+    {
+        return intdiv(self::MAX_CELLS, max(1, $columns));
     }
 
     /**

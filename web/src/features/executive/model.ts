@@ -21,6 +21,8 @@ export interface Area {
   registered: number
   supported: number
   value: number
+  /** Budgets of the activities here. One that works in several areas counts in full in each. */
+  committed: number
   households: number
   programmes: number
   activities: number
@@ -35,6 +37,7 @@ export interface Activity {
   target: number
   reached: number
   light: TrafficLight
+  note?: string
 }
 
 export interface Programme {
@@ -122,7 +125,8 @@ export interface ExecutiveModel {
 export const BASE = '/executive'
 const MOST_ATTENTION = 4
 
-const flat = (name: string) => name.toLowerCase().replace(/[^a-z]/g, '')
+/** A name without its spelling differences: the API and the map write places their own way. */
+export const flat = (name: string) => name.toLowerCase().replace(/[^a-z]/g, '')
 export const sumOf = <T>(items: T[], of: (item: T) => number) => items.reduce((total, item) => total + of(item), 0)
 
 /** The register of programmes can hold the same name twice; the second is told apart by a number. */
@@ -150,6 +154,7 @@ export function buildModel(data: DashboardResponse, rows: CoverageRow[]): Execut
     registered: people(row?.beneficiary_count ?? 0),
     supported: people(row?.served ?? 0),
     value: row?.benefit_value ?? 0,
+    committed: row?.funding_allocated ?? 0,
     households: people(row?.households ?? 0),
     programmes: row?.active_programmes ?? 0,
     activities: row?.active_activities ?? 0,
@@ -215,7 +220,8 @@ export function buildModel(data: DashboardResponse, rows: CoverageRow[]): Execut
       .map((type) => ({
         key: type.key ?? 'other',
         name: type.key ? benefitName(type.key) : 'Not set',
-        count: type.benefit_count,
+        // Nearly one a person, so a small count would give the people away.
+        count: people(type.benefit_count),
         value: type.total_value,
       }))
       .filter((type) => type.count > 0)

@@ -47,14 +47,6 @@ class DashboardBoardExportBuilder
         'suspended' => ['Suspended', '#B4791E'],
     ];
 
-    /** Mirrors the web map's band fills (web/src/features/gis/choropleth.ts). */
-    private const BANDS = [
-        'green' => ['High', '#2F7D3B'],
-        'yellow' => ['Moderate', '#B4791E'],
-        'red' => ['Low', '#B23A31'],
-        'grey' => ['No coverage', '#C9CBC1'],
-    ];
-
     private const LIGHT_LABELS = [
         'green' => 'On target',
         'yellow' => 'Behind',
@@ -83,7 +75,7 @@ class DashboardBoardExportBuilder
         $m = (array) ($dashboard['metrics'] ?? []);
         $this->minimum = isset($dashboard['min_cell_size']) ? (int) $dashboard['min_cell_size'] : null;
 
-        [$columns, $rows] = $this->programmes($m);
+        [$columns, $rows, $note] = $this->programmes($m);
 
         // The cross-agency comparison sits where it sits on screen: after the trend and
         // quality pair, before the demographics. Absent at any other scope.
@@ -112,6 +104,7 @@ class DashboardBoardExportBuilder
                 $this->benefits($m),
                 $this->records($m),
             ])),
+            tableNote: $note,
         );
     }
 
@@ -192,7 +185,7 @@ class DashboardBoardExportBuilder
             ['label' => 'Active programmes', 'value' => $this->count($m['programmes']['active'] ?? 0), 'note' => 'of '.number_format((int) ($m['programmes']['total'] ?? 0)).' in view'],
             ['label' => 'Active activities', 'value' => $this->count($m['programmes']['activities_active'] ?? 0), 'note' => 'of '.number_format((int) ($m['programmes']['activities_total'] ?? 0)).' in view'],
             ['label' => 'Benefit deliveries', 'value' => $this->count($m['benefits']['disbursed']['benefit_count'] ?? 0)],
-            ['label' => 'Value delivered', 'value' => $this->naira($m['benefits']['disbursed']['total_value'] ?? 0)],
+            ['label' => 'Value delivered', 'value' => SvgChart::compactNaira((float) ($m['benefits']['disbursed']['total_value'] ?? 0))],
             ['label' => 'Possible duplicates found', 'value' => $this->count($m['duplicates']['matches_surfaced'] ?? 0), 'note' => 'people who may already be registered'],
         ];
 
@@ -359,36 +352,14 @@ class DashboardBoardExportBuilder
             return new ReportFigure($title, $subtitle, note: 'The LGA boundary map is not loaded on this server, so coverage is listed under Largest LGAs.');
         }
 
-        $bandByCode = [];
-        foreach ($map['rows'] as $row) {
-            $bandByCode[(string) ($row['key'] ?? '')] = (string) ($row['band'] ?? 'grey');
-        }
+        [$chart, $items] = $this->shadedMap(
+            $map['boundaries'],
+            array_map('intval', array_column($map['rows'], 'beneficiary_count', 'key')),
+            'No beneficiaries yet',
+            280,
+        );
 
-        $areas = [];
-        $counts = array_fill_keys(array_keys(self::BANDS), 0);
-        foreach ($map['boundaries'] as $boundary) {
-            $band = $bandByCode[$boundary['code']] ?? 'grey';
-            $band = isset(self::BANDS[$band]) ? $band : 'grey';
-            $counts[$band]++;
-            $geometry = is_string($boundary['geometry']) ? (array) json_decode($boundary['geometry'], true) : (array) $boundary['geometry'];
-            $areas[] = ['geometry' => $geometry, 'color' => self::BANDS[$band][1]];
-        }
-
-        $green = (int) config('reporting.coverage_bands.green_min', 1000);
-        $yellow = (int) config('reporting.coverage_bands.yellow_min', 250);
-        $ranges = [
-            'green' => number_format($green).' or more',
-            'yellow' => number_format($yellow).'–'.number_format($green - 1),
-            'red' => '1–'.number_format($yellow - 1),
-            'grey' => 'no',
-        ];
-
-        $items = [];
-        foreach (self::BANDS as $band => [$label, $color]) {
-            $items[] = ['label' => "{$label} · {$ranges[$band]} beneficiaries", 'value' => $counts[$band].($counts[$band] === 1 ? ' LGA' : ' LGAs'), 'color' => $color];
-        }
-
-        return $this->figure($title, $subtitle, SvgChart::map($areas, self::HALF, 280), $items, 'No boundary shapes to draw.');
+        return $this->figure($title, $subtitle, $chart, $items, 'No boundary shapes to draw.');
     }
 
     /** @param array<string, mixed> $m */
@@ -487,11 +458,14 @@ class DashboardBoardExportBuilder
      * The programme table: reached against target, value delivered against budget.
      *
      * @param  array<string, mixed>  $m
-     * @return array{0: list<ReportColumn>, 1: list<array<string, string>>}
+     * @return array{0: list<ReportColumn>, 1: list<array<string, string>>, 2: string|null}
      */
     private function programmes(array $m): array
     {
-        $programmes = (array) ($m['programme_performance'] ?? []);
+        $all = (array) ($m['programme_performance'] ?? []);
+        // A programme nothing has been planned under is a row of dashes; those are counted below the table.
+        $programmes = array_filter($all, static fn (array $p): bool => ($p['activities'] ?? []) !== [] || ($p['target'] ?? 0) > 0 || ($p['reached'] ?? 0) > 0);
+        $idle = count($all) - count($programmes);
         usort($programmes, static fn (array $a, array $b): int => ($b['reached'] ?? 0) <=> ($a['reached'] ?? 0));
 
         $columns = [
@@ -508,12 +482,12 @@ class DashboardBoardExportBuilder
             'programme' => (string) ($p['name'] ?? 'Unnamed programme'),
             'reached' => $this->count($p['reached'] ?? 0),
             'target' => ($p['target'] ?? 0) > 0 ? number_format((int) $p['target']) : '—',
-            'progress' => ($p['target'] ?? 0) > 0 ? $this->percent($p['completion_rate'] ?? null) : '—',
+            'progress' => ($p['target'] ?? 0) > 0 ? $this->shareOfPeople((int) ($p['reached'] ?? 0), (int) $p['target']) : '—',
             'delivered' => $this->naira($p['budget']['spent'] ?? 0),
             'budget' => ($p['budget']['allocated'] ?? 0) > 0 ? $this->naira($p['budget']['allocated']) : '—',
             'status' => self::LIGHT_LABELS[(string) ($p['traffic_light'] ?? 'unrated')] ?? 'No target set',
         ], $programmes);
 
-        return [$columns, $rows];
+        return [$columns, $rows, $idle === 0 ? null : number_format($idle).' more '.Str::plural('programme', $idle).' '.($idle === 1 ? 'has' : 'have').' no activity yet.'];
     }
 }
