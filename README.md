@@ -170,7 +170,7 @@ Signed in as the admin:
 1. **Create an MDA** — side rail → **MDAs** → **Create MDA** (name + type). It appears in the
    scoped list; use the row menu to **Edit** or **Deactivate/Activate**.
 2. **Create a user** — side rail → **Users** → **Create user**. Set name/email, **assign the MDA**
-   you just created and a **role** (e.g. *MDA Admin*), and a temporary password. Validation errors
+   you just created and a **role** (e.g. *MDA Admin*). They sign in with the default password. Validation errors
    from the API render inline; success shows a toast.
 3. **See scoping & RBAC in action** — sign out and sign in as the new user. They only see data for
    their MDA, and the navigation only shows sections their role permits. Actions they can't perform

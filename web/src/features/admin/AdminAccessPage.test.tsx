@@ -125,7 +125,7 @@ describe('Admin console: Users & access (composes Phase 1)', () => {
     await user.click(screen.getByRole('button', { name: /actions for Ada Officer/i }))
     expect(await screen.findByText('Suspend')).toBeInTheDocument()
     expect(screen.getByText('Deactivate')).toBeInTheDocument()
-    expect(screen.getByText('Force password reset')).toBeInTheDocument()
+    expect(screen.getByText('Reset password')).toBeInTheDocument()
     // Ada has not enrolled MFA, so there is nothing to reset for her.
     expect(screen.queryByText('Reset MFA')).not.toBeInTheDocument()
     await user.keyboard('{Escape}')

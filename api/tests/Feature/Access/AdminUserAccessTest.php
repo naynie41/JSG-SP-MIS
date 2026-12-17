@@ -78,8 +78,6 @@ class AdminUserAccessTest extends TestCase
         $created = $this->as('admin', 'POST', '/api/v1/users', [
             'name' => 'New Officer',
             'email' => 'new.officer@example.test',
-            'password' => 'Str0ng!Passw0rd',
-            'password_confirmation' => 'Str0ng!Passw0rd',
             'role_id' => $mdaAdminRole->id,
             'mda_id' => $this->mda->id,
         ])->assertCreated()->json('data');

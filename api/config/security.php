@@ -24,6 +24,21 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Default password (PRD FR-UAM-06, SECURITY.md §2)
+    |--------------------------------------------------------------------------
+    |
+    | What every new or reset account signs in with once, before its holder has to
+    | choose their own. At most 8 characters. Production has no fallback: until it is
+    | set, accounts cannot be created or reset.
+    |
+    */
+
+    'default_password' => env('DEFAULT_USER_PASSWORD', env('APP_ENV') === 'production' ? null : 'Welcome1'),
+    // Days an unused default password keeps working. After that an administrator resets it.
+    'default_password_days' => (int) env('DEFAULT_USER_PASSWORD_DAYS', 3),
+
+    /*
+    |--------------------------------------------------------------------------
     | Multi-factor authentication (PRD FR-UAM-04)
     |--------------------------------------------------------------------------
     */

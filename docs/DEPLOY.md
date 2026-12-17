@@ -42,6 +42,7 @@ silent when wrong: the system keeps working and quietly does the wrong thing.
 | `BACKUP_ENCRYPTION_KEY` | `php artisan backup:keygen`, stored **apart from** `AWS_*` | DevOps |
 | `DB_PASSWORD` = `POSTGRES_PASSWORD` | generated; the two MUST be identical | DevOps |
 | `REDIS_PASSWORD`, `RABBITMQ_PASSWORD` | generated | DevOps |
+| `DEFAULT_USER_PASSWORD` | at most 8 characters; every new or reset account signs in with it once, within `DEFAULT_USER_PASSWORD_DAYS` (3). Empty = accounts cannot be created or reset | System Administrator |
 | `MAIL_HOST` / `MAIL_USERNAME` / `MAIL_PASSWORD` | your SMTP provider | IT |
 | `AWS_*`, `AWS_BUCKET` | offsite object store, a **different failure domain** than this VPS | DevOps |
 | `GHCR_OWNER`, `IMAGE_TAG` | your GitHub org + the release tag to run | DevOps |
@@ -284,7 +285,7 @@ $C spmis:create-admin admin@spmis.example.gov.ng --name="JIG-SPOTS Administrator
 ```
 
 A System Administrator who forgets their password resets it the same way. Other users
-are reset by an administrator from the console's Users page.
+are reset to `DEFAULT_USER_PASSWORD` by an administrator from the console's Users page.
 
 ```bash
 $C spmis:reset-admin-password admin@spmis.example.gov.ng

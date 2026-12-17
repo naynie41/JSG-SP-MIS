@@ -11,6 +11,8 @@ import { useAuth } from '@/lib/auth/AuthProvider'
 import { applyApiErrors } from '@/lib/forms/applyApiErrors'
 import { useMdas } from '@/features/mdas/hooks'
 import { useCreateUser, useRoles, useUpdateUser } from './hooks'
+import { DefaultPasswordDialog } from './DefaultPasswordDialog'
+import type { IssuedPassword } from './DefaultPasswordDialog'
 import { userSchema } from './schema'
 import type { UserFormValues } from './schema'
 import type { ManagedUser } from './types'
@@ -24,7 +26,7 @@ interface UserFormModalProps {
   roleKey?: string
 }
 
-const KNOWN_FIELDS = ['name', 'email', 'role_id', 'mda_id', 'password', 'password_confirmation'] as const
+const KNOWN_FIELDS = ['name', 'email', 'role_id', 'mda_id'] as const
 
 export function UserFormModal({ open, onClose, user, roleKey }: UserFormModalProps) {
   const isEdit = Boolean(user)
@@ -35,6 +37,7 @@ export function UserFormModal({ open, onClose, user, roleKey }: UserFormModalPro
   const createUser = useCreateUser()
   const updateUser = useUpdateUser()
   const [formError, setFormError] = useState<string | null>(null)
+  const [issued, setIssued] = useState<IssuedPassword | null>(null)
 
   // The user resource exposes role by key; resolve it to an id once roles load.
   const startKey = user?.role?.key ?? roleKey
@@ -53,15 +56,13 @@ export function UserFormModal({ open, onClose, user, roleKey }: UserFormModalPro
     watch,
     formState: { errors, isSubmitting },
   } = useForm<UserFormValues>({
-    resolver: zodResolver(userSchema(isEdit ? 'edit' : 'create', mdaScopedRoleIds)),
+    resolver: zodResolver(userSchema(mdaScopedRoleIds)),
     // `values` reactively syncs once async options resolve (edit pre-fill).
     values: {
       name: user?.name ?? '',
       email: user?.email ?? '',
       role_id: currentRoleId,
       mda_id: user?.mda?.id ?? '',
-      password: '',
-      password_confirmation: '',
     },
   })
 
@@ -99,20 +100,22 @@ export function UserFormModal({ open, onClose, user, roleKey }: UserFormModalPro
           },
         })
       } else {
-        await createUser.mutateAsync({
+        const created = await createUser.mutateAsync({
           name: values.name.trim(),
           email: values.email.trim(),
           role_id: values.role_id,
-          password: values.password ?? '',
-          password_confirmation: values.password_confirmation ?? '',
           mda_id: values.mda_id ? values.mda_id : undefined,
         })
+        // Outlives the form, which closes now: the administrator passes it on.
+        setIssued({ name: created.name, password: created.temporary_password, expires: created.temporary_password_expires_at })
       }
       onClose()
     } catch (error) {
       setFormError(applyApiErrors(error, setError, KNOWN_FIELDS))
     }
   })
+
+  if (issued) return <DefaultPasswordDialog issued={issued} onClose={() => setIssued(null)} />
 
   return (
     <Modal
@@ -169,27 +172,7 @@ export function UserFormModal({ open, onClose, user, roleKey }: UserFormModalPro
           )}
         </div>
 
-        {!isEdit && (
-          <div className={layout.grid2}>
-            <TextField
-              label="Temporary password"
-              type="password"
-              required
-              autoComplete="new-password"
-              helper="Min 12 characters."
-              error={errors.password?.message}
-              {...register('password')}
-            />
-            <TextField
-              label="Confirm password"
-              type="password"
-              required
-              autoComplete="new-password"
-              error={errors.password_confirmation?.message}
-              {...register('password_confirmation')}
-            />
-          </div>
-        )}
+        {!isEdit && <p>They sign in with the default password, then choose their own.</p>}
       </form>
     </Modal>
   )

@@ -58,6 +58,18 @@ class AuthController extends Controller
             return $this->invalidCredentials();
         }
 
+        // Only someone holding the right password is told, so this reveals no account.
+        if ($user->defaultPasswordExpired()) {
+            $this->audit->record('auth.default_password_expired', $user, actor: $user);
+
+            return ApiResponse::error(
+                'DEFAULT_PASSWORD_EXPIRED',
+                'This default password has expired. Ask your administrator to reset it.',
+                [],
+                403,
+            );
+        }
+
         // Password is correct. Decide whether MFA is still required.
         if ($user->mfa_enabled) {
             return ApiResponse::success([

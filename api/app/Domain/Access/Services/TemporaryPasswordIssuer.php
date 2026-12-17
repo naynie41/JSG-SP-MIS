@@ -5,39 +5,35 @@ declare(strict_types=1);
 namespace App\Domain\Access\Services;
 
 use App\Domain\Access\Models\User;
-use Illuminate\Support\Str;
 
 /**
- * Issues a one-time temporary password for an administrator-initiated reset
- * (SECURITY.md §2, FR-UAM-06).
+ * Puts an account on the shared default password, for a new user and for an
+ * administrator's reset alike (SECURITY.md §2, FR-UAM-06).
  *
- * The password is GENERATED rather than chosen by the administrator: a human
- * picking "a password to read down the phone" picks a weak one, and the account
- * being recovered may hold beneficiary PII.
- *
- * It is set directly on the model rather than run through PasswordRules, which
- * matters operationally: PasswordRules calls the HaveIBeenPwned range API, so
- * validating here would put an outbound network dependency on the ONLY account
- * recovery path. A 32-character random string is not in a breach corpus.
+ * One known password for everyone is the owner's choice, so it protects nothing by
+ * itself: `must_change_password` is what limits it to the first sign-in, and it stops
+ * working after `security.default_password_days`. It can never
+ * become someone's own password, because PasswordRules asks for more characters than
+ * MAX_LENGTH allows. It is set directly on the model for the same reason.
  */
 final class TemporaryPasswordIssuer
 {
+    public const MAX_LENGTH = 8;
+
     /**
-     * Reset the user to a fresh temporary password and require them to change it.
-     *
-     * Returns the plaintext ONCE, for out-of-band handover. It is never audited,
-     * logged, or persisted in plaintext — the model's `hashed` cast stores only
-     * the hash.
+     * Saves the user on the default password and requires them to change it. Returns the
+     * password for the administrator to pass on; it is never audited or logged.
      */
     public function issueFor(User $user): string
     {
-        $password = $this->generate();
+        $password = $this->defaultPassword();
 
         // forceFill: `must_change_password` is deliberately absent from $fillable so
         // no request payload can ever clear it by mass assignment.
         $user->forceFill([
             'password' => $password,
             'must_change_password' => true,
+            'default_password_expires_at' => now()->addDays(max(1, (int) config('security.default_password_days'))),
         ])->save();
 
         // Any live session must not survive a reset.
@@ -46,12 +42,16 @@ final class TemporaryPasswordIssuer
         return $password;
     }
 
-    /**
-     * 32 chars from Str::random (alphanumeric) plus fixed punctuation, so it also
-     * satisfies any composition rule a future policy might add.
-     */
-    private function generate(): string
+    private function defaultPassword(): string
     {
-        return Str::random(32).'aA1!';
+        $password = (string) config('security.default_password');
+
+        abort_if(
+            $password === '' || mb_strlen($password) > self::MAX_LENGTH,
+            503,
+            'The default password is not set up on the server. Set DEFAULT_USER_PASSWORD to 1 to '.self::MAX_LENGTH.' characters.',
+        );
+
+        return $password;
     }
 }
