@@ -25,6 +25,10 @@ class EnrollmentResource extends JsonResource
             'mda_id' => $this->mda_id, // the enrolling MDA
             'beneficiary_id' => $this->beneficiary_id,
             'household_id' => $this->household_id,
+            // The person enrolled, or the head of the household enrolled.
+            'subject_name' => $this->household_id !== null
+                ? $this->whenLoaded('household', fn () => $this->household?->head?->fullName())
+                : $this->whenLoaded('beneficiary', fn () => $this->beneficiary?->fullName()),
             'status' => $this->status->value,
             'enrolled_on' => $this->enrolled_on->toDateString(),
             'exited_on' => $this->exited_on?->toDateString(),

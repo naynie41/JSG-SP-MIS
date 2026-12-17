@@ -112,10 +112,10 @@ describe('ResolveRowControls — already in your registry', () => {
   it('offers a new intervention, not a request to serve, for a record you own', async () => {
     renderControls([ownCandidate()])
 
-    expect(screen.getByRole('radio', { name: /already in your registry/i })).toBeInTheDocument()
-    // Request-to-serve is present but unusable: there is no other MDA to ask.
-    expect(screen.getByRole('radio', { name: /request to serve/i })).toBeDisabled()
-    expect(screen.getByText(/no second record is created/i)).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'Already yours, record the delivery' })).toBeInTheDocument()
+    // There is no other agency to ask, so asking is not offered.
+    expect(screen.queryByRole('radio', { name: /ask to serve/i })).not.toBeInTheDocument()
+    expect(screen.getByText(/the record you already have/i)).toBeInTheDocument()
   })
 
   it('defaults to the own-record outcome and posts it with the existing record', async () => {
@@ -133,8 +133,9 @@ describe('ResolveRowControls — already in your registry', () => {
   it('still routes a cross-MDA match to request-to-serve', async () => {
     renderControls([candidate()])
 
-    expect(screen.queryByRole('radio', { name: /already in your registry/i })).not.toBeInTheDocument()
-    expect(screen.getByRole('radio', { name: /request to serve/i })).not.toBeDisabled()
+    expect(screen.queryByRole('radio', { name: /already yours/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'Ask to serve them' })).toBeChecked()
+    expect(screen.getByText(/Ministry of Education must agree first/)).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: /save decision/i }))
 
@@ -150,7 +151,7 @@ describe('ResolveRowControls — already in your registry', () => {
     // across would post a beneficiary the server rejects for that resolution.
     renderControls([ownCandidate(), candidate()])
 
-    await userEvent.click(screen.getByRole('radio', { name: /request to serve/i }))
+    await userEvent.click(screen.getByRole('radio', { name: 'Ask to serve them' }))
     await userEvent.click(screen.getByRole('button', { name: /save decision/i }))
 
     expect(resolveRow).toHaveBeenCalledWith('batch-1', 1, {

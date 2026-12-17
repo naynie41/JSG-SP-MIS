@@ -32,17 +32,18 @@ class UserController extends Controller
         return ApiResponse::success(['users' => UserResource::collection($users)->resolve()]);
     }
 
-    public function store(StoreUserRequest $request): JsonResponse
+    /** A new account starts on the default password, which its holder must change. */
+    public function store(StoreUserRequest $request, TemporaryPasswordIssuer $issuer): JsonResponse
     {
-        $user = User::create($request->validated());
-
-        // The ADMINISTRATOR chose this password and must hand it over, so it is a
-        // shared secret from the moment it is set. The account holder changes it on
-        // first sign-in before doing anything else.
-        $user->forceFill(['must_change_password' => true])->save();
+        $user = new User($request->validated());
+        $temporaryPassword = $issuer->issueFor($user);
 
         return ApiResponse::success(
-            (new UserResource($user->load('role.permissions', 'mda')))->resolve(),
+            [
+                ...(new UserResource($user->load('role.permissions', 'mda')))->resolve(),
+                'temporary_password' => $temporaryPassword,
+                'temporary_password_expires_at' => $user->default_password_expires_at?->toIso8601String(),
+            ],
             status: 201,
         );
     }
@@ -75,17 +76,13 @@ class UserController extends Controller
     }
 
     /**
-     * Force the user to set a new password: revoke their tokens (immediate
-     * logout) and audit the request. Delivery of the reset link is a later phase.
-     */
-    /**
-     * Reset a user to a one-time temporary password (FR-UAM-06, SECURITY.md §2).
+     * Reset a user to the default password (FR-UAM-06, SECURITY.md §2).
      *
      * This previously only revoked tokens — the user signed back in with the SAME
      * password, which meant a forgotten password could not be recovered by anyone.
      *
-     * The plaintext is returned ONCE for out-of-band handover (there is no mail
-     * dependency in the auth flow by design) and is never audited or logged.
+     * It is returned for the administrator to pass on (there is no mail dependency in
+     * the auth flow by design) and is never audited or logged.
      */
     public function forcePasswordReset(User $user, TemporaryPasswordIssuer $issuer): JsonResponse
     {
@@ -94,8 +91,9 @@ class UserController extends Controller
         $this->audit->record('user.password_reset_forced', $user);
 
         return ApiResponse::success([
-            'message' => 'Temporary password issued. Give it to the user directly — it is shown only once, and they must change it at next sign-in.',
+            'message' => 'Password reset to the default. The user must change it at next sign-in.',
             'temporary_password' => $temporaryPassword,
+            'temporary_password_expires_at' => $user->default_password_expires_at?->toIso8601String(),
         ]);
     }
 

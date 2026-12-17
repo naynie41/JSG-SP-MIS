@@ -24,6 +24,9 @@ export const GENDER_OPTIONS: SelectOption[] = [
   { value: 'other', label: 'Other' },
 ]
 
+/** How a person's gender reads in a list. The form above asks for the recorded value. */
+export const GENDER_LABELS: Record<string, string> = { female: 'Woman', male: 'Man', other: 'Other' }
+
 export const STATUS_OPTIONS: SelectOption[] = [
   { value: 'active', label: 'Active' },
   { value: 'suspended', label: 'Suspended' },
@@ -53,9 +56,9 @@ export const DOCUMENT_TYPE_OPTIONS: SelectOption[] = [
  * writes, so it should never appear on a recently-created record.
  */
 export const REGISTRATION_SOURCE_LABELS: Record<string, string> = {
-  manual: 'Manual entry (historical)',
-  excel: 'Excel upload',
-  csv: 'CSV upload',
+  manual: 'Typed in',
+  excel: 'Excel file',
+  csv: 'CSV file',
   kobo: 'Kobo Collect',
   odk: 'ODK',
   api: 'REST API',
@@ -63,27 +66,39 @@ export const REGISTRATION_SOURCE_LABELS: Record<string, string> = {
   government_system: 'Government system',
 }
 
+/**
+ * Where an uploaded file came from. Source is not ownership: a record mined from SOCU still
+ * belongs to the first organisation to register it (Decisions §9).
+ */
+export const IMPORT_SOURCE_OPTIONS: SelectOption[] = [
+  { value: '', label: 'Our own Excel or CSV' },
+  { value: 'kobo', label: 'Our own Kobo Collect export' },
+  { value: 'odk', label: 'Our own ODK export' },
+  { value: 'socu', label: 'SOCU' },
+  { value: 'government_system', label: 'Another government system' },
+]
+
 export const IMPORT_STATUS_LABELS: Record<string, string> = {
-  mapping_required: 'Mapping required',
-  pending: 'Pending',
-  processing: 'Processing',
-  preview_ready: 'Preview ready',
-  committing: 'Committing',
+  mapping_required: 'Needs column match',
+  pending: 'Waiting',
+  processing: 'Checking',
+  preview_ready: 'Ready to review',
+  committing: 'Saving',
   completed: 'Completed',
   failed: 'Failed',
 }
 
 export const MATCH_BAND_LABELS: Record<string, string> = {
-  exact: 'Exact',
-  probable: 'Probable',
+  exact: 'Already registered',
+  probable: 'Possible match',
   none: 'No match',
 }
 
 export const RESOLUTION_LABELS: Record<string, string> = {
-  new: 'Create new',
-  link: 'Link / serve',
+  new: 'New person',
+  link: 'Served',
   own: 'Already yours',
-  skip: 'Skip',
+  skip: 'Discarded',
 }
 
 export const SERVICE_STATUS_LABELS: Record<string, string> = {

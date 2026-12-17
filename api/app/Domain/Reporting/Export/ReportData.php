@@ -18,9 +18,10 @@ final readonly class ReportData
      * @param  list<ReportColumn>  $columns
      * @param  list<array<string, scalar|null>>  $rows  keyed by column key
      * @param  list<ReportSummarySection>  $summary  headline counts printed above the table
-     * @param  bool  $crest  print the state crest on the letterhead
+     * @param  bool  $crest  print the state crest on the Excel summary sheet; a PDF always carries it
      * @param  list<array{label: string, value: string, note?: string}>  $highlights  headline tiles
      * @param  list<ReportFigure>  $figures  chart cards, printed before the table
+     * @param  string|null  $tableNote  a line under the table, for what its rows leave out
      */
     public function __construct(
         public string $reportKey,
@@ -34,11 +35,13 @@ final readonly class ReportData
         public bool $crest = false,
         public array $highlights = [],
         public array $figures = [],
+        public ?string $tableNote = null,
     ) {}
 
     /**
-     * Figures grouped into printed rows: a wide figure alone, the rest two to a row, in
-     * the order given.
+     * Figures grouped into printed rows: a wide figure alone, the rest two to a row, in the
+     * order given. A wide one that would split a pair follows it instead, so no card is left
+     * beside an empty half page.
      *
      * @return list<list<ReportFigure>>
      */
@@ -46,30 +49,27 @@ final readonly class ReportData
     {
         $rows = [];
         $pair = [];
+        $waiting = [];
 
         foreach ($this->figures as $figure) {
             if ($figure->wide) {
-                if ($pair !== []) {
-                    $rows[] = $pair;
-                    $pair = [];
+                if ($pair === []) {
+                    $rows[] = [$figure];
+                } else {
+                    $waiting[] = [$figure];
                 }
-                $rows[] = [$figure];
 
                 continue;
             }
 
             $pair[] = $figure;
             if (count($pair) === 2) {
-                $rows[] = $pair;
-                $pair = [];
+                $rows = [...$rows, $pair, ...$waiting];
+                $pair = $waiting = [];
             }
         }
 
-        if ($pair !== []) {
-            $rows[] = $pair;
-        }
-
-        return $rows;
+        return $pair === [] ? $rows : [...$rows, $pair, ...$waiting];
     }
 
     public function rowCount(): int

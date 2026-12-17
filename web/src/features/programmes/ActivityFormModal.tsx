@@ -15,6 +15,7 @@ import { applyApiErrors } from '@/lib/forms/applyApiErrors'
 import { koboToNaira, nairaToKobo } from '@/lib/utils/money'
 import { LocationSetField } from '@/features/reference/LocationSetField'
 import type { LocationSetEntry } from '@/features/reference/types'
+import { useWorkspaceIdentity } from '@/features/mda/workspaceIdentity'
 import { usePreviewActivityImport } from '@/features/registry/hooks'
 import { ACTIVITY_STATUS_OPTIONS } from './constants'
 import { FUNDING_TYPE_OPTIONS } from './funding'
@@ -71,6 +72,7 @@ function locationFieldErrors(error: unknown): Record<string, string> {
  */
 export function ActivityFormModal({ open, onClose, programmeId, activity }: ActivityFormModalProps) {
   const isCreate = !activity
+  const identity = useWorkspaceIdentity()
   const save = useSaveActivity(programmeId)
   const previewImport = usePreviewActivityImport()
   const navigate = useNavigate()
@@ -260,10 +262,6 @@ export function ActivityFormModal({ open, onClose, programmeId, activity }: Acti
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 'var(--space-3)', textAlign: 'center', padding: 'var(--space-4) 0' }}>
           <span className={styles.dropzoneChip} aria-hidden="true"><Icon icon={CheckCircle2} size={26} /></span>
           <strong style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--fs-h2)' }}>“{created.name}” is ready</strong>
-          <p className={styles.note}>
-            Open it to see its details{created.involves_beneficiaries ? ', the beneficiaries recorded under it,' : ''} and any pending
-            service requests.
-          </p>
         </div>
       </Modal>
     )
@@ -293,7 +291,7 @@ export function ActivityFormModal({ open, onClose, programmeId, activity }: Acti
             <SelectField
               label="Programme"
               required
-              placeholder={noneAssigned ? 'No programmes assigned to your MDA' : 'Select a catalog programme'}
+              placeholder={noneAssigned ? `No programmes assigned to your ${identity.org}` : 'Choose a programme'}
               options={programmeOptions}
               disabled={lockProgramme || noneAssigned}
               /*
@@ -305,36 +303,35 @@ export function ActivityFormModal({ open, onClose, programmeId, activity }: Acti
               */
               helper={
                 noneAssigned
-                  ? 'Your MDA has not been assigned any programmes yet. Ask the System Administrator or SP Coordination to assign the ones you deliver.'
-                  : 'The programmes assigned to your MDA. Ask an administrator if one you deliver is missing.'
+                  ? 'Ask the System Administrator to assign the ones you deliver'
+                  : undefined
               }
               error={errors.programme_id?.message}
               {...register('programme_id')}
             />
             <SelectField
-              label="Does this activity involve beneficiaries?"
+              label="Does it register or serve people?"
               required
               options={[
-                { value: 'no', label: 'No, this activity has no beneficiaries (save it alone)' },
-                { value: 'yes', label: 'Yes, onboard or serve beneficiaries' },
+                { value: 'no', label: 'No' },
+                { value: 'yes', label: 'Yes, I will upload a list' },
               ]}
               disabled={!isCreate}
-              helper="Yes requires a target and a beneficiary upload; No saves the activity on its own."
               error={errors.involves_beneficiaries?.message}
               {...register('involves_beneficiaries')}
             />
-            <TextField label="Name of activity" required error={errors.name?.message} {...register('name')} />
-            <TextareaField label="Description of the activity" rows={2} error={errors.description?.message} {...register('description')} />
+            <TextField label="Activity name" required error={errors.name?.message} {...register('name')} />
+            <TextareaField label="Description" rows={2} error={errors.description?.message} {...register('description')} />
             {involves ? (
               <div className={formStyles.grid2}>
-                <TextField label="Target beneficiaries" required type="number" min={1} error={errors.target_beneficiaries?.message} {...register('target_beneficiaries')} />
-                <TextField label="Budget of the activity (₦)" type="number" min={0} step="0.01" error={errors.budget_naira?.message} {...register('budget_naira')} />
+                <TextField label="Target number of people" required type="number" min={1} error={errors.target_beneficiaries?.message} {...register('target_beneficiaries')} />
+                <TextField label="Budget (₦)" type="number" min={0} step="0.01" error={errors.budget_naira?.message} {...register('budget_naira')} />
               </div>
             ) : (
-              <TextField label="Budget of the activity (₦)" type="number" min={0} step="0.01" error={errors.budget_naira?.message} {...register('budget_naira')} />
+              <TextField label="Budget (₦)" type="number" min={0} step="0.01" error={errors.budget_naira?.message} {...register('budget_naira')} />
             )}
             <LocationSetField value={locations} onChange={setLocations} errors={locationErrors} disabled={busy} />
-            <TextField label="Location detail" helper="Free description: a landmark or route, not an admin area." error={errors.location_description?.message} {...register('location_description')} />
+            <TextField label="Location detail" helper="A landmark or route" error={errors.location_description?.message} {...register('location_description')} />
             <SelectField
               label="Funding source"
               required
@@ -378,8 +375,7 @@ export function ActivityFormModal({ open, onClose, programmeId, activity }: Acti
         {isCreate && involves && step === 2 && (
           <div>
             <p className={styles.note} style={{ marginBottom: 'var(--space-3)' }}>
-              Attach the beneficiary file for this activity. It’s validated and screened for duplicates in a
-              preview before anything is saved. You’ll resolve any matches and confirm on the next screen.
+              You review every row before anyone is registered
             </p>
 
             {file ? (

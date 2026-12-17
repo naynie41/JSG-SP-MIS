@@ -13,7 +13,7 @@ export function useRecordBenefit() {
       qc.invalidateQueries({ queryKey: ['benefits'] })
       qc.invalidateQueries({ queryKey: ['ledger', benefit.beneficiary_id] })
       qc.invalidateQueries({ queryKey: ['programme-budget'] })
-      toast.success('Benefit recorded', benefit.status === 'verified' ? 'Delivery verified.' : 'Delivery recorded.')
+      toast.success('Delivery saved')
     },
   })
 }
@@ -66,7 +66,7 @@ export function useUploadBenefitImport() {
   const toast = useToast()
   return useMutation({
     mutationFn: ({ activityId, file }: { activityId: string; file: File }) => benefitImportApi.upload(activityId, file),
-    onSuccess: () => toast.success('Delivery list uploaded', 'Validating…'),
+    onSuccess: () => toast.success('List uploaded'),
   })
 }
 
@@ -78,7 +78,7 @@ export function useConfirmBenefitImport() {
     onSuccess: (batch) => {
       qc.invalidateQueries({ queryKey: ['benefit-import', batch.id] })
       qc.invalidateQueries({ queryKey: ['benefits'] })
-      toast.success('Deliveries committed', 'Valid rows are recorded to the ledger.')
+      toast.success('Saving deliveries')
     },
   })
 }
@@ -95,7 +95,7 @@ export function useReviewFlag() {
       flagApi.review(id, { status, review_note }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['benefit-flags'] })
-      toast.success('Flag reviewed')
+      toast.success('Decision saved')
     },
   })
 }

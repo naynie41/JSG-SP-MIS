@@ -46,6 +46,6 @@ class DashboardScopeResolver
             return DashboardScope::partner($fundedProgrammeIds, $user->id, 'Funded programmes');
         }
 
-        return DashboardScope::mda($user->accessibleMdaIds());
+        return DashboardScope::mda($user->accessibleMdaIds(), $user->mda->name ?? 'My MDA');
     }
 }

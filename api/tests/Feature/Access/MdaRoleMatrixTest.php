@@ -222,7 +222,6 @@ class MdaRoleMatrixTest extends TestCase
         $this->send('mda', 'POST', '/api/v1/users', [
             'name' => 'New Staffer',
             'email' => 'new.staffer@example.test',
-            'password' => 'ChangeMe!Strong12345',
             'role_id' => $roleId,
             'mda_id' => $this->mda->id,
         ])->assertStatus(403);

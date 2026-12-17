@@ -194,7 +194,7 @@ Partner get **view** only.
 | PUT/PATCH | `/activities/{id}` | `activity.edit` |
 | POST | `/activities/{id}/archive` | `activity.edit` |
 | GET | `/activities/{id}/budget` — allocated vs utilised (FR-PRG-04) | `activity.view` |
-| GET | `/enrollments` (`filter[programme_id]`/`status`/`beneficiary_id`/`eligibility_flagged`) | `enrollment.view` |
+| GET | `/enrollments` (`filter[programme_id]`/`status`/`beneficiary_id`/`eligibility_flagged`); each row carries `subject_name` | `enrollment.view` |
 | POST | `/programmes/{id}/enrollments` (single) | `enrollment.create` |
 | POST | `/programmes/{id}/enrollments/bulk` (`beneficiary_ids[]` or `household_ids[]`) | `enrollment.create` |
 | PUT/PATCH | `/enrollments/{id}` (exit/suspend/graduate) | `enrollment.edit` |

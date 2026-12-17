@@ -10,6 +10,7 @@ use App\Domain\Benefit\Services\LedgerAggregator;
 use App\Domain\Programme\Models\Programme;
 use App\Domain\Reporting\Export\ReportColumn;
 use App\Domain\Reporting\Export\ReportData;
+use App\Domain\Reporting\Segments\CellSizeGuard;
 use App\Domain\Reporting\Services\DashboardMetricsService;
 use App\Domain\Reporting\Support\DashboardScope;
 use Illuminate\Support\Carbon;
@@ -26,6 +27,7 @@ class ReportBuilder
     public function __construct(
         private readonly DashboardMetricsService $metrics,
         private readonly LedgerAggregator $ledger,
+        private readonly CellSizeGuard $guard,
     ) {}
 
     public function build(string $reportKey, DashboardScope $scope): ReportData
@@ -50,7 +52,7 @@ class ReportBuilder
 
         $rows = [];
         foreach ($byLga as $lga => $count) {
-            $rows[] = ['lga' => $this->title($lga), 'beneficiaries' => $count];
+            $rows[] = ['lga' => $this->title($lga), 'beneficiaries' => $this->guard->write((int) $count, $scope)];
         }
 
         return $this->data('beneficiaries_by_lga', 'Beneficiaries by LGA', $scope, [
@@ -101,7 +103,7 @@ class ReportBuilder
         foreach ($groups as $group) {
             $rows[] = [
                 'dimension' => $labelFor($group['key']),
-                'deliveries' => (int) $group['benefit_count'],
+                'deliveries' => $this->guard->write((int) $group['benefit_count'], $scope),
                 'value' => $this->naira((int) $group['total_value']),
             ];
         }
@@ -129,7 +131,7 @@ class ReportBuilder
             new ReportColumn('allocated', 'Allocated (₦)', numeric: true),
             new ReportColumn('utilised', 'Value delivered (₦)', numeric: true),
             new ReportColumn('remaining', 'Remaining (₦)', numeric: true),
-            new ReportColumn('rate', '% of budget used'),
+            new ReportColumn('rate', '% of budget used', numeric: true),
         ], $rows);
     }
 

@@ -1,80 +1,137 @@
-import { Info } from 'lucide-react'
-import { Card } from '@/components/Card/Card'
-import { Icon } from '@/components/Icon/Icon'
-import { Tabs } from '@/components/Tabs/Tabs'
+import { useState } from 'react'
+import { Eye, FileUp, House, Trash2 } from 'lucide-react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Button } from '@/components/Button/Button'
+import { Blank, ListTable, LoadError, NoAccess, Page } from '@/components/Console'
+import type { Column } from '@/components/DataTable/DataTable'
+import { Menu } from '@/components/Menu/Menu'
+import { ConfirmDialog } from '@/components/Modal/ConfirmDialog'
+import { useStartNew } from '@/features/console/useStartNew'
+import { PeoplePanel } from '@/features/registry/PeoplePanel'
+import { Place } from '@/features/registry/Place'
+import { UploadModal } from '@/features/registry/UploadModal'
+import { UploadsPanel } from '@/features/registry/UploadsPanel'
+import { useDeleteHousehold, useHouseholds } from '@/features/registry/hooks'
+import type { Household } from '@/features/registry/types'
 import { useAuth } from '@/lib/auth/AuthProvider'
-import { useWorkspaceIdentity } from './workspaceIdentity'
-import { BeneficiaryListPage } from '@/features/registry/BeneficiaryListPage'
-import { HouseholdListPage } from '@/features/registry/HouseholdListPage'
-import { ImportListPage } from '@/features/registry/ImportListPage'
-import styles from './mda.module.css'
+import { formatDay } from '@/lib/utils/datetime'
+import { useUploadsToFinish } from './hooks'
+import styles from '@/features/console/console.module.css'
 
-/**
- * Beneficiaries — browse, import, correct. There is deliberately NO create path.
- *
- * Every record enters through an activity-bound upload (Decisions §9, FR-REG-10), so
- * this module offers three surfaces and no form:
- *
- *  - **Registry** — {@link BeneficiaryListPage}: the people this MDA owns, searchable
- *    and filterable, NIN/BVN masked by the server in every payload. A profile carries
- *    its provenance (source, owner MDA, batch, original record id) and, for the OWNER
- *    only, the correction affordance required by FR-OWN-02.
- *  - **Households** — {@link HouseholdListPage}: household groupings, formed by the
- *    source that supplied them rather than assembled here.
- *  - **Import Center** — {@link ImportListPage}: the SECONDARY upload path. Same
- *    endpoint, same validation, same duplicate cascade and same preview screen as the
- *    activity wizard's inline upload; the difference is only that the wizard creates
- *    the activity in the same step while this binds to one that already exists. The
- *    wizard remains the primary path.
- *
- * All three are `MdaScope`d server-side: another MDA's records are never returned, so
- * scoping does not depend on anything rendered here.
- */
-export function MdaBeneficiariesPage() {
-  const identity = useWorkspaceIdentity()
-  const { hasPermission } = useAuth()
-  const canViewRegistry = hasPermission('beneficiary.view')
-  const canViewHouseholds = hasPermission('household.view')
+const PER_PAGE = 25
+const count = (value: number | null | undefined) => (value ?? 0).toLocaleString()
 
-  if (!canViewRegistry) {
-    return (
-      <Card>
-        <p className={styles.forbidden}>You do not have permission to view the beneficiary registry.</p>
-      </Card>
-    )
-  }
+/* ---------------------------------------------------------------- households */
+
+function HouseholdsPanel() {
+  const navigate = useNavigate()
+  const { hasPermission, user } = useAuth()
+  const canEdit = hasPermission('household.edit')
+  const [page, setPage] = useState(1)
+  const [removing, setRemoving] = useState<Household | null>(null)
+  const { data, isLoading, refetch } = useHouseholds(page)
+  const remove = useDeleteHousehold()
+
+  if (!isLoading && !data) return <LoadError what="households" onRetry={() => void refetch()} />
+
+  const columns: Column<Household>[] = [
+    {
+      key: 'head',
+      header: 'Head of household',
+      render: (h) => (
+        <Link to={`/households/${h.id}`} className={styles.link}>
+          {h.head_name ?? 'Not set'}
+        </Link>
+      ),
+    },
+    { key: 'lga', header: 'LGA', render: (h) => <Place lga={h.lga} ward={h.ward} /> },
+    { key: 'members', header: 'Members', align: 'right', render: (h) => count(h.members?.length) },
+    { key: 'registered', header: 'Registered', render: (h) => formatDay(h.registration_date) },
+    {
+      key: 'actions',
+      header: '',
+      align: 'right',
+      render: (h) => (
+        <Menu
+          label={`Actions for the household of ${h.head_name ?? 'no head'}`}
+          actions={[
+            { label: 'Open', icon: Eye, onSelect: () => navigate(`/households/${h.id}`) },
+            ...(canEdit && user?.mda?.id === h.owner_mda_id
+              ? [{ label: 'Delete', icon: Trash2, danger: true, onSelect: () => setRemoving(h) }]
+              : []),
+          ]}
+        />
+      ),
+    },
+  ]
 
   return (
-    <div className={styles.page}>
-      <header className={styles.pageHead}>
-        <span className={styles.eyebrow}>{identity.workspace}</span>
-        <h1 className={styles.pageTitle}>Beneficiaries</h1>
-        <p className={styles.lead}>
-          The people and households your {identity.org} owns, and the imports that brought them in. Records are never keyed in
-          one at a time. Every beneficiary arrives through a file uploaded against one of your activities.
-        </p>
-      </header>
+    <>
+      <ListTable
+        caption="Households"
+        columns={columns}
+        rows={data?.items ?? []}
+        getRowId={(h) => h.id}
+        loading={isLoading}
+        server={{
+          page,
+          perPage: data?.pagination?.per_page ?? PER_PAGE,
+          total: data?.pagination?.total ?? 0,
+          onPage: setPage,
+        }}
+        empty={<Blank icon={House} title="No households yet" />}
+      />
+      <ConfirmDialog
+        open={removing !== null}
+        danger
+        title="Delete this household?"
+        confirmLabel="Delete"
+        loading={remove.isPending}
+        onCancel={() => setRemoving(null)}
+        onConfirm={() => removing && remove.mutate(removing.id, { onSettled: () => setRemoving(null) })}
+      >
+        Its members stay registered.
+      </ConfirmDialog>
+    </>
+  )
+}
 
-      <Tabs
-        items={[
-          { id: 'registry', label: 'Registry', content: <BeneficiaryListPage embedded /> },
-          ...(canViewHouseholds
-            ? [{ id: 'households', label: 'Households', content: <HouseholdListPage embedded /> }]
+/**
+ * The people and households this organisation registered, and the files they came in.
+ * There is no form to type a person in: every record arrives in an upload (Decisions §9).
+ */
+export function MdaBeneficiariesPage() {
+  const startNew = useStartNew()
+  const [params] = useSearchParams()
+  const { hasPermission } = useAuth()
+  const canView = hasPermission('beneficiary.view')
+  const canUpload = hasPermission('beneficiary.create')
+  const { data: unfinished } = useUploadsToFinish(canView)
+  const [uploading, setUploading] = useState(startNew && canUpload)
+
+  if (!canView) return <NoAccess>You do not have permission to view beneficiaries</NoAccess>
+
+  const upload = canUpload && (
+    <Button leftIcon={FileUp} onClick={() => setUploading(true)}>
+      Upload file
+    </Button>
+  )
+
+  return (
+    <>
+      <Page
+        label="Beneficiaries"
+        tabs={[
+          { id: 'people', label: 'People', content: <PeoplePanel upload={upload} /> },
+          ...(hasPermission('household.view')
+            ? [{ id: 'households', label: 'Households', content: <HouseholdsPanel /> }]
             : []),
-          { id: 'imports', label: 'Import Center', content: <ImportListPage embedded /> },
+          { id: 'imports', label: 'Uploads', count: unfinished, content: <UploadsPanel upload={upload} /> },
         ]}
       />
-
-      <Card>
-        <p className={styles.muted}>
-          <Icon icon={Info} size={14} /> There is no “add beneficiary” form. Bulk upload is the only way in, which is
-          what lets every record carry its provenance and be checked for duplicates before it is saved. Corrections to
-          an existing record are made by the agency that owns it.
-        </p>
-        <p className={styles.footnote}>
-          NIN and BVN are masked in every response. Revealing them is a separate, audited permission
-        </p>
-      </Card>
-    </div>
+      {uploading && (
+        <UploadModal activityId={params.get('activity') ?? undefined} onClose={() => setUploading(false)} />
+      )}
+    </>
   )
 }

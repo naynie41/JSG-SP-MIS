@@ -10,10 +10,6 @@ export function useAccessRoles(enabled = true) {
   return useQuery({ queryKey: ['access-roles'], queryFn: accessApi.roles, enabled, staleTime: 5 * 60_000 })
 }
 
-export function usePermissionModules(enabled = true) {
-  return useQuery({ queryKey: ['permission-modules'], queryFn: accessApi.permissions, enabled, staleTime: 5 * 60_000 })
-}
-
 export function usePermissionMatrix(enabled = true) {
   return useQuery({ queryKey: ['permission-matrix'], queryFn: accessApi.matrix, enabled, staleTime: 5 * 60_000 })
 }
@@ -69,14 +65,4 @@ export function useRevokeGrant() {
     },
     onError: () => toast.error('Could not revoke access', 'Please try again.'),
   })
-}
-
-/** Group `module.action` permission keys by their module (text before the first dot). */
-export function groupByModule(keys: string[]): Record<string, string[]> {
-  const groups: Record<string, string[]> = {}
-  for (const key of [...keys].sort()) {
-    const module = key.includes('.') ? key.slice(0, key.indexOf('.')) : key
-    ;(groups[module] ??= []).push(key)
-  }
-  return groups
 }

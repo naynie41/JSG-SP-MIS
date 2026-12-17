@@ -1,595 +1,418 @@
 import { useState } from 'react'
+import { ArrowRight, CircleCheck, FileX } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowRight, CheckCircle2, Link2, SkipForward, UserPlus } from 'lucide-react'
-import { Button } from '@/components/Button/Button'
 import { Badge } from '@/components/Badge/Badge'
 import { statusVariant } from '@/components/Badge/statusVariant'
-import { Card } from '@/components/Card/Card'
-import { DataTable } from '@/components/DataTable/DataTable'
+import { Button } from '@/components/Button/Button'
+import {
+  Blank,
+  BlankPanel,
+  ListTable,
+  LoadError,
+  Loading,
+  Muted,
+  NoAccess,
+  Panel,
+  Segmented,
+  SelectionBar,
+  Stats,
+  TwoLine,
+} from '@/components/Console'
 import type { Column } from '@/components/DataTable/DataTable'
-import { Modal } from '@/components/Modal/Modal'
-import { ConfirmDialog } from '@/components/Modal/ConfirmDialog'
 import { TextareaField } from '@/components/Field/TextareaField'
-import { Spinner } from '@/components/Spinner/Spinner'
-import { useToast } from '@/components/Toast/ToastProvider'
+import { ConfirmDialog } from '@/components/Modal/ConfirmDialog'
+import { Modal } from '@/components/Modal/Modal'
+import { DetailPage, Facts } from '@/features/console/Detail'
+import { useBack } from '@/features/console/useBack'
 import { useAuth } from '@/lib/auth/AuthProvider'
-import { IMPORT_STATUS_LABELS, MATCH_BAND_LABELS, RESOLUTION_LABELS } from './constants'
-import { useConfirmActivityImport, useConfirmImport, useImportBatch, useResolveRow } from './hooks'
-import { ImportMappingPanel } from './ImportMappingPanel'
-import { MatchComparison } from './MatchComparison'
-import { MatchRevealPanel } from './MatchRevealPanel'
-import { MatchStrengthBand } from './MatchStrengthBand'
-import { ResolveRowControls } from './ResolveRowControls'
-import type { ImportRow, ImportRowResolution } from './types'
+import { formatDay } from '@/lib/utils/datetime'
 import { formatWaitedFor } from '@/lib/utils/duration'
+import { plural, sentence } from '@/lib/utils/text'
+import { IMPORT_STATUS_LABELS, MATCH_BAND_LABELS, titleCase } from './constants'
+import { useConfirmActivityImport, useConfirmImport, useImportBatch } from './hooks'
+import { ImportMappingPanel } from './ImportMappingPanel'
+import { FIELD_LABELS } from './importFields'
+import { DecisionBadge, MatchDialog } from './MatchDecision'
+import { isFlagged, matchKey, rowPerson, useDecideMatches } from './matches'
+import type { BulkDecision } from './matches'
+import type { ImportBatch, ImportRow } from './types'
 import layout from '@/features/shared/formLayout.module.css'
-import styles from './registry.module.css'
+import styles from '@/features/console/console.module.css'
 
-const isFlagged = (row: ImportRow) => row.match.band !== 'none'
+const toDecide = (row: ImportRow) => isFlagged(row) && !row.resolution
+// The server also marks a registered duplicate invalid, but that is a decision, not an error.
+const hasError = (row: ImportRow) => !row.is_valid && !isFlagged(row)
 
-/**
- * Row filters. An import's whole purpose is the flagged subset — typically ~8%
- * of the file — so the page defaults to "Needs review" rather than making the
- * officer scan thousands of rows for warning badges by eye.
- */
-type RowFilter = 'review' | 'errors' | 'resolved' | 'all'
+const FILTERS = {
+  review: { label: 'To decide', test: toDecide, empty: 'Nothing to decide' },
+  errors: { label: 'Errors', test: hasError, empty: 'No errors' },
+  resolved: { label: 'Decided', test: (row: ImportRow) => !!row.resolution, empty: 'No decisions yet' },
+  all: { label: 'All rows', test: () => true, empty: 'No rows' },
+}
+type Filter = keyof typeof FILTERS
 
-const ROW_FILTERS: { value: RowFilter; label: string; match: (r: ImportRow) => boolean }[] = [
-  { value: 'review', label: 'Needs review', match: (r) => isFlagged(r) && !r.resolution },
-  { value: 'errors', label: 'Errors', match: (r) => !r.is_valid },
-  { value: 'resolved', label: 'Resolved', match: (r) => Boolean(r.resolution) },
-  { value: 'all', label: 'All rows', match: () => true },
-]
+/* --------------------------------------------------------------------- rows */
 
-const rowName = (r: ImportRow) =>
-  [r.preview.first_name, r.preview.last_name].filter(Boolean).join(' ') || `row ${r.row_number}`
-
-/**
- * The existing registry record a row matched, if any.
- *
- * "Provide service" links a row to a specific beneficiary, so in bulk each row must
- * resolve to its own match — the server rejects an id that is not a candidate for that
- * row, which is what stops a bulk action from attaching people to the wrong record.
- */
-const registryMatchId = (r: ImportRow): string | undefined =>
-  r.match.candidates.find((c) => c.type === 'registry' && c.reveal?.id)?.reveal?.id ?? undefined
-
-
-export function ImportBatchPage() {
-  const { id } = useParams<{ id: string }>()
+function Rows({ batch }: { batch: ImportBatch }) {
   const { hasPermission } = useAuth()
-  const canView = hasPermission('beneficiary.view')
-  const canResolve = hasPermission('beneficiary.create')
-
-  const navigate = useNavigate()
-  const { data: batch, isLoading } = useImportBatch(id, canView)
-  const confirmImport = useConfirmImport()
-  const confirmActivityImport = useConfirmActivityImport()
-  // Bulk runs report once at the end; a toast per row would bury the summary.
-  const bulkResolve = useResolveRow(id ?? '', { silent: true })
-  const toast = useToast()
-
-  const [expanded, setExpanded] = useState<Set<string>>(new Set())
-  const [selected, setSelected] = useState<Set<string>>(new Set())
-  const [bulkNewOpen, setBulkNewOpen] = useState(false)
-  const [bulkNote, setBulkNote] = useState('')
-  const [filter, setFilter] = useState<RowFilter>('review')
-  const [bulkProgress, setBulkProgress] = useState<{ done: number; total: number } | null>(null)
-  const [confirmOpen, setConfirmOpen] = useState(false)
-
-  if (!canView) {
-    return (
-      <Card>
-        <p className={layout.forbidden}>You do not have permission to view imports.</p>
-      </Card>
-    )
-  }
-
-  if (isLoading || !batch) {
-    return (
-      <div style={{ display: 'grid', placeItems: 'center', padding: 'var(--space-8)' }}>
-        <Spinner size={24} label="Loading import" />
-      </div>
-    )
-  }
-
-  const batchId = batch.id
-  // Captured after the loading guard: renderExpanded is a hoisted function, so
-  // TS cannot carry the narrowing on `batch` into it.
-  const thresholds = batch.matching_thresholds ?? null
+  const canDecide = hasPermission('beneficiary.create')
+  const open = batch.status === 'preview_ready'
   const rows = batch.rows ?? []
-  const isPreviewReady = batch.status === 'preview_ready'
-  // Activity-wizard preview (§10): unbound batch → confirm creates the activity first.
-  const isWizard = batch.activity_id === null && batch.draft_activity_name !== null
-  const confirmingActivity = confirmImport.isPending || confirmActivityImport.isPending
+  const { decide, progress } = useDecideMatches()
 
-  function onConfirm() {
-    setConfirmOpen(false)
-    if (!id) return
-    if (isWizard) {
-      // Land on the new activity's detail page (the "View Activity" post-commit view).
-      confirmActivityImport.mutate(id, { onSuccess: (result) => navigate(`/activities/${result.activity.id}`) })
-    } else {
-      confirmImport.mutate(id)
-    }
-  }
-  const isProcessing = batch.status === 'pending' || batch.status === 'processing' || batch.status === 'committing'
-  const unresolvedFlagged = rows.filter((r) => isFlagged(r) && !r.resolution).length
+  // The rows to decide are the work, so they come first while there are any.
+  const [filter, setFilter] = useState<Filter>(() => (open && rows.some(toDecide) ? 'review' : 'all'))
+  const [selected, setSelected] = useState<string[]>([])
+  const [openRow, setOpenRow] = useState<number | null>(null)
+  const [registering, setRegistering] = useState(false)
+  const [discarding, setDiscarding] = useState(false)
+  const [reason, setReason] = useState('')
 
-  const selectedRows = rows.filter((r) => selected.has(String(r.row_number)))
-  // How many of the selection can actually take each bulk decision, so the bar states
-  // what will happen rather than offering an action that will fail per row.
-  const linkableSelected = selectedRows.filter((r) => registryMatchId(r) !== undefined).length
-  const adjudicableSelected = selectedRows.filter((r) => r.match.band !== 'exact').length
-  const activeFilter = ROW_FILTERS.find((f) => f.value === filter) ?? ROW_FILTERS[3]!
-  const visibleRows = rows.filter(activeFilter.match)
+  const keyOf = (row: ImportRow) => matchKey({ batchId: batch.id, row })
+  const visible = rows.filter(FILTERS[filter].test)
+  const decidable = visible.filter(isFlagged)
+  const ticked = decidable.filter((row) => selected.includes(keyOf(row)))
+  const all = (band: 'exact' | 'probable') => ticked.every((row) => row.match.band === band)
+  const viewing = rows.find((row) => row.row_number === openRow)
 
-  function toggle(set: Set<string>, key: string): Set<string> {
-    const next = new Set(set)
-    if (next.has(key)) next.delete(key)
-    else next.add(key)
-    return next
+  async function run(decision: BulkDecision, note?: string) {
+    const left = await decide(
+      ticked.map((row) => ({ batchId: batch.id, row })),
+      decision,
+      note,
+    )
+    setSelected(left)
+    setRegistering(false)
+    setDiscarding(false)
+    setReason('')
   }
 
-  /**
-   * Apply one decision to every selected row.
-   *
-   * Sequential by necessity — there is no batch endpoint — but a failure part
-   * way through must not vanish. Previously an unhandled rejection left the
-   * selection stuck and told the officer nothing; now the loop records how far
-   * it got, keeps the rows it could not save selected so they can be retried,
-   * and always reports.
-   */
-  async function runBulk(resolution: ImportRowResolution, note?: string) {
-    const targets = rows.filter((r) => selected.has(String(r.row_number)))
-    if (targets.length === 0) return
-
-    const failed = new Set<string>()
-    setBulkProgress({ done: 0, total: targets.length })
-
-    for (const [index, row] of targets.entries()) {
-      try {
-        // Link resolves each row to ITS OWN matched record — there is no single
-        // "the" beneficiary across a selection, so the id is read per row. A row
-        // with no registry candidate cannot be linked and is reported, never
-        // guessed at.
-        const beneficiaryId = resolution === 'link' ? registryMatchId(row) : undefined
-        if (resolution === 'link' && beneficiaryId === undefined) {
-          failed.add(String(row.row_number))
-          setBulkProgress({ done: index + 1, total: targets.length })
-          continue
-        }
-
-        await bulkResolve.mutateAsync({
-          rowNumber: row.row_number,
-          input: { resolution, note, beneficiary_id: beneficiaryId },
-        })
-      } catch {
-        failed.add(String(row.row_number))
-      }
-      setBulkProgress({ done: index + 1, total: targets.length })
-    }
-
-    const saved = targets.length - failed.size
-    setBulkProgress(null)
-    setSelected(failed)
-    setBulkNewOpen(false)
-    setBulkNote('')
-
-    if (failed.size === 0) {
-      toast.success(
-        `${saved} ${saved === 1 ? 'row' : 'rows'} decided`,
-        `${RESOLUTION_LABELS[resolution]} — recorded in the audit log.`,
-      )
-    } else {
-      toast.error(
-        `${saved} of ${targets.length} saved`,
-        `${failed.size} could not be saved and ${failed.size === 1 ? 'is' : 'are'} still selected. Try again.`,
-      )
-    }
+  const select: Column<ImportRow> = {
+    key: 'select',
+    header: 'Select',
+    render: (row) =>
+      isFlagged(row) && (
+        <input
+          type="checkbox"
+          aria-label={`Select ${rowPerson(row)}`}
+          checked={selected.includes(keyOf(row))}
+          onChange={(event) =>
+            setSelected(event.target.checked ? [...selected, keyOf(row)] : selected.filter((key) => key !== keyOf(row)))
+          }
+        />
+      ),
   }
 
   const columns: Column<ImportRow>[] = [
-    { key: 'row', header: 'Row', align: 'right', render: (r) => <span className={styles.mono}>{r.row_number}</span> },
+    ...(open && canDecide && rows.some(isFlagged) ? [select] : []),
+    { key: 'person', header: 'Person', render: (row) => <TwoLine main={rowPerson(row)} sub={`Row ${row.row_number}`} /> },
     {
-      key: 'valid',
-      header: 'Result',
-      render: (r) => (
-        <Badge variant={statusVariant(r.is_valid ? 'import.valid' : 'import.error')} dot>
-          {r.is_valid ? 'Valid' : 'Error'}
-        </Badge>
-      ),
+      key: 'lga',
+      header: 'LGA',
+      render: (row) => (row.preview.lga ? titleCase(row.preview.lga) : <Muted>Missing</Muted>),
     },
     {
       key: 'match',
       header: 'Match',
-      render: (r) =>
-        isFlagged(r) ? (
-          <Badge variant={statusVariant(`match.${r.match.band}`)} dot mono>
-            {MATCH_BAND_LABELS[r.match.band]}
-          </Badge>
+      render: (row) =>
+        isFlagged(row) ? (
+          <Badge variant={statusVariant(`match.${row.match.band}`)}>{MATCH_BAND_LABELS[row.match.band]}</Badge>
         ) : (
-          <span className={styles.cellSub}>No match</span>
+          <Muted>No match</Muted>
         ),
     },
     {
-      key: 'name',
-      header: 'Name',
-      render: (r) => [r.preview.first_name, r.preview.last_name].filter(Boolean).join(' ') || '—',
+      key: 'problems',
+      header: 'Problems',
+      render: (row) =>
+        row.errors.length > 0 ? (
+          row.errors.map((error) => (
+            <div key={`${error.field} ${error.message}`} style={{ minWidth: 220 }}>
+              {error.message}
+            </div>
+          ))
+        ) : (
+          <Muted>None</Muted>
+        ),
     },
-    { key: 'lga', header: 'LGA', render: (r) => r.preview.lga ?? '—' },
     {
       key: 'decision',
       header: 'Decision',
-      render: (r) =>
-        r.resolution ? (
-          <Badge variant={statusVariant(`resolution.${r.resolution}`)}>{RESOLUTION_LABELS[r.resolution]}</Badge>
-        ) : isFlagged(r) ? (
-          <Badge variant="warning">Needs review</Badge>
+      render: (row) =>
+        isFlagged(row) || row.resolution ? (
+          <DecisionBadge row={row} />
         ) : (
-          <span className={styles.cellSub}>New</span>
+          <Muted>{row.is_valid ? 'New person' : 'Not saved'}</Muted>
         ),
     },
-  ]
-
-  function renderExpanded(row: ImportRow) {
-    const candidates = row.match.candidates.filter((c) => c.reveal)
-    return (
-      <div className={styles.reviewPanel}>
-        <div className={styles.stack}>
-          {row.errors.length > 0 && (
-            <ul className={styles.errorList}>
-              {row.errors.map((e, i) => (
-                <li key={`${row.row_number}-${i}`}>
-                  <strong>{e.field}</strong>: {e.message}
-                </li>
-              ))}
-            </ul>
-          )}
-          {candidates.length === 0 && (
-            <p className={styles.note}>
-              No duplicate match. This row will be created as a new beneficiary owned by your MDA on confirm.
-            </p>
-          )}
-          {candidates.map((candidate, i) => (
-            <div key={`${row.row_number}-cand-${i}`} className={styles.candidate}>
-              <div className={styles.candidateMeta}>
-                <Badge variant={statusVariant(`match.${candidate.band}`)} dot mono>
-                  {MATCH_BAND_LABELS[candidate.band]}
-                </Badge>
-              </div>
-              {/* Strength as a position between the configured thresholds, not a
-                  bare decimal that invites deference to the number. */}
-              <MatchStrengthBand
-                score={candidate.score}
-                thresholds={thresholds}
-                deterministic={candidate.stage === 'deterministic'}
-              />
-              {/* The comparison itself: this row in full, beside per-field
-                  verdicts. Replaces a chip list of field names that said which
-                  fields matched but never how. */}
-              <MatchComparison preview={row.preview} comparison={candidate.comparison ?? []} />
-              <MatchRevealPanel
-                reveal={candidate.reveal!}
-                eyebrow={candidate.type === 'registry' ? 'Existing record' : 'Earlier row in this file'}
-              />
-            </div>
-          ))}
-        </div>
-        <div>
-          {isFlagged(row) ? (
-            <ResolveRowControls batchId={batchId} row={row} canResolve={canResolve} />
-          ) : (
-            <div className={styles.resolveBox}>
-              <span className="eyebrow">Resolve row {row.row_number}</span>
-              <p className={styles.note}>Nothing to resolve. No match was found.</p>
-            </div>
-          )}
-        </div>
-      </div>
-    )
-  }
-
-  /*
-   * Mapping comes BEFORE validation and dedup (Decisions §11). While a batch sits in
-   * `mapping_required` there is nothing to preview — no rows are staged and nothing has
-   * been screened — so the mapping step replaces the preview rather than sitting above
-   * an empty one.
-   */
-  if (batch.status === 'mapping_required') {
-    return (
-      <div>
-        <div className={layout.pageHead}>
-          <div className={layout.pageTitle}>
-            <span className="eyebrow">{isWizard ? 'New activity · Upload' : '03 · Registry'}</span>
-            <h1 className="t-h1">{batch.original_filename}</h1>
-            <Link to="/imports" className={styles.note}>
-              ← All imports
-            </Link>
-          </div>
-          <Badge variant={statusVariant(`batch.${batch.status}`)}>
-            {IMPORT_STATUS_LABELS[batch.status] ?? batch.status}
-          </Badge>
-        </div>
-
-        {id && <ImportMappingPanel batchId={id} />}
-      </div>
-    )
-  }
-
-  return (
-    <div>
-      <div className={layout.pageHead}>
-        <div className={layout.pageTitle}>
-          <span className="eyebrow">{isWizard ? 'New activity · Upload' : '03 · Registry'}</span>
-          <h1 className="t-h1">{batch.original_filename}</h1>
-          {isWizard ? (
-            <p className={styles.note}>
-              Preview for new activity <strong>{batch.draft_activity_name}</strong>. On confirm, the activity is
-              created and these beneficiaries are saved under it; served duplicates raise pending Service Requests.
-            </p>
-          ) : (
-            <Link to="/imports" className={styles.note}>
-              ← All imports
-            </Link>
-          )}
-        </div>
-        <div className={styles.rowActions}>
-          <Badge variant={statusVariant(`batch.${batch.status}`)}>{IMPORT_STATUS_LABELS[batch.status] ?? batch.status}</Badge>
-          {canResolve && isPreviewReady && (
-            <Button leftIcon={CheckCircle2} loading={confirmingActivity} onClick={() => setConfirmOpen(true)}>
-              {isWizard ? 'Create activity & commit' : 'Confirm & commit'}
-            </Button>
-          )}
-        </div>
-      </div>
-
-      <Card className={styles.stack}>
-        <div className={styles.summaryRow}>
-          {[
-            ['Total rows', batch.summary.total_rows],
-            ['Valid', batch.summary.valid_rows],
-            ['Invalid', batch.summary.invalid_rows],
-            ['Committed', batch.summary.committed_rows],
-            ['Served', batch.summary.served_rows],
-            // Own-matches are a delivery on an existing record, not a discard — folding
-            // them into "skipped" would report the opposite of what happened.
-            ['Already yours', batch.summary.own_rows ?? 0],
-            ['Skipped', batch.summary.skipped_rows],
-          ].map(([label, value]) => (
-            <div key={label} className={styles.summaryItem}>
-              <span className={styles.summaryValue}>{value}</span>
-              <span className={styles.summaryLabel}>{label}</span>
-            </div>
-          ))}
-        </div>
-        {/* The mapping this file was read with, kept visible after the fact — "which
-            column did we believe held the NIN, and who said so" is the question when a
-            record turns out wrong (Decisions §11). */}
-        {batch.mapping?.confirmed_at && (
-          <details className={styles.note}>
-            <summary>
-              Read with a confirmed column mapping
-              {batch.mapping.confirmed_by ? ` by ${batch.mapping.confirmed_by}` : ''}
-              {batch.mapping.template ? ` · template “${batch.mapping.template.name}”` : ''}
-            </summary>
-            <dl className={styles.dl}>
-              {Object.entries(batch.mapping.column_map ?? {})
-                .filter(([, header]) => header !== null)
-                .map(([field, header]) => (
-                  <div key={field}>
-                    <dt>{field}</dt>
-                    <dd className={styles.mono}>{header}</dd>
-                  </div>
-                ))}
-            </dl>
-          </details>
-        )}
-
-        {isPreviewReady && unresolvedFlagged > 0 && (
-          // The flagged subset is the work. Rather than leaving the officer to
-          // find it in the table, offer the queue that exists to process it.
-          <div className={styles.adjudicateCta}>
-            <p className={styles.note}>
-              {unresolvedFlagged} flagged {unresolvedFlagged === 1 ? 'row needs' : 'rows need'} a
-              decision. Unresolved flagged rows create nothing on confirm.
-            </p>
-            {canResolve && (
-              <Button
-                variant="secondary"
-                rightIcon={ArrowRight}
-                onClick={() => navigate(`/imports/${batchId}/adjudicate`)}
-              >
-                Adjudicate {unresolvedFlagged} {unresolvedFlagged === 1 ? 'row' : 'rows'}
-              </Button>
-            )}
-          </div>
-        )}
-        {isWizard && batch.target_mismatch && (
-          <p className={layout.alert} role="alert" data-variant="warning">
-            Heads up: this file has {batch.summary.total_rows}{' '}
-            {batch.summary.total_rows === 1 ? 'row' : 'rows'}, but the activity target is{' '}
-            {batch.draft_target_beneficiaries}. You can still continue. This is only a warning.
-          </p>
-        )}
-        {/* While it is genuinely being worked on, say so quietly. Once it has waited
-            longer than parsing could take, stop claiming progress: the job was almost
-            certainly never picked up, which produces no error anywhere because nothing
-            failed. Saying "Processing…" indefinitely is the part that wasted someone's
-            afternoon. */}
-        {isProcessing && !batch.processing_stalled && (
-          <p className={styles.note}>Processing… this view refreshes automatically.</p>
-        )}
-
-        {isProcessing && batch.processing_stalled && (
-          <p className={layout.alert} role="alert" data-variant="warning">
-            Still waiting after {formatWaitedFor(batch.processing_for_seconds)}. A file this size
-            normally takes seconds, so the background worker that processes imports may not be
-            running. Nothing has been lost. This batch resumes on its own once the worker is
-            back. Ask whoever administers this system to check the queue worker.
-          </p>
-        )}
-        {batch.error && (
-          <p className={layout.alert} role="alert">
-            {batch.error}
-          </p>
-        )}
-      </Card>
-
-      {isPreviewReady && canResolve && selected.size > 0 && (
-        <div className={styles.bulkBar}>
-          <span className={styles.bulkCount}>
-            {bulkProgress
-              ? `Saving ${bulkProgress.done} of ${bulkProgress.total}…`
-              : `${selected.size} selected`}
-          </span>
-          <span className={styles.spacer} />
-          {/* Provide service in bulk. Safe precisely BECAUSE identity is already settled:
-              each row links to its own matched record, and for an exact NIN/BVN match
-              there is no same-person judgement left to make, only whether to serve them.
-              Disabled when nothing selected has a record to link to. */}
+    {
+      key: 'actions',
+      header: '',
+      align: 'right',
+      render: (row) => {
+        if (!isFlagged(row)) return null
+        const word = !open || !canDecide ? 'View' : row.resolution ? 'Change' : 'Decide'
+        return (
           <Button
             size="sm"
             variant="tertiary"
-            leftIcon={Link2}
-            onClick={() => runBulk('link')}
-            loading={bulkResolve.isPending}
-            disabled={linkableSelected === 0}
+            aria-label={`${word} ${rowPerson(row)}`}
+            onClick={() => setOpenRow(row.row_number)}
           >
-            Provide service {linkableSelected > 0 && `(${linkableSelected})`}
+            {word}
           </Button>
-          {/* "Create as new" is an ADJUDICATION — it asserts these are different people.
-              The server refuses it for an exact match (§9), so it is not offered when the
-              selection contains one; offering it would invite 45 identical failures. */}
-          {adjudicableSelected === selected.size && (
-            <Button size="sm" variant="tertiary" leftIcon={UserPlus} onClick={() => setBulkNewOpen(true)} loading={bulkResolve.isPending}>
-              Create as new…
-            </Button>
-          )}
-          <Button size="sm" variant="tertiary" leftIcon={SkipForward} onClick={() => runBulk('skip')} loading={bulkResolve.isPending}>
-            Skip selected
-          </Button>
-          <Button size="sm" variant="tertiary" onClick={() => setSelected(new Set())}>
-            Clear
-          </Button>
-        </div>
-      )}
+        )
+      },
+    },
+  ]
 
-      <div style={{ marginTop: 'var(--space-5)' }}>
-        <div className={styles.rowFilters} role="group" aria-label="Filter rows">
-          {ROW_FILTERS.map((f) => {
-            const count = rows.filter(f.match).length
-            return (
-              <button
-                key={f.value}
-                type="button"
-                className={styles.rowFilter}
-                aria-pressed={filter === f.value}
-                onClick={() => setFilter(f.value)}
-              >
-                {f.label}
-                <span className={styles.rowFilterCount}>{count}</span>
-              </button>
-            )
-          })}
-        </div>
-        <DataTable
-          caption="Import rows"
-          columns={columns}
-          rows={visibleRows}
-          getRowId={(r) => String(r.row_number)}
-          getRowLabel={rowName}
-          renderExpanded={renderExpanded}
-          expandedIds={expanded}
-          onToggleExpand={(key) => setExpanded((s) => toggle(s, key))}
-          selectedIds={isPreviewReady && canResolve ? selected : undefined}
-          onToggleRow={isPreviewReady && canResolve ? (key) => setSelected((s) => toggle(s, key)) : undefined}
-          onToggleAll={
-            isPreviewReady && canResolve
-              ? (ids, nextSelected) =>
-                  setSelected((s) => {
-                    const next = new Set(s)
-                    for (const rowId of ids) {
-                      if (nextSelected) next.add(rowId)
-                      else next.delete(rowId)
-                    }
-                    return next
-                  })
-              : undefined
-          }
-          emptyTitle={
-            isProcessing
-              ? batch.processing_stalled
-                ? 'Not started yet'
-                : 'Parsing rows…'
-              : filter === 'review'
-                ? 'No rows need review'
-                : 'No rows match this filter'
-          }
-        />
-      </div>
+  return (
+    <>
+      <Segmented
+        label="Rows"
+        value={filter}
+        onChange={(next) => {
+          setFilter(next)
+          setSelected([])
+        }}
+        options={(Object.keys(FILTERS) as Filter[]).map((value) => ({
+          value,
+          label: FILTERS[value].label,
+          count: rows.filter(FILTERS[value].test).length,
+        }))}
+      />
+      <ListTable
+        key={filter}
+        caption="Rows in this upload"
+        columns={columns}
+        rows={visible}
+        getRowId={keyOf}
+        perPage={25}
+        search={{ label: 'Search by name', text: rowPerson }}
+        empty={<Blank icon={CircleCheck} title={FILTERS[filter].empty} />}
+      />
 
-      {/* Commit writes real beneficiary records and cannot be undone, and it
-          silently discards any flagged row still without a decision. A single
-          grey paragraph was the only guard; ConfirmDialog already gates deleting
-          one beneficiary, so it certainly should gate this. */}
-      <ConfirmDialog
-        open={confirmOpen}
-        title={isWizard ? 'Create activity and commit?' : 'Commit this import?'}
-        confirmLabel={isWizard ? 'Create activity & commit' : 'Confirm & commit'}
-        loading={confirmingActivity}
-        onConfirm={onConfirm}
-        onCancel={() => setConfirmOpen(false)}
+      <SelectionBar
+        count={ticked.length}
+        onClear={() => setSelected([])}
+        onAll={
+          ticked.length < decidable.length
+            ? { label: `Select all ${decidable.length}`, select: () => setSelected(decidable.map(keyOf)) }
+            : undefined
+        }
       >
-        <div className={styles.stack}>
-          <p>
-            {batch.summary.valid_rows} valid{' '}
-            {batch.summary.valid_rows === 1 ? 'row' : 'rows'} will be written to the registry
-            {isWizard && batch.draft_activity_name ? ` under "${batch.draft_activity_name}"` : ''}. Rows
-            resolved as “provide service” raise Service Requests for the owning MDA to approve.
-          </p>
-          {unresolvedFlagged > 0 && (
-            <p className={layout.alert} role="alert" data-variant="warning">
-              {unresolvedFlagged} flagged {unresolvedFlagged === 1 ? 'row has' : 'rows have'} no decision
-              and will be discarded. Nothing is created for {unresolvedFlagged === 1 ? 'it' : 'them'}.
-              This cannot be undone.
-            </p>
-          )}
-        </div>
+        <Button size="sm" variant="tertiary" disabled={!!progress} onClick={() => setDiscarding(true)}>
+          Discard
+        </Button>
+        {/* Serving says "same person", so many at once only where an identifier settled it;
+            registering says "different person", which an exact match never allows. */}
+        {all('probable') && (
+          <Button size="sm" variant="tertiary" disabled={!!progress} onClick={() => setRegistering(true)}>
+            Register as new people
+          </Button>
+        )}
+        {all('exact') && (
+          <Button size="sm" loading={!!progress && !discarding} onClick={() => void run('serve')}>
+            {progress ? `Saving ${progress.done + 1} of ${progress.total}` : 'Serve these people'}
+          </Button>
+        )}
+      </SelectionBar>
+
+      <ConfirmDialog
+        open={discarding}
+        title={`Discard ${plural(ticked.length, 'row')}?`}
+        confirmLabel="Discard"
+        loading={!!progress}
+        onConfirm={() => void run('skip')}
+        onCancel={() => setDiscarding(false)}
+      >
+        Nothing is saved from {ticked.length === 1 ? 'this row' : 'these rows'}
       </ConfirmDialog>
 
       <Modal
-        open={bulkNewOpen}
-        onClose={() => setBulkNewOpen(false)}
-        title={`Create ${selected.size} row(s) as new`}
+        open={registering}
+        onClose={() => setRegistering(false)}
+        title={`Register ${plural(ticked.length, 'new person', 'new people')}?`}
         footer={
           <>
-            <Button variant="tertiary" onClick={() => setBulkNewOpen(false)} disabled={bulkResolve.isPending}>
+            <Button variant="tertiary" onClick={() => setRegistering(false)} disabled={!!progress}>
               Cancel
             </Button>
             <Button
-              onClick={() => runBulk('new', bulkNote.trim())}
-              loading={bulkResolve.isPending}
-              disabled={bulkNote.trim() === ''}
+              onClick={() => void run('new', reason.trim())}
+              loading={!!progress}
+              disabled={reason.trim() === ''}
             >
-              Apply to selected
+              Register
             </Button>
           </>
         }
       >
-        <div className={styles.stack}>
-          <p className={styles.note}>
-            The same justification is recorded against each selected row and written to the audit log.
-          </p>
-          <TextareaField
-            label="Justification"
-            required
-            rows={3}
-            value={bulkNote}
-            onChange={(event) => setBulkNote(event.target.value)}
-          />
-        </div>
+        <TextareaField
+          label="Why are they different people?"
+          required
+          rows={3}
+          value={reason}
+          onChange={(event) => setReason(event.target.value)}
+        />
       </Modal>
+
+      {viewing && (
+        <MatchDialog
+          key={viewing.row_number}
+          batchId={batch.id}
+          row={viewing}
+          thresholds={batch.matching_thresholds}
+          open={open}
+          canResolve={canDecide}
+          onClose={() => setOpenRow(null)}
+        />
+      )}
+    </>
+  )
+}
+
+/* --------------------------------------------------------------------- page */
+
+/** Which column was read as what, and who said so: the first question when a record is wrong. */
+function ColumnsUsed({ mapping }: { mapping: ImportBatch['mapping'] }) {
+  if (!mapping?.confirmed_at) return null
+  return (
+    <div className={styles.below}>
+      <Panel title="Columns used" aside={mapping.confirmed_by && `Matched by ${mapping.confirmed_by}`}>
+        <Facts
+          items={Object.entries(mapping.column_map ?? {})
+            .filter(([, header]) => header !== null)
+            .map(([field, header]) => ({ label: FIELD_LABELS[field] ?? sentence(field), value: header }))}
+        />
+      </Panel>
     </div>
+  )
+}
+
+/** One upload: match its columns, decide its duplicates, then save its people. */
+export function ImportBatchPage() {
+  const { id } = useParams<{ id: string }>()
+  const { hasPermission, user } = useAuth()
+  const canView = hasPermission('beneficiary.view')
+  const navigate = useNavigate()
+  const back = useBack('Uploads', 'beneficiaries', 'imports')
+  const { data: batch, isLoading, refetch } = useImportBatch(id, canView)
+  const confirmImport = useConfirmImport()
+  const confirmActivity = useConfirmActivityImport()
+  const [confirming, setConfirming] = useState(false)
+
+  if (!canView) return <NoAccess>You do not have permission to view uploads</NoAccess>
+  if (isLoading) return <Loading label="Loading upload" />
+  if (!batch) return <LoadError what="this upload" onRetry={() => void refetch()} />
+
+  const { id: batchId, status, summary } = batch
+  const rows = batch.rows ?? []
+  const ready = status === 'preview_ready'
+  const working = status === 'pending' || status === 'processing' || status === 'committing'
+  const saving = confirmImport.isPending || confirmActivity.isPending
+  const undecided = rows.filter(toDecide).length
+  // Uploaded while creating an activity: saving also creates it (Decisions §10).
+  const newActivity = batch.activity_id === null ? batch.draft_activity_name : null
+
+  function save() {
+    setConfirming(false)
+    if (newActivity) {
+      confirmActivity.mutate(batchId, { onSuccess: ({ activity }) => navigate(`/activities/${activity.id}`) })
+    } else {
+      confirmImport.mutate(batchId)
+    }
+  }
+
+  return (
+    <DetailPage
+      title={batch.original_filename}
+      back={back}
+      badges={<Badge variant={statusVariant(`batch.${status}`)}>{IMPORT_STATUS_LABELS[status] ?? sentence(status)}</Badge>}
+      sub={newActivity ? `New activity: ${newActivity}` : batch.created_at && `Uploaded ${formatDay(batch.created_at)}`}
+      actions={
+        ready &&
+        hasPermission('beneficiary.create') && (
+          <>
+            {undecided > 0 && (
+              <Link to={`/imports/${batchId}/adjudicate`} className={styles.link}>
+                Decide one by one
+              </Link>
+            )}
+            <Button rightIcon={ArrowRight} loading={saving} onClick={() => setConfirming(true)}>
+              {newActivity ? 'Create activity and save' : 'Save people'}
+            </Button>
+          </>
+        )
+      }
+    >
+      {batch.error && (
+        <p className={styles.alert} role="alert">
+          {batch.error}
+        </p>
+      )}
+
+      {status === 'mapping_required' ? (
+        <ImportMappingPanel batchId={batchId} />
+      ) : working && batch.processing_stalled ? (
+        // Past the time checking could take, nothing has failed: nobody has picked it up.
+        <p className={styles.warn} role="alert">
+          Not started after {formatWaitedFor(batch.processing_for_seconds)}. Your file is safe. Ask your system
+          administrator to check the queue worker
+        </p>
+      ) : working ? (
+        <Loading label={status === 'committing' ? 'Saving people' : 'Checking the file'} />
+      ) : (
+        <>
+          <Stats
+            label="Upload"
+            items={[
+              { label: 'Rows', value: summary.total_rows.toLocaleString() },
+              ...(ready
+                ? [
+                    { label: 'Ready to save', value: summary.valid_rows.toLocaleString() },
+                    { label: 'To decide', value: undecided.toLocaleString() },
+                  ]
+                : [
+                    { label: 'New people', value: summary.committed_rows.toLocaleString() },
+                    { label: 'Asked to serve', value: summary.served_rows.toLocaleString() },
+                    { label: user?.mda ? 'Already yours' : 'Already registered by them', value: (summary.own_rows ?? 0).toLocaleString() },
+                    { label: 'Discarded', value: summary.skipped_rows.toLocaleString() },
+                  ]),
+              { label: 'With errors', value: rows.filter(hasError).length.toLocaleString() },
+            ]}
+          />
+          {newActivity && batch.target_mismatch && (
+            <p className={`${styles.warn} ${styles.above}`}>
+              This file has {plural(summary.total_rows, 'row')}. The activity's target is{' '}
+              {(batch.draft_target_beneficiaries ?? 0).toLocaleString()}
+            </p>
+          )}
+          {rows.length > 0 ? <Rows batch={batch} /> : <BlankPanel icon={FileX} title="No rows to show" />}
+          <ColumnsUsed mapping={batch.mapping} />
+        </>
+      )}
+
+      <ConfirmDialog
+        open={confirming}
+        title={newActivity ? `Create ${newActivity} and save its people?` : 'Save these people?'}
+        confirmLabel={newActivity ? 'Create and save' : 'Save people'}
+        loading={saving}
+        onConfirm={save}
+        onCancel={() => setConfirming(false)}
+      >
+        <div className={layout.form}>
+          <p>
+            {plural(summary.valid_rows, 'row is', 'rows are')} ready. People you chose to serve are sent to the agency
+            that owns their record. This cannot be undone.
+          </p>
+          {undecided > 0 && (
+            <p className={layout.alert} data-variant="warning">
+              {plural(undecided, 'row has', 'rows have')} no decision and will be discarded
+            </p>
+          )}
+        </div>
+      </ConfirmDialog>
+    </DetailPage>
   )
 }

@@ -83,9 +83,8 @@ loading.
   (each feature = shape + `beneficiary_count` / `benefit_count` / `benefit_value`).
 - **none loaded** → `mode: table` with the ranked `rows` only (the graceful fallback).
 
-The web page (`web/src/features/gis`) renders the choropleth with Leaflet
-(`VITE_MAP_TILE_URL` configurable) using the design-system palette, and falls back to
-the ranked bar list otherwise. Heat maps (FR-GIS-02) are a documented, unbuilt
+The web maps draw the LGA outlines bundled with the app and read `rows` only, so they need
+no map tiles. Heat maps (FR-GIS-02) are a documented, unbuilt
 extension point.
 
-Tests: `tests/Feature/Reporting/GisCoverageTest`, `web/src/features/gis/GisDashboardPage.test`.
+Tests: `tests/Feature/Reporting/GisCoverageTest`.

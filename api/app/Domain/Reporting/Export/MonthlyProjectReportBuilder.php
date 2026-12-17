@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Reporting\Export;
 
 use App\Domain\Reporting\Export\Charts\SvgChart;
+use App\Domain\Reporting\Segments\CellSizeGuard;
 use App\Domain\Reporting\Services\MonthlyProjectService;
 use App\Domain\Reporting\Support\DashboardScope;
 use Illuminate\Support\Carbon;
@@ -24,22 +25,29 @@ use Illuminate\Support\Carbon;
  *
  * It carries no personal data: every row is one ACTIVITY, and the only counts are of
  * people reached, never of people named. That keeps it under `reporting.export` rather
- * than the beneficiary export matrix (SECURITY.md §3), and the small-cell guard does
- * not apply — an MDA counting its own beneficiaries is not a disclosure (Decisions §11).
+ * than the beneficiary export matrix (SECURITY.md §3). Small groups are withheld from a
+ * state-wide or partner reader and not from an MDA, which is counting its own
+ * beneficiaries (Decisions §11).
  */
 class MonthlyProjectReportBuilder
 {
+    use WritesReportFigures;
+
     /** A4 content width at 96dpi, matching the other PDF builders. */
     private const FULL = 686;
 
     /** Half the content width, for the two figures that sit side by side. */
-    private const HALF = 330;
+    private const HALF = 320;
 
-    public function __construct(private readonly MonthlyProjectService $projects) {}
+    public function __construct(
+        private readonly MonthlyProjectService $projects,
+        private readonly CellSizeGuard $guard,
+    ) {}
 
     public function build(DashboardScope $scope, int $year, int $month): ReportData
     {
         $d = $this->projects->build($scope, $year, $month);
+        $this->minimum = $this->guard->minimumFor($scope);
 
         return new ReportData(
             reportKey: 'monthly_project',
@@ -88,12 +96,12 @@ class MonthlyProjectReportBuilder
         return [
             [
                 'label' => 'People reached',
-                'value' => number_format((int) $now['reached']),
-                'note' => $this->delta((int) $was['reached'], (int) $now['reached'], $prev),
+                'value' => $this->count($now['reached']),
+                'note' => $this->held((int) $now['reached']) || $this->held((int) $was['reached']) ? 'too few to compare with '.$prev : $this->delta((int) $was['reached'], (int) $now['reached'], $prev),
             ],
             [
                 'label' => 'Value delivered',
-                'value' => $this->naira((int) $now['value']),
+                'value' => SvgChart::compactNaira((float) $now['value']),
                 'note' => $this->delta((int) $was['value'], (int) $now['value'], $prev),
             ],
             [
@@ -119,7 +127,6 @@ class MonthlyProjectReportBuilder
         return [
             new ReportColumn('name', 'Project'),
             new ReportColumn('programme', 'Programme'),
-            new ReportColumn('status', 'Status'),
             new ReportColumn('timeline', 'Timeline'),
             // Deliberately headed so the two kinds of number cannot be confused at a
             // glance. A reader who takes the monthly figure for a total, or the total
@@ -148,17 +155,16 @@ class MonthlyProjectReportBuilder
             $rows[] = [
                 'name' => (string) $p['name'],
                 'programme' => (string) ($p['programme'] ?? '—'),
-                'status' => ucfirst((string) $p['status']),
-                'timeline' => $this->timeline($p['starts_on'], $p['ends_on']),
+                'timeline' => $this->timeline($p['starts_on'], $p['ends_on']).((string) $p['status'] === 'active' ? '' : ', '.$p['status']),
                 // An activity that does not involve beneficiaries gets an em dash, not
                 // a zero: it has no target to miss, and a 0 would read as failure.
-                'month_reached' => $tracks ? number_format((int) $p['month']['reached']) : '—',
-                'month_value' => $this->naira((int) $p['month']['value']),
+                'month_reached' => $tracks ? $this->count($p['month']['reached']) : '—',
+                'month_value' => SvgChart::compactNaira((float) $p['month']['value']),
                 'to_date' => $tracks
-                    ? number_format((int) $toDate).($target ? ' of '.number_format((int) $target) : '')
+                    ? $this->count($toDate).($target ? ' of '.number_format((int) $target) : '')
                     : '—',
                 'budget' => $this->budget((int) $p['budget']['allocated'], (int) $p['budget']['spent']),
-                'standing' => $this->standing($p['traffic_light'], $p['completion_rate']),
+                'standing' => $this->standing($p['traffic_light'], $p['completion_rate'], (int) $toDate, (int) $target),
             ];
         }
 
@@ -207,7 +213,7 @@ class MonthlyProjectReportBuilder
             $chart['width'],
             $chart['height'],
             [],
-            'Each point is the value delivered WITHIN that month, not a running total. Months with no recorded delivery are plotted as zero rather than skipped.',
+            'Each point is what was delivered in that month alone. A month with no delivery shows as zero.',
             wide: true,
         );
     }
@@ -236,11 +242,7 @@ class MonthlyProjectReportBuilder
             ['value' => (int) $s['green'], 'color' => SvgChart::STANDING_GOOD],
             ['value' => (int) $s['yellow'], 'color' => SvgChart::STANDING_FAIR],
             ['value' => (int) $s['red'], 'color' => SvgChart::STANDING_POOR],
-            // Deliberately smaller than the half-width slot it sits in. At the full 330
-            // the ring is taller than the bar chart beside it by three to one and reads
-            // as the more important of the two, which it is not — it summarises what
-            // the bars and the table already say.
-        ], 240, number_format($rated), $rated === 1 ? 'project' : 'projects');
+        ], 150, number_format($rated), $rated === 1 ? 'project' : 'projects');
 
         return new ReportFigure(
             'How projects stand',
@@ -325,7 +327,8 @@ class MonthlyProjectReportBuilder
         // being a comparison and becomes wallpaper.
         usort($meters, static fn (array $a, array $b): int => $b['ratio'] <=> $a['ratio']);
         $shown = array_slice($meters, 0, 8);
-        $shown[count($shown) - 1]['weakest'] = true;
+        // Only when every project is drawn is the last one really the lowest.
+        $shown[count($shown) - 1]['weakest'] = count($shown) === count($meters) && count($shown) > 1;
 
         $chart = SvgChart::rings($shown, self::FULL);
 
@@ -364,7 +367,7 @@ class MonthlyProjectReportBuilder
             ['label' => 'Period', 'value' => $d['period']['label']],
             ['label' => 'Projects in this report', 'value' => number_format((int) $d['totals']['activities'])],
             ['label' => 'Of those, currently running', 'value' => number_format((int) $d['totals']['active'])],
-            ['label' => 'People reached this month', 'value' => number_format((int) $d['totals']['reached'])],
+            ['label' => 'People reached this month', 'value' => $this->count($d['totals']['reached'])],
             ['label' => 'Value delivered this month', 'value' => $this->naira((int) $d['totals']['value'])],
         ])];
 
@@ -404,10 +407,10 @@ class MonthlyProjectReportBuilder
     private function budget(int $allocated, int $spent): string
     {
         if ($allocated <= 0) {
-            return $spent > 0 ? $this->naira($spent).' (no budget set)' : '—';
+            return $spent > 0 ? SvgChart::compactNaira((float) $spent).' (no budget set)' : '—';
         }
 
-        return $this->naira($spent).' of '.$this->naira($allocated)
+        return SvgChart::compactNaira((float) $spent).' of '.SvgChart::compactNaira((float) $allocated)
             .' ('.round($spent / $allocated * 100).'%)';
     }
 
@@ -415,7 +418,7 @@ class MonthlyProjectReportBuilder
      * The standing column spells the rating out rather than printing a colour word
      * alone: "green" means nothing on a monochrome print, and a percentage does.
      */
-    private function standing(?string $light, ?float $completion): string
+    private function standing(?string $light, ?float $completion, int $reached, int $target): string
     {
         if ($light === null) {
             return 'Not measured by reach';
@@ -424,12 +427,12 @@ class MonthlyProjectReportBuilder
             return 'No target set';
         }
 
-        $pct = round($completion * 100).'% of target';
+        $pct = lcfirst($this->shareOfPeople($reached, $target)).' of target';
 
         return match ($light) {
-            'green' => 'On track — '.$pct,
-            'yellow' => 'Behind — '.$pct,
-            'red' => 'Well behind — '.$pct,
+            'green' => 'On track, '.$pct,
+            'yellow' => 'Behind, '.$pct,
+            'red' => 'Well behind, '.$pct,
             default => $pct,
         };
     }
@@ -461,11 +464,5 @@ class MonthlyProjectReportBuilder
         }
 
         return ($delta > 0 ? '+' : '').$delta.'% on '.$previousLabel;
-    }
-
-    /** Kobo to naira, matching how value is presented everywhere else. */
-    private function naira(int $kobo): string
-    {
-        return '₦'.number_format($kobo / 100, 2);
     }
 }

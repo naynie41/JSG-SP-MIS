@@ -16,6 +16,7 @@ use App\Domain\Programme\Models\Programme;
 use App\Domain\Registry\Models\Beneficiary;
 use App\Domain\Registry\Models\Household;
 use App\Domain\Registry\Models\HouseholdMembership;
+use App\Domain\Reporting\Export\ExecutiveReportBuilder;
 use App\Domain\Reporting\Models\DashboardSnapshot;
 use App\Domain\Reporting\Services\DashboardMetricsService;
 use App\Domain\Reporting\Services\DashboardScopeResolver;
@@ -228,6 +229,55 @@ class PartnerFundingTest extends TestCase
         $this->assertNotContains($this->progB->id, $programmes);
     }
 
+    public function test_no_figure_counts_an_activity_another_partner_funds(): void
+    {
+        // Both partners fund the shared programme, so a programme-wide total would carry
+        // the other's money into the charts and the exported file.
+        $metrics = app(DashboardService::class)->forUser($this->users['partnerA'])['metrics'];
+
+        $this->assertSame(3_000_000, $metrics['benefits']['budget']['allocated']);
+        $this->assertSame(800_000, $metrics['benefits']['disbursed']['total_value']);
+        $this->assertSame(800_000, array_sum(array_column($metrics['benefits']['by_type'], 'total_value')));
+        $this->assertSame(2, $metrics['population']['net_unique_served']);
+        $this->assertSame(2, $metrics['demographics']['total']);
+        $this->assertSame(2, $metrics['programmes']['activities_total']);
+        $this->assertSame(800_000, array_sum(array_column($metrics['trends']['disbursement'], 'value')));
+
+        $shared = collect($metrics['programme_performance'])->firstWhere('programme_id', $this->shared->id);
+        $this->assertSame([$this->actA1->id], array_column($shared['activities'], 'activity_id'));
+        $this->assertSame(1_000_000, $shared['budget']['allocated']);
+        $this->assertSame(1, $shared['reached']);
+    }
+
+    public function test_a_period_means_the_people_helped_in_it(): void
+    {
+        $lastYear = (int) Carbon::today()->format('Y') - 1;
+        $person = Beneficiary::factory()->create(['owner_mda_id' => $this->mdaA->id, 'gender' => 'female']);
+        Benefit::factory()->create([
+            'beneficiary_id' => $person->id, 'programme_id' => $this->shared->id, 'mda_id' => $this->mdaA->id,
+            'activity_id' => $this->actA1->id, 'delivery_date' => "{$lastYear}-06-15", 'status' => 'verified',
+        ]);
+
+        $metrics = app(DashboardService::class)
+            ->forUser($this->users['partnerA'], new DashboardFilter(year: $lastYear))['metrics'];
+
+        $this->assertSame(1, $metrics['population']['net_unique_served']);
+        $this->assertSame(1, $metrics['demographics']['total']);
+        $this->assertSame(1, $metrics['partner_funding']['reach']['women_reached']);
+        $this->assertSame(1, array_sum(array_column($metrics['partner_funding']['output_indicators'], 'beneficiaries')));
+    }
+
+    public function test_a_partner_who_funds_nothing_is_shown_nothing(): void
+    {
+        $partner = $this->user(null, RoleKey::DevelopmentPartner);
+
+        $this->assertSame(0, app(DashboardService::class)->forUser($partner)['metrics']['benefits']['disbursed']['total_value']);
+
+        $rows = $this->withToken($partner->createToken('t')->plainTextToken)
+            ->getJson('/api/v1/gis/coverage?level=lga')->assertOk()->json('data.rows');
+        $this->assertSame([], $rows);
+    }
+
     /* ---------------------------------------------------------- programme overlap */
 
     public function test_programme_overlap_is_detected(): void
@@ -433,6 +483,23 @@ class PartnerFundingTest extends TestCase
         $this->app['auth']->forgetGuards();
         $this->withToken($partner->createToken('exp2')->plainTextToken)
             ->get('/api/v1/beneficiaries/export')->assertStatus(403);
+    }
+
+    public function test_the_partner_pdf_speaks_of_funding_not_of_the_register(): void
+    {
+        $partner = $this->users['partnerA'];
+        $report = app(ExecutiveReportBuilder::class)->build(
+            app(DashboardService::class)->forUser($partner),
+            DashboardFilter::none(),
+            app(DashboardScopeResolver::class)->forUser($partner),
+            ['rows' => [], 'boundaries' => []],
+        );
+
+        $this->assertSame(
+            ['People supported', 'Programmes funded', 'Value delivered', 'Areas with support'],
+            array_column($report->highlights, 'label'),
+        );
+        $this->assertStringNotContainsString('registered', (string) json_encode([$report->highlights, $report->figures]));
     }
 
     public function test_partner_dashboard_exposes_no_raw_pii(): void

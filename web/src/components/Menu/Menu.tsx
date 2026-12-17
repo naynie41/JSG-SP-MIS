@@ -4,6 +4,7 @@ import type { LucideIcon } from 'lucide-react'
 import { MoreHorizontal } from 'lucide-react'
 import { cn } from '@/lib/utils/cn'
 import { Button } from '@/components/Button/Button'
+import type { ButtonVariant } from '@/components/Button/Button'
 import { Icon } from '@/components/Icon/Icon'
 import styles from './Menu.module.css'
 
@@ -20,7 +21,7 @@ export interface MenuProps {
   label: string
   actions: MenuAction[]
   /** Open from a labelled button instead of the three-dot one. */
-  button?: { text: string; icon?: LucideIcon }
+  button?: { text: string; icon?: LucideIcon; variant?: ButtonVariant }
 }
 
 const ITEM_HEIGHT = 38
@@ -86,7 +87,7 @@ export function Menu({ label, actions, button }: MenuProps) {
   return (
     <div className={styles.wrap} ref={wrapRef}>
       {button ? (
-        <Button leftIcon={button.icon} aria-haspopup="menu" aria-expanded={open} onClick={toggle}>
+        <Button variant={button.variant} leftIcon={button.icon} aria-haspopup="menu" aria-expanded={open} onClick={toggle}>
           {button.text}
         </Button>
       ) : (

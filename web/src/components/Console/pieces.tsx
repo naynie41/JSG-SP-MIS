@@ -9,20 +9,29 @@ import { cn } from '@/lib/utils/cn'
 import styles from './Console.module.css'
 
 /** What a list or page says when it has nothing to show. */
-export function Blank({ icon, title, action }: { icon: LucideIcon; title: string; action?: ReactNode }) {
+interface BlankProps {
+  icon: LucideIcon
+  title: string
+  /** One line on what to do, only where the title does not already say it. */
+  children?: ReactNode
+  action?: ReactNode
+}
+
+export function Blank({ icon, title, children, action }: BlankProps) {
   return (
     <div className={styles.blank}>
       <span className={styles.blankMark}>
         <Icon icon={icon} size={22} />
       </span>
       <strong className={styles.blankTitle}>{title}</strong>
+      {children && <span className={styles.muted}>{children}</span>}
       {action}
     </div>
   )
 }
 
 /** A whole tab with nothing in it yet. */
-export function BlankPanel(props: { icon: LucideIcon; title: string; action?: ReactNode }) {
+export function BlankPanel(props: BlankProps) {
   return (
     <div className={styles.tableBox}>
       <Blank {...props} />
@@ -119,6 +128,28 @@ export function Muted({ children }: { children: ReactNode }) {
   return <span className={styles.muted}>{children}</span>
 }
 
+interface SelectionBarProps {
+  count: number
+  /** Offered while some rows are still unselected. */
+  onAll?: { label: string; select: () => void }
+  onClear: () => void
+  /** What can be done to the selected rows. */
+  children: ReactNode
+}
+
+/** What can be done to the rows ticked in a list. Not there until one is ticked. */
+export function SelectionBar({ count, onAll, onClear, children }: SelectionBarProps) {
+  if (count === 0) return null
+  return (
+    <div className={styles.selection} role="group" aria-label="Selected rows">
+      <span role="status">{count.toLocaleString()} selected</span>
+      {onAll && <TextButton onClick={onAll.select}>{onAll.label}</TextButton>}
+      <TextButton onClick={onClear}>Clear</TextButton>
+      <span className={styles.selectionActions}>{children}</span>
+    </div>
+  )
+}
+
 const initials = (name: string) =>
   name
     .split(/\s+/)
@@ -147,7 +178,7 @@ export function Segmented<T extends string>({
   onChange,
 }: {
   label: string
-  options: { value: T; label: string; icon?: LucideIcon }[]
+  options: { value: T; label: string; icon?: LucideIcon; count?: number }[]
   value: T
   onChange: (value: T) => void
 }) {
@@ -163,6 +194,7 @@ export function Segmented<T extends string>({
         >
           {option.icon && <Icon icon={option.icon} size={16} />}
           {option.label}
+          {!!option.count && <b className={styles.tabCount}>{option.count.toLocaleString()}</b>}
         </button>
       ))}
     </div>

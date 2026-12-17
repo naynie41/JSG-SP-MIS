@@ -26,6 +26,7 @@ use App\Domain\Registry\Policies\HouseholdPolicy;
 use App\Domain\Registry\Policies\ImportBatchPolicy;
 use App\Domain\Registry\Policies\OwnerMdaPolicy;
 use App\Domain\Registry\Services\NullDuplicateChecker;
+use App\Domain\Registry\Support\RecoverBirthDates;
 use App\Domain\Registry\Support\RepairDoubledNames;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
@@ -76,7 +77,7 @@ class RegistryServiceProvider extends ServiceProvider
         Gate::policy(BeneficiaryServiceGrant::class, OwnerMdaPolicy::class);
 
         if ($this->app->runningInConsole()) {
-            $this->commands([RepairDoubledNames::class]);
+            $this->commands([RepairDoubledNames::class, RecoverBirthDates::class]);
         }
     }
 

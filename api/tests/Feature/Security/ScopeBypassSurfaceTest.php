@@ -54,6 +54,11 @@ class ScopeBypassSurfaceTest extends TestCase
             // are doubled, exposes nothing (its report is token counts, never names), and
             // audits every record it touches.
             'Domain/Registry/Support/RepairDoubledNames.php',
+            // Fills in birth dates lost by earlier Excel imports, from the original files. Runs
+            // from the console with no authenticated user, and the loss spans MDAs. It writes
+            // only an empty `date_of_birth`, only on the person the import row created, reports
+            // counts alone, and audits every record it touches.
+            'Domain/Registry/Support/RecoverBirthDates.php',
             'Domain/Reporting/Jobs/GenerateReport.php',
             'Domain/Reporting/Listeners/DeliverScheduledReport.php',
             'Domain/Sync/Jobs/RunSyncConnector.php',
@@ -144,6 +149,15 @@ class ScopeBypassSurfaceTest extends TestCase
             'Http/Controllers/Api/V1/Registry/OwnershipTransferController.php',
             'Http/Controllers/Api/V1/Sharing/DataSharingController.php',
             'Domain/Privacy/Services/SubjectAccessAssembler.php',
+            // Names beside a record the caller may already read: the other agency on a
+            // referral, the person a delivery or a flag is about. The rows themselves are
+            // still bounded by MdaScope, ReferralScope or the flag query; this only stops
+            // the screen showing an id where the name belongs. Each resource emits the
+            // NAME and nothing else, pinned by DisplayNamesTest. Every caller is listed
+            // here too, because the test treats a NameLookup call as a bypass.
+            'Support/NameLookup.php',
+            'Http/Controllers/Api/V1/Benefit/BenefitFlagController.php',
+            'Http/Controllers/Api/V1/Referral/ReferralController.php',
         ],
         // Oversight/aggregate reporting: scope is re-applied as an explicit
         // DashboardScope constraint instead of the implicit global scope.
@@ -281,7 +295,9 @@ class ScopeBypassSurfaceTest extends TestCase
                 $source,
             );
 
-            if (! str_contains($source, 'withoutGlobalScope')) {
+            // NameLookup::across() lifts the scope on its caller's behalf, so a file that
+            // uses it bypasses just as surely as one that names the scope.
+            if (! str_contains($source, 'withoutGlobalScope') && ! str_contains($source, 'NameLookup::across')) {
                 continue;
             }
             $found[] = str_replace('\\', '/', substr($file->getRealPath(), strlen(app_path()) + 1));

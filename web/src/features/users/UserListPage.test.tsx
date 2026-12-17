@@ -57,7 +57,7 @@ describe('UserListPage — create flow', () => {
     listUsers.mockResolvedValue([])
     listRoles.mockResolvedValue([{ id: '11111111-1111-4111-8111-111111111111', key: 'mda_admin', name: 'MDA Admin', requires_mfa: false }])
     listMdas.mockResolvedValue([{ id: 'm-1', name: 'Women Affairs' }])
-    createUser.mockResolvedValue({ id: 'u-1', name: 'Amina Bello' })
+    createUser.mockResolvedValue({ id: 'u-1', name: 'Amina Bello', temporary_password: 'Welcome1' })
 
     const user = userEvent.setup()
     renderPage(<UserListPage />)
@@ -69,8 +69,6 @@ describe('UserListPage — create flow', () => {
     await user.type(within(dialog).getByLabelText('Full name'), 'Amina Bello')
     await user.type(within(dialog).getByLabelText('Email'), 'amina@example.test')
     await user.selectOptions(within(dialog).getByLabelText('Role'), '11111111-1111-4111-8111-111111111111')
-    await user.type(within(dialog).getByLabelText('Temporary password'), 'Sup3rStr0ng!Pass')
-    await user.type(within(dialog).getByLabelText('Confirm password'), 'Sup3rStr0ng!Pass')
 
     fireEvent.submit(document.getElementById('user-form')!)
 
@@ -80,22 +78,23 @@ describe('UserListPage — create flow', () => {
           name: 'Amina Bello',
           email: 'amina@example.test',
           role_id: '11111111-1111-4111-8111-111111111111',
-          password: 'Sup3rStr0ng!Pass',
-          password_confirmation: 'Sup3rStr0ng!Pass',
         }),
       ),
     )
+    // The form asks for no password; the default is shown once the account exists.
+    expect(await screen.findByText('Welcome1')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Done' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
-  it('surfaces a server field error (e.g. breached password) inline', async () => {
+  it('surfaces a server field error inline', async () => {
     const { ApiError } = await import('@/types/api')
     listUsers.mockResolvedValue([])
     listRoles.mockResolvedValue([{ id: '11111111-1111-4111-8111-111111111111', key: 'mda_admin', name: 'MDA Admin', requires_mfa: false }])
     listMdas.mockResolvedValue([])
     createUser.mockRejectedValue(
       new ApiError(422, 'VALIDATION_ERROR', 'The request is invalid.', [
-        { field: 'password', message: 'This password has appeared in a data breach.' },
+        { field: 'email', message: 'The email has already been taken.' },
       ]),
     )
 
@@ -108,12 +107,10 @@ describe('UserListPage — create flow', () => {
     await user.type(within(dialog).getByLabelText('Full name'), 'Amina Bello')
     await user.type(within(dialog).getByLabelText('Email'), 'amina@example.test')
     await user.selectOptions(within(dialog).getByLabelText('Role'), '11111111-1111-4111-8111-111111111111')
-    await user.type(within(dialog).getByLabelText('Temporary password'), 'Sup3rStr0ng!Pass')
-    await user.type(within(dialog).getByLabelText('Confirm password'), 'Sup3rStr0ng!Pass')
 
     fireEvent.submit(document.getElementById('user-form')!)
 
-    expect(await within(dialog).findByText('This password has appeared in a data breach.')).toBeInTheDocument()
+    expect(await within(dialog).findByText('The email has already been taken.')).toBeInTheDocument()
   })
 })
 
@@ -170,8 +167,28 @@ describe('UserListPage — unlocking a locked account', () => {
     await screen.findByText('Amina Bello')
     await user.click(screen.getByRole('button', { name: /actions for/i }))
 
-    expect(await screen.findByText('Force password reset')).toBeInTheDocument()
+    expect(await screen.findByText('Reset password')).toBeInTheDocument()
     expect(screen.queryByText('Unlock account')).not.toBeInTheDocument()
+  })
+
+  it('resets to the default password and shows it', async () => {
+    listUsers.mockResolvedValue([locked])
+    ;(userApi.forcePasswordReset as Mock).mockResolvedValue({
+      message: '',
+      temporary_password: 'Welcome1',
+      temporary_password_expires_at: '2026-12-20T11:50:00',
+    })
+    const user = userEvent.setup()
+    renderPage(<UserListPage />)
+
+    await screen.findByText('Amina Bello')
+    await user.click(screen.getByRole('button', { name: /actions for/i }))
+    await user.click(await screen.findByText('Reset password'))
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Reset password' }))
+
+    expect(await screen.findByText('Welcome1')).toBeInTheDocument()
+    expect(screen.getByText(/works until 20.Dec/)).toBeInTheDocument()
+    expect(userApi.forcePasswordReset).toHaveBeenCalledWith('u-9')
   })
 
   /**

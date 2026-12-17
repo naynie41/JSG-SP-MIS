@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Mock } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
 import { ChangePasswordRequiredPage } from './ChangePasswordRequiredPage'
 import { authApi } from '@/lib/api/authApi'
 
@@ -29,7 +30,7 @@ describe('ChangePasswordRequiredPage', () => {
 
   it('lets someone sign out instead of being stranded', async () => {
     const user = userEvent.setup()
-    render(<ChangePasswordRequiredPage />)
+    render(<ChangePasswordRequiredPage />, { wrapper: MemoryRouter })
 
     await user.click(screen.getByRole('button', { name: 'Sign out' }))
 
@@ -39,16 +40,16 @@ describe('ChangePasswordRequiredPage', () => {
   })
 
   it('says what signing out means, so it does not look like giving up the account', async () => {
-    render(<ChangePasswordRequiredPage />)
+    render(<ChangePasswordRequiredPage />, { wrapper: MemoryRouter })
 
     expect(screen.getByText(/do not have the temporary password/i)).toBeInTheDocument()
-    expect(screen.getByText(/an administrator can issue\s+another temporary one/i)).toBeInTheDocument()
+    expect(screen.getByText(/administrator can give you another one/i)).toBeInTheDocument()
   })
 
   it('still changes the password and ends the session on success', async () => {
     changePassword.mockResolvedValue({})
     const user = userEvent.setup()
-    render(<ChangePasswordRequiredPage />)
+    render(<ChangePasswordRequiredPage />, { wrapper: MemoryRouter })
 
     await user.type(screen.getByLabelText('Temporary password'), 'Temp0rary!Pass')
     await user.type(screen.getByLabelText('New password'), 'My0wnStr0ng!Pass')
@@ -62,7 +63,7 @@ describe('ChangePasswordRequiredPage', () => {
 
   it('catches a mismatch before troubling the server', async () => {
     const user = userEvent.setup()
-    render(<ChangePasswordRequiredPage />)
+    render(<ChangePasswordRequiredPage />, { wrapper: MemoryRouter })
 
     await user.type(screen.getByLabelText('Temporary password'), 'Temp0rary!Pass')
     await user.type(screen.getByLabelText('New password'), 'My0wnStr0ng!Pass')

@@ -1,6 +1,6 @@
 export { Page, PageActions } from './Page'
 export type { PageTab } from './Page'
-export { FilterSelect, ListTable } from './ListTable'
+export { FilterSelect, ListTable, SearchBox } from './ListTable'
 export type { FilterOption, ListFilter } from './ListTable'
 export {
   Blank,
@@ -11,6 +11,7 @@ export {
   NoAccess,
   Panel,
   Segmented,
+  SelectionBar,
   Stats,
   TextButton,
   TwoLine,

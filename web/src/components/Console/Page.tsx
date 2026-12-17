@@ -10,6 +10,8 @@ export interface PageTab {
   label: string
   content: ReactNode
   disabled?: boolean
+  /** Work waiting in this tab; nothing shows at zero. */
+  count?: number
 }
 
 interface PageProps {
@@ -74,6 +76,7 @@ export function Page({ label, tabs, layout = 'top' }: PageProps) {
           onClick={() => open(tab)}
         >
           {tab.label}
+          {!!tab.count && <b className={styles.tabCount}>{tab.count.toLocaleString()}</b>}
         </button>
       ))}
     </div>

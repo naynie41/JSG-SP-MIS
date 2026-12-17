@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Domain\Reporting\Export;
 
-use App\Domain\Programme\Models\Programme;
 use App\Domain\Registry\Enums\RegistrationSource;
 use App\Domain\Reporting\Export\Charts\SvgChart;
 use App\Domain\Reporting\Support\DashboardFilter;
@@ -30,13 +29,15 @@ use Illuminate\Support\Str;
  */
 class DashboardBoardExportBuilder
 {
+    use WritesReportFigures;
+
     /** Chart widths in the PDF's px: half a content column, and the full column. */
-    private const HALF = 330;
+    private const HALF = 320;
 
     /** A4 content is ~730px at 96dpi; this leaves the card its padding. */
     private const FULL = 686;
 
-    private const CATEGORY_COLORS = ['#008300', '#2A78D6', '#EDA100', '#E87BA4'];
+    private const CATEGORY_COLORS = ['#55751C', '#1F84B0', '#B5731A', '#8A5AA8'];
 
     private const OTHER_COLOR = '#9A9C93';
 
@@ -44,14 +45,6 @@ class DashboardBoardExportBuilder
         'active' => ['Active', '#2F7D3B'],
         'flagged' => ['Flagged for review', '#B23A31'],
         'suspended' => ['Suspended', '#B4791E'],
-    ];
-
-    /** Mirrors the web map's band fills (web/src/features/gis/choropleth.ts). */
-    private const BANDS = [
-        'green' => ['High', '#2F7D3B'],
-        'yellow' => ['Moderate', '#B4791E'],
-        'red' => ['Low', '#B23A31'],
-        'grey' => ['No coverage', '#C9CBC1'],
     ];
 
     private const LIGHT_LABELS = [
@@ -64,8 +57,6 @@ class DashboardBoardExportBuilder
     private const HOUSEHOLD_BANDS = ['1' => '1 person', '2-3' => '2–3 people', '4-6' => '4–6 people', '7+' => '7+ people'];
 
     private const LGA_LIMIT = 10;
-
-    private ?int $minimum = null;
 
     /**
      * @param  array<string, mixed>  $dashboard  the payload `DashboardService::forUser()` returns
@@ -84,7 +75,7 @@ class DashboardBoardExportBuilder
         $m = (array) ($dashboard['metrics'] ?? []);
         $this->minimum = isset($dashboard['min_cell_size']) ? (int) $dashboard['min_cell_size'] : null;
 
-        [$columns, $rows] = $this->programmes($m);
+        [$columns, $rows, $note] = $this->programmes($m);
 
         // The cross-agency comparison sits where it sits on screen: after the trend and
         // quality pair, before the demographics. Absent at any other scope.
@@ -113,6 +104,7 @@ class DashboardBoardExportBuilder
                 $this->benefits($m),
                 $this->records($m),
             ])),
+            tableNote: $note,
         );
     }
 
@@ -193,7 +185,7 @@ class DashboardBoardExportBuilder
             ['label' => 'Active programmes', 'value' => $this->count($m['programmes']['active'] ?? 0), 'note' => 'of '.number_format((int) ($m['programmes']['total'] ?? 0)).' in view'],
             ['label' => 'Active activities', 'value' => $this->count($m['programmes']['activities_active'] ?? 0), 'note' => 'of '.number_format((int) ($m['programmes']['activities_total'] ?? 0)).' in view'],
             ['label' => 'Benefit deliveries', 'value' => $this->count($m['benefits']['disbursed']['benefit_count'] ?? 0)],
-            ['label' => 'Value delivered', 'value' => $this->naira($m['benefits']['disbursed']['total_value'] ?? 0)],
+            ['label' => 'Value delivered', 'value' => SvgChart::compactNaira((float) ($m['benefits']['disbursed']['total_value'] ?? 0))],
             ['label' => 'Possible duplicates found', 'value' => $this->count($m['duplicates']['matches_surfaced'] ?? 0), 'note' => 'people who may already be registered'],
         ];
 
@@ -360,36 +352,14 @@ class DashboardBoardExportBuilder
             return new ReportFigure($title, $subtitle, note: 'The LGA boundary map is not loaded on this server, so coverage is listed under Largest LGAs.');
         }
 
-        $bandByCode = [];
-        foreach ($map['rows'] as $row) {
-            $bandByCode[(string) ($row['key'] ?? '')] = (string) ($row['band'] ?? 'grey');
-        }
+        [$chart, $items] = $this->shadedMap(
+            $map['boundaries'],
+            array_map('intval', array_column($map['rows'], 'beneficiary_count', 'key')),
+            'No beneficiaries yet',
+            280,
+        );
 
-        $areas = [];
-        $counts = array_fill_keys(array_keys(self::BANDS), 0);
-        foreach ($map['boundaries'] as $boundary) {
-            $band = $bandByCode[$boundary['code']] ?? 'grey';
-            $band = isset(self::BANDS[$band]) ? $band : 'grey';
-            $counts[$band]++;
-            $geometry = is_string($boundary['geometry']) ? (array) json_decode($boundary['geometry'], true) : (array) $boundary['geometry'];
-            $areas[] = ['geometry' => $geometry, 'color' => self::BANDS[$band][1]];
-        }
-
-        $green = (int) config('reporting.coverage_bands.green_min', 1000);
-        $yellow = (int) config('reporting.coverage_bands.yellow_min', 250);
-        $ranges = [
-            'green' => number_format($green).' or more',
-            'yellow' => number_format($yellow).'–'.number_format($green - 1),
-            'red' => '1–'.number_format($yellow - 1),
-            'grey' => 'no',
-        ];
-
-        $items = [];
-        foreach (self::BANDS as $band => [$label, $color]) {
-            $items[] = ['label' => "{$label} · {$ranges[$band]} beneficiaries", 'value' => $counts[$band].($counts[$band] === 1 ? ' LGA' : ' LGAs'), 'color' => $color];
-        }
-
-        return $this->figure($title, $subtitle, SvgChart::map($areas, self::HALF, 280), $items, 'No boundary shapes to draw.');
+        return $this->figure($title, $subtitle, $chart, $items, 'No boundary shapes to draw.');
     }
 
     /** @param array<string, mixed> $m */
@@ -488,11 +458,14 @@ class DashboardBoardExportBuilder
      * The programme table: reached against target, value delivered against budget.
      *
      * @param  array<string, mixed>  $m
-     * @return array{0: list<ReportColumn>, 1: list<array<string, string>>}
+     * @return array{0: list<ReportColumn>, 1: list<array<string, string>>, 2: string|null}
      */
     private function programmes(array $m): array
     {
-        $programmes = (array) ($m['programme_performance'] ?? []);
+        $all = (array) ($m['programme_performance'] ?? []);
+        // A programme nothing has been planned under is a row of dashes; those are counted below the table.
+        $programmes = array_filter($all, static fn (array $p): bool => ($p['activities'] ?? []) !== [] || ($p['target'] ?? 0) > 0 || ($p['reached'] ?? 0) > 0);
+        $idle = count($all) - count($programmes);
         usort($programmes, static fn (array $a, array $b): int => ($b['reached'] ?? 0) <=> ($a['reached'] ?? 0));
 
         $columns = [
@@ -509,150 +482,12 @@ class DashboardBoardExportBuilder
             'programme' => (string) ($p['name'] ?? 'Unnamed programme'),
             'reached' => $this->count($p['reached'] ?? 0),
             'target' => ($p['target'] ?? 0) > 0 ? number_format((int) $p['target']) : '—',
-            'progress' => ($p['target'] ?? 0) > 0 ? $this->percent($p['completion_rate'] ?? null) : '—',
+            'progress' => ($p['target'] ?? 0) > 0 ? $this->shareOfPeople((int) ($p['reached'] ?? 0), (int) $p['target']) : '—',
             'delivered' => $this->naira($p['budget']['spent'] ?? 0),
             'budget' => ($p['budget']['allocated'] ?? 0) > 0 ? $this->naira($p['budget']['allocated']) : '—',
             'status' => self::LIGHT_LABELS[(string) ($p['traffic_light'] ?? 'unrated')] ?? 'No target set',
         ], $programmes);
 
-        return [$columns, $rows];
-    }
-
-    /* --------------------------------------------------------------- wording */
-
-    /** The filters in force, in words, so the file says what it covers. */
-    private function filterLabel(DashboardFilter $filter): string
-    {
-        $programme = null;
-        if ($filter->programmeId !== null) {
-            $name = Programme::query()->whereKey($filter->programmeId)->value('name');
-            $programme = is_string($name) ? $name : 'Selected programme';
-        }
-
-        $period = match (true) {
-            $filter->year !== null && $filter->quarter !== null => "Q{$filter->quarter} {$filter->year}",
-            $filter->year !== null && $filter->month !== null => Carbon::create($filter->year, $filter->month, 1)->format('F Y'),
-            $filter->year !== null => (string) $filter->year,
-            $filter->quarter !== null => "Q{$filter->quarter}, all years",
-            default => 'All periods',
-        };
-
-        return implode(' · ', [
-            $period,
-            $programme ?? 'All programmes',
-            $filter->lga !== null ? Str::headline($filter->lga) : 'All LGAs',
-            ...($filter->ward !== null ? [Str::headline($filter->ward)] : []),
-        ]);
-    }
-
-    /**
-     * @param  array{uri: string, width: int, height: int}|null  $chart
-     * @param  list<array{label: string, value: string, color?: string}>  $items
-     */
-    private function figure(
-        string $title,
-        string $subtitle,
-        ?array $chart,
-        array $items,
-        ?string $emptyNote,
-        ?string $note = null,
-        bool $wide = false,
-    ): ReportFigure {
-        if ($chart === null) {
-            return new ReportFigure($title, $subtitle, note: $emptyNote, wide: $wide);
-        }
-
-        return new ReportFigure($title, $subtitle, $chart['uri'], $chart['width'], $chart['height'], $items, $note, $wide);
-    }
-
-    /**
-     * @param  mixed  $raw
-     * @return list<array{month: string, value: float}>
-     */
-    private function points($raw): array
-    {
-        return array_values(array_map(
-            static fn (array $point): array => ['month' => (string) ($point['month'] ?? ''), 'value' => (float) ($point['value'] ?? 0)],
-            array_slice(array_filter((array) $raw, 'is_array'), -12),
-        ));
-    }
-
-    /**
-     * Latest, highest and total, so the chart's shape comes with its numbers.
-     *
-     * @param  list<array{month: string, value: float}>  $points
-     * @param  callable(float): string  $format
-     * @return list<array{label: string, value: string}>
-     */
-    private function trendItems(array $points, callable $format): array
-    {
-        if ($points === []) {
-            return [];
-        }
-
-        $values = array_map(static fn (array $p): float => $p['value'], $points);
-        $latest = $points[count($points) - 1];
-        $highest = $points[(int) array_search(max($values), $values, true)];
-
-        return [
-            $this->item('Latest, '.$this->monthLong($latest['month']), $format($latest['value'])),
-            $this->item('Highest, '.$this->monthLong($highest['month']), $format($highest['value'])),
-            $this->item('Last '.count($points).' months', $format(array_sum($values))),
-        ];
-    }
-
-    /**
-     * @param  list<array{label: string, value: int, color: string}>  $parts
-     * @return list<array{label: string, value: string, color: string}>
-     */
-    private function shareItems(array $parts): array
-    {
-        $total = array_sum(array_map(static fn (array $p): int => $p['value'], $parts));
-
-        return array_map(fn (array $part): array => [
-            'label' => $part['label'],
-            'value' => $this->count($part['value']).($this->held($part['value']) || $total === 0 ? '' : ' · '.round($part['value'] / $total * 100).'%'),
-            'color' => $part['color'],
-        ], $parts);
-    }
-
-    /** @return array{label: string, value: string} */
-    private function item(string $label, string $value): array
-    {
-        return ['label' => $label, 'value' => $value];
-    }
-
-    private function monthLong(string $ym): string
-    {
-        $date = Carbon::createFromFormat('Y-m', $ym);
-
-        return $date === null ? $ym : $date->format('M Y');
-    }
-
-    private function ratio(mixed $value): ?float
-    {
-        return $value === null ? null : (float) $value;
-    }
-
-    private function held(int $n): bool
-    {
-        return $this->minimum !== null && $this->minimum > 0 && $n > 0 && $n < $this->minimum;
-    }
-
-    private function count(mixed $n): string
-    {
-        $value = (int) $n;
-
-        return $this->held($value) ? '< '.$this->minimum : number_format($value);
-    }
-
-    private function naira(mixed $kobo): string
-    {
-        return '₦'.number_format(((int) $kobo) / 100, 2);
-    }
-
-    private function percent(mixed $ratio): string
-    {
-        return $ratio === null ? '—' : round((float) $ratio * 100).'%';
+        return [$columns, $rows, $idle === 0 ? null : number_format($idle).' more '.Str::plural('programme', $idle).' '.($idle === 1 ? 'has' : 'have').' no activity yet.'];
     }
 }

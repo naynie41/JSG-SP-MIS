@@ -70,7 +70,7 @@ export function EditBeneficiaryModal({ open, onClose, beneficiary }: EditBenefic
     <Modal
       open={open}
       onClose={onClose}
-      title="Edit beneficiary"
+      title="Edit person"
       footer={
         <>
           <Button variant="tertiary" onClick={onClose} disabled={isSubmitting}>
@@ -115,8 +115,8 @@ export function EditBeneficiaryModal({ open, onClose, beneficiary }: EditBenefic
           <TextField label="Phone" error={errors.phone?.message} {...register('phone')} />
         </div>
         <div className={formStyles.grid2}>
-          <TextField label="NIN (leave blank to keep)" helper="11 digits" error={errors.nin?.message} {...register('nin')} />
-          <TextField label="BVN (leave blank to keep)" helper="11 digits" error={errors.bvn?.message} {...register('bvn')} />
+          <TextField label="New NIN" helper="Leave empty to keep the current one" error={errors.nin?.message} {...register('nin')} />
+          <TextField label="New BVN" helper="Leave empty to keep the current one" error={errors.bvn?.message} {...register('bvn')} />
         </div>
         <div className={formStyles.grid2}>
           <SelectField

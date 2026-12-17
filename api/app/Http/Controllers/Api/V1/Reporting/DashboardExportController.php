@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Api\V1\Reporting;
 use App\Domain\Audit\Services\AuditLogger;
 use App\Domain\Reporting\Export\DashboardBoardExportBuilder;
 use App\Domain\Reporting\Export\ExecutiveExportBuilder;
+use App\Domain\Reporting\Export\ExecutiveReportBuilder;
 use App\Domain\Reporting\Export\ReportExporterRegistry;
 use App\Domain\Reporting\Export\ReportFormat;
 use App\Domain\Reporting\Gis\GeoBoundary;
@@ -34,6 +35,7 @@ class DashboardExportController extends Controller
         private readonly DashboardService $dashboard,
         private readonly DashboardScopeResolver $resolver,
         private readonly ExecutiveExportBuilder $builder,
+        private readonly ExecutiveReportBuilder $report,
         private readonly DashboardBoardExportBuilder $boardBuilder,
         private readonly GisCoverageService $coverage,
         private readonly ReportExporterRegistry $exporters,
@@ -55,8 +57,11 @@ class DashboardExportController extends Controller
 
         $format = ReportFormat::tryFrom((string) $request->query('format', 'csv')) ?? ReportFormat::Csv;
 
-        $metrics = $this->dashboard->forUser($request->user(), $filter)['metrics'];
-        $data = $this->builder->build($metrics, $scope->label);
+        $dashboard = $this->dashboard->forUser($request->user(), $filter);
+        // A PDF is read, so it is laid out as a report; the other two are worked on, so they are rows.
+        $data = $format === ReportFormat::Pdf
+            ? $this->report->build($dashboard, $filter, $scope, $this->map($scope, $filter))
+            : $this->builder->build($dashboard, $scope->label);
         $bytes = $this->exporters->for($format)->render($data);
 
         $this->audit->record('dashboard.exported', after: [
@@ -67,7 +72,7 @@ class DashboardExportController extends Controller
             'rows' => $data->rowCount(),
         ]);
 
-        $filename = 'executive-dashboard-'.now()->format('Ymd-His').'.'.$format->extension();
+        $filename = ($scope->isPartner() ? 'funded-programmes-' : 'executive-dashboard-').now()->format('Ymd-His').'.'.$format->extension();
 
         return response()->streamDownload(static function () use ($bytes): void {
             echo $bytes;
@@ -94,12 +99,7 @@ class DashboardExportController extends Controller
         // label. A state-wide board has no single agency to name, so it keeps the scope's.
         $mdaName = $stateWide ? null : $request->user()->mda?->name;
 
-        // The map: the same scoped LGA coverage and boundary shapes the dashboard's map uses.
-        $boundaries = GeoBoundary::query()->where('level', GeoBoundary::LEVEL_LGA)->get(['code', 'name', 'geometry']);
-        $map = $boundaries->isEmpty() ? null : [
-            'rows' => $this->coverage->coverage($scope, GeoBoundary::LEVEL_LGA, $filter),
-            'boundaries' => $boundaries->map(static fn (GeoBoundary $b): array => ['code' => $b->code, 'name' => $b->name, 'geometry' => $b->geometry])->all(),
-        ];
+        $map = $this->map($scope, $filter);
 
         $data = $this->boardBuilder->build(
             $this->dashboard->forUser($request->user(), $filter),
@@ -124,5 +124,22 @@ class DashboardExportController extends Controller
         return response()->streamDownload(static function () use ($bytes): void {
             echo $bytes;
         }, $name, ['Content-Type' => ReportFormat::Pdf->mimeType()]);
+    }
+
+    /**
+     * The same scoped LGA coverage and boundary shapes the dashboard's map uses.
+     *
+     * @return array{rows: list<array<string, mixed>>, boundaries: list<array{code: string, name: string, geometry: mixed}>}
+     */
+    private function map(DashboardScope $scope, DashboardFilter $filter): array
+    {
+        return [
+            'rows' => $this->coverage->coverage($scope, GeoBoundary::LEVEL_LGA, $filter),
+            'boundaries' => array_values(GeoBoundary::query()
+                ->where('level', GeoBoundary::LEVEL_LGA)
+                ->get(['code', 'name', 'geometry'])
+                ->map(static fn (GeoBoundary $b): array => ['code' => $b->code, 'name' => $b->name, 'geometry' => $b->geometry])
+                ->all()),
+        ];
     }
 }

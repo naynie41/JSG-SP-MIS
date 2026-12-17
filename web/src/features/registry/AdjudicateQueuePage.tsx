@@ -1,209 +1,117 @@
-import { useCallback, useEffect, useMemo } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { useEffect } from 'react'
+import { ChevronLeft, ChevronRight, CircleCheck } from 'lucide-react'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Badge } from '@/components/Badge/Badge'
 import { statusVariant } from '@/components/Badge/statusVariant'
 import { Button } from '@/components/Button/Button'
-import { Card } from '@/components/Card/Card'
-import { Spinner } from '@/components/Spinner/Spinner'
+import { BlankPanel, LoadError, Loading, NoAccess, Panel } from '@/components/Console'
+import { DetailPage } from '@/features/console/Detail'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { MATCH_BAND_LABELS } from './constants'
 import { useImportBatch } from './hooks'
-import { MatchComparison } from './MatchComparison'
-import { MatchRevealPanel } from './MatchRevealPanel'
-import { MatchStrengthBand } from './MatchStrengthBand'
+import { DecisionBadge, MatchEvidence } from './MatchDecision'
+import { isFlagged, rowPerson } from './matches'
 import { ResolveRowControls } from './ResolveRowControls'
-import type { ImportRow } from './types'
-import layout from '@/features/shared/formLayout.module.css'
-import styles from './registry.module.css'
-
-const isFlagged = (row: ImportRow) => row.match.band !== 'none'
-const rowName = (r: ImportRow) =>
-  [r.preview.first_name, r.preview.last_name].filter(Boolean).join(' ') || `Row ${r.row_number}`
+import styles from '@/features/console/console.module.css'
 
 /**
- * The adjudication queue (FR-DUP-05/09).
- *
- * The import table is not the work — the flagged subset is, typically under a
- * tenth of the file. This route puts one flagged row on screen at a time with
- * the comparison front and centre, so the officer answering "is this the same
- * person?" is looking at evidence rather than hunting a table for warning
- * badges. The table remains the overview and the way back.
- *
- * Resolved rows stay reachable (the officer can revisit a decision) but the
- * queue opens on the first row still awaiting one.
+ * An upload's matches one at a time, opening on the first to decide (FR-DUP-05/09). The row
+ * is in the URL so it can be linked to. The arrow keys move; no key ever decides, because a
+ * decision is an audited statement about who someone is.
  */
 export function AdjudicateQueuePage() {
   const { id } = useParams<{ id: string }>()
   const { hasPermission } = useAuth()
   const canView = hasPermission('beneficiary.view')
-  const canResolve = hasPermission('beneficiary.create')
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
+  const { data: batch, isLoading, refetch } = useImportBatch(id, canView)
 
-  const { data: batch, isLoading } = useImportBatch(id, canView)
+  const flagged = (batch?.rows ?? []).filter(isFlagged)
+  const asked = flagged.findIndex((row) => row.row_number === Number(params.get('row')))
+  const index = asked >= 0 ? asked : Math.max(0, flagged.findIndex((row) => !row.resolution))
+  const row = flagged[index]
+  const previous = flagged[index - 1]?.row_number
+  const next = flagged[index + 1]?.row_number
 
-  const flagged = useMemo(() => (batch?.rows ?? []).filter(isFlagged), [batch?.rows])
+  const go = (rowNumber: number | undefined) => {
+    if (rowNumber !== undefined) setParams({ row: String(rowNumber) }, { replace: true })
+  }
 
-  // Position is in the URL so a specific row can be linked, shared and
-  // returned to — and so browser Back steps through the queue.
-  const requested = Number(params.get('row'))
-  const indexFromUrl = flagged.findIndex((r) => r.row_number === requested)
-  const firstUnresolved = flagged.findIndex((r) => !r.resolution)
-  const index = indexFromUrl >= 0 ? indexFromUrl : Math.max(0, firstUnresolved)
-  const current = flagged[index]
-
-  const go = useCallback(
-    (nextIndex: number) => {
-      const target = flagged[nextIndex]
-      if (!target) return
-      setParams({ row: String(target.row_number) }, { replace: true })
-    },
-    [flagged, setParams],
-  )
-
-  const goNextUnresolved = useCallback(() => {
-    const after = flagged.findIndex((r, i) => i > index && !r.resolution)
-    if (after >= 0) go(after)
-    else if (index < flagged.length - 1) go(index + 1)
-  }, [flagged, index, go])
-
-  // Arrow keys move through the queue. Decisions are deliberately NOT bound to
-  // bare letter keys: this writes an audited judgement about a citizen's
-  // identity, and a stray keystroke should never be able to record one.
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      const target = event.target as HTMLElement | null
-      if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test((event.target as HTMLElement | null)?.tagName ?? '')) return
       if (event.metaKey || event.ctrlKey || event.altKey) return
-      if (event.key === 'ArrowLeft') {
-        event.preventDefault()
-        go(index - 1)
-      } else if (event.key === 'ArrowRight') {
-        event.preventDefault()
-        go(index + 1)
-      }
+      const target = event.key === 'ArrowLeft' ? previous : event.key === 'ArrowRight' ? next : undefined
+      if (target === undefined) return
+      event.preventDefault()
+      setParams({ row: String(target) }, { replace: true })
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
-  }, [go, index])
+  }, [previous, next, setParams])
 
-  if (!canView) {
+  if (!canView) return <NoAccess>You do not have permission to view uploads</NoAccess>
+  if (isLoading) return <Loading label="Loading matches" />
+  if (!batch) return <LoadError what="this upload" onRetry={() => void refetch()} />
+
+  if (!row) {
     return (
-      <Card>
-        <p className={layout.forbidden}>You do not have permission to view imports.</p>
-      </Card>
+      <BlankPanel
+        icon={CircleCheck}
+        title="Nothing to decide"
+        action={
+          <Button variant="tertiary" onClick={() => navigate(`/imports/${batch.id}`)}>
+            Back to the upload
+          </Button>
+        }
+      />
     )
   }
 
-  if (isLoading || !batch) {
-    return (
-      <div className={styles.pageLoading}>
-        <Spinner size={24} label="Loading import" />
-      </div>
-    )
-  }
-
-  const resolvedCount = flagged.filter((r) => r.resolution).length
-
-  if (flagged.length === 0) {
-    return (
-      <Card>
-        <div className={styles.stack}>
-          <h1 className="t-h2">Nothing to adjudicate</h1>
-          <p className={styles.note}>
-            No row in <strong>{batch.original_filename}</strong> matched an existing record, so there is
-            no same-person decision to make.
-          </p>
-          <div>
-            <Button variant="secondary" onClick={() => navigate(`/imports/${batch.id}`)}>
-              Back to the import
-            </Button>
-          </div>
-        </div>
-      </Card>
-    )
-  }
+  const decided = flagged.filter(({ resolution }) => resolution).length
+  const nextToDecide = flagged.slice(index + 1).find(({ resolution }) => !resolution)?.row_number ?? next
 
   return (
-    <div className={styles.stack}>
-      <div className={layout.pageHead}>
-        <div className={layout.pageTitle}>
-          <span className="eyebrow">03 · Registry · Adjudicate</span>
-          <h1 className="t-h1">{current ? rowName(current) : 'Adjudicate'}</h1>
-          <Link to={`/imports/${batch.id}`} className={styles.note}>
-            ← {batch.original_filename}
-          </Link>
-        </div>
-        <div className={styles.rowActions}>
-          <span className={styles.queueProgress}>
-            {index + 1} of {flagged.length} · {resolvedCount} decided
-          </span>
-        </div>
-      </div>
-
-      {current && (
+    <DetailPage
+      title={rowPerson(row)}
+      back={{ label: batch.original_filename, to: `/imports/${batch.id}` }}
+      badges={
         <>
-          <Card>
-            <div className={styles.stack}>
-              <div className={styles.candidateMeta}>
-                <Badge variant={statusVariant(`match.${current.match.band}`)} dot mono>
-                  {MATCH_BAND_LABELS[current.match.band]}
-                </Badge>
-                <span className={styles.cellSub}>Row {current.row_number}</span>
-                {current.resolution && (
-                  <Badge variant={statusVariant(`resolution.${current.resolution}`)}>Decided</Badge>
-                )}
-              </div>
-
-              {current.match.candidates
-                .filter((c) => c.reveal)
-                .map((candidate, i) => (
-                  <div key={`cand-${i}`} className={styles.stack}>
-                    <MatchStrengthBand
-                      score={candidate.score}
-                      thresholds={batch.matching_thresholds}
-                      deterministic={candidate.stage === 'deterministic'}
-                    />
-                    <MatchComparison preview={current.preview} comparison={candidate.comparison ?? []} />
-                    <MatchRevealPanel
-                      reveal={candidate.reveal!}
-                      eyebrow={candidate.type === 'registry' ? 'Existing record' : 'Earlier row in this file'}
-                    />
-                  </div>
-                ))}
-            </div>
-          </Card>
-
-          <Card>
-            <ResolveRowControls
-              batchId={batch.id}
-              row={current}
-              canResolve={canResolve}
-              onResolved={goNextUnresolved}
-            />
-          </Card>
+          <Badge variant={statusVariant(`match.${row.match.band}`)}>{MATCH_BAND_LABELS[row.match.band]}</Badge>
+          {row.resolution && <DecisionBadge row={row} />}
         </>
-      )}
-
-      <nav className={styles.queueNav} aria-label="Adjudication queue">
-        <Button
-          variant="tertiary"
-          leftIcon={ChevronLeft}
-          disabled={index <= 0}
-          onClick={() => go(index - 1)}
-        >
-          Previous
-        </Button>
-        <Button
-          variant="tertiary"
-          rightIcon={ChevronRight}
-          disabled={index >= flagged.length - 1}
-          onClick={() => go(index + 1)}
-        >
-          Next
-        </Button>
-      </nav>
-    </div>
+      }
+      sub={`Row ${row.row_number}. ${index + 1} of ${flagged.length}, ${decided} decided`}
+      actions={
+        <>
+          <Button variant="tertiary" leftIcon={ChevronLeft} disabled={previous === undefined} onClick={() => go(previous)}>
+            Previous
+          </Button>
+          <Button variant="tertiary" rightIcon={ChevronRight} disabled={next === undefined} onClick={() => go(next)}>
+            Next
+          </Button>
+        </>
+      }
+    >
+      <div className={`${styles.grid} ${styles.top}`}>
+        <Panel title="Existing record">
+          <MatchEvidence row={row} thresholds={batch.matching_thresholds} />
+        </Panel>
+        <Panel title="Decision">
+          {batch.status === 'preview_ready' ? (
+            <ResolveRowControls
+              key={row.row_number}
+              batchId={batch.id}
+              row={row}
+              canResolve={hasPermission('beneficiary.create')}
+              onResolved={() => go(nextToDecide)}
+            />
+          ) : (
+            <p>This upload is closed</p>
+          )}
+        </Panel>
+      </div>
+    </DetailPage>
   )
 }

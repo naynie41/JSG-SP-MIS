@@ -54,22 +54,3 @@ export function columnPath(x: number, y: number, width: number, height: number, 
   const r = Math.min(radius, width / 2, height)
   return `M${x},${y + height} V${y + r} Q${x},${y} ${x + r},${y} H${x + width - r} Q${x + width},${y} ${x + width},${y + r} V${y + height} Z`
 }
-
-function polar(cx: number, cy: number, r: number, degrees: number): [number, number] {
-  const a = ((degrees - 90) * Math.PI) / 180
-  return [cx + r * Math.cos(a), cy + r * Math.sin(a)]
-}
-
-/** One ring segment between two angles (degrees, clockwise from 12 o'clock). */
-export function arcPath(cx: number, cy: number, outer: number, inner: number, start: number, end: number): string {
-  // A full ring cannot be drawn as one arc — its start and end points coincide.
-  if (end - start >= 359.99) {
-    return `${arcPath(cx, cy, outer, inner, start, start + 180)} ${arcPath(cx, cy, outer, inner, start + 180, start + 360 - 0.01)}`
-  }
-  const [x1, y1] = polar(cx, cy, outer, start)
-  const [x2, y2] = polar(cx, cy, outer, end)
-  const [x3, y3] = polar(cx, cy, inner, end)
-  const [x4, y4] = polar(cx, cy, inner, start)
-  const large = end - start > 180 ? 1 : 0
-  return `M${x1},${y1} A${outer},${outer} 0 ${large} 1 ${x2},${y2} L${x3},${y3} A${inner},${inner} 0 ${large} 0 ${x4},${y4} Z`
-}

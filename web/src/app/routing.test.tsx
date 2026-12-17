@@ -1,6 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import type { Mock } from 'vitest'
+import { useLocation } from 'react-router-dom'
 import { App } from '@/app/App'
 import { authApi } from '@/lib/api/authApi'
 import { tokenStore } from '@/lib/api/tokenStore'
@@ -81,6 +82,12 @@ vi.mock('@/features/notifications/api', () => ({
 
 const me = authApi.me as Mock
 
+/** The address the router settled on. */
+function Where() {
+  const { pathname, search } = useLocation()
+  return <output data-testid="where">{pathname + search}</output>
+}
+
 describe('protected routing', () => {
   /**
    * Warm the lazily-imported landing routes before asserting on any of them.
@@ -100,8 +107,8 @@ describe('protected routing', () => {
       import('@/features/admin/AdminOverviewPage'),
       import('@/features/mda/MdaLayout'),
       import('@/features/mda/MdaOverviewPage'),
-      import('@/features/dashboard/DashboardPage'),
-      import('@/features/dashboard/MdaDashboardPage'),
+      import('@/features/oversight/OversightLayout'),
+      import('@/features/oversight/OversightOverviewPage'),
     ])
   })
 
@@ -141,17 +148,17 @@ describe('protected routing', () => {
 
   it('restores a session from a stored token and shows the protected page', async () => {
     tokenStore.set('tok-abc')
-    // SP Coordination lands on the generic account/dashboard view. (MDA roles now
-    // redirect to their own workspace — covered separately below.)
-    me.mockResolvedValue(makeUser({ role: { key: 'sp_coordination', name: 'SP Coordination' } }))
+    me.mockResolvedValue(
+      makeUser({ role: { key: 'sp_coordination', name: 'SP Coordination' }, permissions: ['dashboard.view'] }),
+    )
 
     renderWithProviders(<App />, '/')
 
-    expect(await screen.findByText('Your access')).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Overview' })).toBeInTheDocument()
     expect(me).toHaveBeenCalled()
   })
 
-  it('sends an MDA role to its own six-module workspace, not the generic rail', async () => {
+  it('sends an MDA role to its own six-module workspace', async () => {
     tokenStore.set('tok-abc')
     me.mockResolvedValue(
       makeUser({
@@ -162,29 +169,24 @@ describe('protected routing', () => {
 
     renderWithProviders(<App />, '/')
 
-    // The rail is the MDA workspace, and the generic hub links are gone.
-    await expectRail(['Beneficiaries', 'Overview'], ['Registry', 'Coordination'])
+    // Duplicates is the MDA's own page, and is hidden without its permission.
+    await expectRail(['Beneficiaries', 'Overview'], ['Duplicates', 'Agencies'])
   })
 
-  it('shows one clean link per functional area, gated by permission', async () => {
+  it('sends SP Coordination to the oversight console, gated by permission', async () => {
     tokenStore.set('tok-abc')
-    // SP Coordination works across registry, programmes and coordination via the
-    // generic hub rail.
     me.mockResolvedValue(
       makeUser({
         role: { key: 'sp_coordination', name: 'SP Coordination' },
-        permissions: ['beneficiary.view', 'programme.view', 'referral.view'],
+        permissions: ['dashboard.view', 'beneficiary.view', 'programme.view'],
       }),
     )
 
     renderWithProviders(<App />, '/')
 
-    // Each area collapses to a single top-level link (children live on the hub page),
-    // the former child links are no longer in the rail, and Administration — not
-    // relevant to MDA staff — is absent.
     await expectRail(
-      ['Programmes', 'Registry', 'Coordination'],
-      ['Beneficiaries', 'Record benefit', 'Users'],
+      ['Overview', 'Programmes', 'Beneficiaries', 'Agencies', 'Map'],
+      ['Service delivery', 'Reports', 'Users & access'],
     )
   })
 
@@ -199,13 +201,59 @@ describe('protected routing', () => {
 
     renderWithProviders(<App />, '/')
 
-    // The System Administrator lands on the console (not the MDA operator view), the
-    // rail IS the console's sections, and the generic operator rail is replaced rather
-    // than merged.
+    // The rail is the console's sections, and nothing from another role's.
     await expectRail(
       ['Users & access', 'Organizations', 'Matching rules'],
-      ['Dashboard', 'Coverage map', 'Audit & Security'],
+      ['Beneficiaries', 'Map', 'Audit & Security'],
     )
+  })
+
+  /*
+   * Addresses from before each role had its own console. They are in emails already sent, so
+   * each must open the same list in the reader's console, and never a missing page.
+   */
+  describe('old addresses', () => {
+    const ROLES = {
+      mda_admin: 'mda_admin',
+      coordination: 'sp_coordination',
+      admin: 'system_administrator',
+      executive: 'executive',
+      partner: 'development_partner',
+    }
+
+    it.each([
+      ['/registry', ROLES.mda_admin, '/mda/beneficiaries'],
+      ['/imports', ROLES.mda_admin, '/mda/beneficiaries?tab=imports'],
+      ['/imports', ROLES.coordination, '/oversight/beneficiaries?tab=imports'],
+      ['/duplicate-search', ROLES.mda_admin, '/mda/duplicate-resolution?tab=check'],
+      ['/duplicate-search', ROLES.coordination, '/oversight/beneficiaries?tab=check'],
+      ['/programmes/list', ROLES.admin, '/admin/catalog'],
+      ['/grievances', ROLES.coordination, '/oversight/service-delivery?tab=grievances'],
+      ['/benefits/record', ROLES.mda_admin, '/mda/service-delivery?new=1'],
+      ['/gis', ROLES.coordination, '/oversight/map'],
+      ['/gis', ROLES.executive, '/executive/coverage'],
+      ['/programmes/p-1', ROLES.executive, '/executive/programmes/p-1'],
+      ['/programmes/p-1', ROLES.partner, '/partner/programmes/p-1'],
+      ['/grants', ROLES.admin, '/admin/access?tab=grants'],
+      // The administrator's console only: anyone else goes to their own first page.
+      ['/grants', ROLES.coordination, '/oversight'],
+      // No such list in the briefing, so the first page rather than a missing one.
+      ['/referrals', ROLES.executive, '/executive'],
+      ['/mda/settings?tab=notifications', ROLES.mda_admin, '/settings?tab=notifications'],
+      ['/settings/notifications', ROLES.executive, '/settings?tab=notifications'],
+    ])('%s opens for %s at %s', async (from, role, to) => {
+      tokenStore.set('tok-abc')
+      me.mockResolvedValue(makeUser({ role: { key: role, name: role } }))
+      renderWithProviders(
+        <>
+          <App />
+          <Where />
+        </>,
+        from,
+      )
+
+      await waitFor(() => expect(screen.getByTestId('where').textContent).toBe(to))
+    })
   })
 
   /*
@@ -245,12 +293,13 @@ describe('protected routing', () => {
         makeUser({
           role: { key: 'sp_coordination', name: 'SP Coordination' },
           must_change_password: false,
+          permissions: ['dashboard.view'],
         }),
       )
 
       renderWithProviders(<App />, '/')
 
-      expect(await screen.findByText('Your access')).toBeInTheDocument()
+      expect(await screen.findByRole('link', { name: 'Overview' })).toBeInTheDocument()
       expect(screen.queryByText('Choose a new password')).not.toBeInTheDocument()
     })
   })

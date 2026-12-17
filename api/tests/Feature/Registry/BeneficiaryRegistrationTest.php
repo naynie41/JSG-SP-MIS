@@ -104,6 +104,17 @@ class BeneficiaryRegistrationTest extends TestCase
             ->assertJsonPath('meta.pagination.total', 1);
     }
 
+    public function test_list_can_be_filtered_by_gender(): void
+    {
+        Beneficiary::factory()->count(2)->create(['owner_mda_id' => $this->mdaA->id, 'gender' => 'female']);
+        Beneficiary::factory()->create(['owner_mda_id' => $this->mdaA->id, 'gender' => 'male']);
+
+        $this->withToken($this->tokenFor('officerA'))
+            ->getJson('/api/v1/beneficiaries?filter[gender]=female')
+            ->assertOk()
+            ->assertJsonPath('meta.pagination.total', 2);
+    }
+
     public function test_show_returns_owned_record_and_404s_out_of_scope(): void
     {
         $benA = Beneficiary::factory()->create(['owner_mda_id' => $this->mdaA->id]);

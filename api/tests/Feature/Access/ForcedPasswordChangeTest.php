@@ -37,6 +37,7 @@ class ForcedPasswordChangeTest extends TestCase
     {
         parent::setUp();
 
+        config(['security.default_password' => 'Start123']);
         $this->seed(RolesAndPermissionsSeeder::class);
         // No breached-password network calls in tests.
         Http::fake(['*' => Http::response('', 200)]);
@@ -58,7 +59,7 @@ class ForcedPasswordChangeTest extends TestCase
 
     // ---------------------------------------------------------------- the reset
 
-    public function test_force_reset_returns_a_working_temporary_password(): void
+    public function test_force_reset_puts_the_account_on_the_default_password(): void
     {
         $response = $this->withToken($this->token($this->admin))
             ->postJson("/api/v1/users/{$this->officer->id}/force-password-reset")
@@ -66,8 +67,7 @@ class ForcedPasswordChangeTest extends TestCase
 
         $temporary = $response->json('data.temporary_password');
 
-        $this->assertIsString($temporary);
-        $this->assertGreaterThanOrEqual(12, strlen($temporary));
+        $this->assertSame('Start123', $temporary);
 
         // It must actually be the account's password now — the old bug was that
         // nothing changed, so the user kept signing in with the forgotten one.
@@ -221,8 +221,8 @@ class ForcedPasswordChangeTest extends TestCase
             ->postJson('/api/v1/users', [
                 'name' => 'New Officer',
                 'email' => 'new.officer@example.test',
+                // A password sent by an older client is ignored.
                 'password' => 'Sup3rStr0ng!Pass',
-                'password_confirmation' => 'Sup3rStr0ng!Pass',
                 'mda_id' => $this->mda->id,
                 'role_id' => $roleId,
             ])->assertCreated();
@@ -231,6 +231,87 @@ class ForcedPasswordChangeTest extends TestCase
 
         $this->assertTrue((bool) $created->must_change_password);
         $this->assertTrue($response->json('data.must_change_password'));
+        $this->assertSame('Start123', $response->json('data.temporary_password'));
+
+        // It signs them in, and they can do nothing but change it.
+        $this->app['auth']->forgetGuards();
+        $token = $this->postJson('/api/v1/auth/login', ['email' => $created->email, 'password' => 'Start123'])
+            ->assertOk()->json('data.token');
+        $this->withToken($token)->getJson('/api/v1/users')
+            ->assertForbidden()->assertJsonPath('error.code', 'PASSWORD_CHANGE_REQUIRED');
+    }
+
+    public function test_an_unused_default_password_stops_working_until_the_next_reset(): void
+    {
+        config(['security.default_password_days' => 3]);
+        $reset = fn () => $this->withToken($this->token($this->admin))
+            ->postJson("/api/v1/users/{$this->officer->id}/force-password-reset")->assertOk();
+        $login = function (string $password) {
+            $this->app['auth']->forgetGuards();
+
+            return $this->withoutToken()->postJson('/api/v1/auth/login', ['email' => $this->officer->email, 'password' => $password]);
+        };
+
+        $this->assertNotNull($reset()->json('data.temporary_password_expires_at'));
+
+        $this->travel(71)->hours();
+        $login('Start123')->assertOk();
+
+        $this->travel(2)->hours();
+        $login('Start123')->assertForbidden()->assertJsonPath('error.code', 'DEFAULT_PASSWORD_EXPIRED');
+        // A wrong guess learns nothing about the account.
+        $login('wrong-password')->assertUnauthorized()->assertJsonPath('error.code', 'INVALID_CREDENTIALS');
+
+        $this->app['auth']->forgetGuards();
+        $reset();
+        $login('Start123')->assertOk();
+    }
+
+    public function test_a_password_the_user_chose_never_expires(): void
+    {
+        $this->officer->forceFill([
+            'must_change_password' => true,
+            'default_password_expires_at' => now()->addDay(),
+        ])->save();
+        $this->withToken($this->token($this->officer))->postJson('/api/v1/auth/password', [
+            'current_password' => 'password',
+            'password' => 'Ch0sen!ByTheUser1',
+            'password_confirmation' => 'Ch0sen!ByTheUser1',
+        ])->assertOk();
+
+        $this->travel(30)->days();
+        $this->app['auth']->forgetGuards();
+        $this->withoutToken()->postJson('/api/v1/auth/login', [
+            'email' => $this->officer->email, 'password' => 'Ch0sen!ByTheUser1',
+        ])->assertOk();
+    }
+
+    public function test_the_default_password_cannot_be_kept_as_ones_own(): void
+    {
+        $this->officer->forceFill(['password' => 'Start123', 'must_change_password' => true])->save();
+
+        $this->withToken($this->token($this->officer))->postJson('/api/v1/auth/password', [
+            'current_password' => 'Start123',
+            'password' => 'Start123',
+            'password_confirmation' => 'Start123',
+        ])->assertStatus(422);
+
+        $this->assertTrue((bool) $this->officer->fresh()->must_change_password);
+    }
+
+    public function test_a_missing_or_long_default_stops_the_reset_and_leaves_the_account_alone(): void
+    {
+        $before = $this->officer->password;
+
+        foreach ([null, '', 'NineChars'] as $bad) {
+            config(['security.default_password' => $bad]);
+            $this->withToken($this->token($this->admin))
+                ->postJson("/api/v1/users/{$this->officer->id}/force-password-reset")
+                ->assertStatus(503);
+        }
+
+        $this->assertSame($before, $this->officer->fresh()->password);
+        $this->assertFalse((bool) $this->officer->fresh()->must_change_password);
     }
 
     public function test_create_admin_command_does_not_flag_the_operator(): void

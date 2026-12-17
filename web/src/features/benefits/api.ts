@@ -60,6 +60,7 @@ export const flagApi = {
       method: 'GET',
       url: '/benefit-flags',
       params: {
+        per_page: 100,
         'filter[status]': params.status || undefined,
         'filter[beneficiary_id]': params.beneficiary_id || undefined,
       },

@@ -1,9 +1,6 @@
-import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
-  ArrowRight,
   Building2,
-  Check,
   FileUp,
   HandCoins,
   History,
@@ -13,115 +10,28 @@ import {
   UserPlus,
   Users,
 } from 'lucide-react'
-import type { LucideIcon } from 'lucide-react'
 import { Button } from '@/components/Button/Button'
 import { LoadError, Loading, Panel } from '@/components/Console'
 import { Icon } from '@/components/Icon/Icon'
 import { Menu } from '@/components/Menu/Menu'
 import { useDashboard } from '@/features/dashboard/hooks'
-import type { DashboardMetrics } from '@/features/dashboard/types'
-import { JIGAWA_LGAS, JIGAWA_VIEWBOX } from '@/features/public/jigawaLgas'
-import { countText } from '@/features/reports/counts'
 import { formatDateTime, formatDay } from '@/lib/utils/datetime'
 import { auditAction } from './auditActions'
-import { COLOR, Split } from './charts'
-import { GrowthPanel, ValuePanel } from './figures'
+import { COLOR, Split } from '@/features/console/charts'
+import { GrowthPanel, ValuePanel } from '@/features/console/figures'
 import { useAdminSummary } from './hooks'
-import { byLga, classLabel, classOf, lgaClasses } from './lgaScale'
+import { Attention, Clear, Hero } from '@/features/console/Overview'
+import type { AttentionItem } from '@/features/console/Overview'
 import type { AdminKpis, AdminRegistrySnapshot } from './types'
-import styles from './console.module.css'
+import styles from '@/features/console/console.module.css'
 
 const num = (value: number | null | undefined) => (value ?? 0).toLocaleString()
 
-function Clear({ icon, children }: { icon: LucideIcon; children: string }) {
-  return (
-    <p className={styles.clear}>
-      <span aria-hidden="true">
-        <Icon icon={icon} size={20} />
-      </span>
-      {children}
-    </p>
-  )
-}
-
-/* ---------------------------------------------------------------------- hero */
-
-const HERO_RAMP = ['var(--ramp-dark-1)', 'var(--ramp-dark-2)', 'var(--ramp-dark-3)', 'var(--ramp-dark-4)']
-
-function HeroMap({ counts, minimum }: { counts: Record<string, number>; minimum: number | null }) {
-  const [shown, setShown] = useState<string | null>(null)
-  const figures = byLga(counts)
-  const classes = lgaClasses([...figures.values()], HERO_RAMP)
-
-  return (
-    <div className={styles.heroMap}>
-      <svg viewBox={JIGAWA_VIEWBOX} role="group" aria-label="Beneficiaries by LGA">
-        {JIGAWA_LGAS.map((lga) => {
-          const value = figures.get(lga.name) ?? 0
-          return (
-            <path
-              key={lga.name}
-              d={lga.d}
-              role="img"
-              tabIndex={0}
-              aria-label={`${lga.name}, ${countText(value, minimum)}`}
-              style={{ fill: classOf(value, classes).color }}
-              onPointerEnter={() => setShown(lga.name)}
-              onPointerLeave={() => setShown(null)}
-              onFocus={() => setShown(lga.name)}
-              onBlur={() => setShown(null)}
-            />
-          )
-        })}
-      </svg>
-      <div className={styles.legend}>
-        {classes.map((entry, index) => (
-          <span key={entry.from}>
-            <i style={{ background: entry.color }} aria-hidden="true" />
-            {classLabel(entry, index === 0, num, true)}
-          </span>
-        ))}
-        <output aria-hidden="true">{shown ? `${shown} ${countText(figures.get(shown) ?? 0, minimum)}` : 'Beneficiaries by LGA'}</output>
-      </div>
-    </div>
-  )
-}
-
-function Hero({ metrics, minimum }: { metrics: DashboardMetrics; minimum: number | null }) {
-  const figures = [
-    { label: 'Households', value: metrics.registry.households?.total },
-    { label: 'Active programmes', value: metrics.programmes.active },
-    { label: 'Active activities', value: metrics.programmes.activities_active },
-    { label: 'Benefits delivered', value: metrics.benefits.disbursed.benefit_count },
-  ]
-
-  return (
-    <section className={styles.hero} aria-labelledby="overview-total">
-      <div className={styles.lead}>
-        <h2 id="overview-total">Total beneficiaries</h2>
-        <p className={styles.big}>{num(metrics.registry.beneficiaries.total)}</p>
-        <Link to="/admin/reports" className={styles.heroLink}>
-          Full report <Icon icon={ArrowRight} size={16} />
-        </Link>
-        <dl className={styles.figures}>
-          {figures.map((figure) => (
-            <div key={figure.label}>
-              <dt>{figure.label}</dt>
-              <dd>{num(figure.value)}</dd>
-            </div>
-          ))}
-        </dl>
-      </div>
-      <HeroMap counts={metrics.registry.beneficiaries.by_lga} minimum={minimum} />
-    </section>
-  )
-}
-
 /* -------------------------------------------------------------------- panels */
 
-function Attention({ kpis, registry }: { kpis: AdminKpis; registry: AdminRegistrySnapshot }) {
+function attentionItems(kpis: AdminKpis, registry: AdminRegistrySnapshot): AttentionItem[] {
   const inactiveMdas = kpis.mdas_registered - kpis.mdas_active
-  const items = [
+  return [
     {
       count: registry.imports_failed,
       label: registry.imports_failed === 1 ? 'Failed import' : 'Failed imports',
@@ -155,27 +65,7 @@ function Attention({ kpis, registry }: { kpis: AdminKpis; registry: AdminRegistr
       action: 'View',
       to: '/admin/organization',
     },
-  ].filter((item) => item.count > 0)
-
-  return (
-    <Panel title="Needs attention">
-      {items.length === 0 ? (
-        <Clear icon={Check}>Nothing needs attention</Clear>
-      ) : (
-        <ul className={styles.rows}>
-          {items.map((item) => (
-            <li key={item.label} className={styles.attention} data-tone={item.tone}>
-              <strong>{num(item.count)}</strong>
-              <span>{item.label}</span>
-              <Link to={item.to} className={styles.pill} aria-label={`${item.action}: ${item.label}`}>
-                {item.action}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Panel>
-  )
+  ]
 }
 
 function Accounts({ kpis }: { kpis: AdminKpis }) {
@@ -316,13 +206,18 @@ export function AdminOverviewPage() {
       </div>
 
       {metrics ? (
-        <Hero metrics={metrics} minimum={dashboard.data?.min_cell_size ?? null} />
+        <Hero
+          title="Total beneficiaries"
+          reportTo="/admin/reports"
+          metrics={metrics}
+          minimum={dashboard.data?.min_cell_size ?? null}
+        />
       ) : (
         <LoadError what="the registry figures" onRetry={() => void dashboard.refetch()} />
       )}
 
       <div className={`${styles.grid} ${styles.below}`}>
-        <Attention kpis={kpis} registry={registry} />
+        <Attention items={attentionItems(kpis, registry)} />
         <Accounts kpis={kpis} />
         {metrics && (
           <>

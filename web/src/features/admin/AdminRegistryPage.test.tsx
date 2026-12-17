@@ -122,7 +122,7 @@ describe('Admin console: Registry (read-only oversight)', () => {
     expect(screen.getByText('New in 30 days')).toBeInTheDocument()
 
     const sources = screen.getByRole('region', { name: 'Where records came from' })
-    expect(sources).toHaveTextContent('14,402 Excel upload')
+    expect(sources).toHaveTextContent('14,402 Excel file')
     expect(sources).toHaveTextContent('1,000 Typed in')
   })
 

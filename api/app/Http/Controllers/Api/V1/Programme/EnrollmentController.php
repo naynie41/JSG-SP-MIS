@@ -20,6 +20,7 @@ use App\Http\Requests\Programme\StoreEnrollmentRequest;
 use App\Http\Requests\Programme\UpdateEnrollmentRequest;
 use App\Http\Resources\EnrollmentResource;
 use App\Support\ApiResponse;
+use App\Support\NameLookup;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -44,6 +45,7 @@ class EnrollmentController extends Controller
         $flagged = $request->input('filter.eligibility_flagged');
 
         $page = Enrollment::query()
+            ->with(NameLookup::across(['beneficiary', 'household', 'household.head']))
             ->when(is_string($programmeId) && $programmeId !== '', fn ($q) => $q->where('programme_id', $programmeId))
             ->when(is_string($status) && $status !== '', fn ($q) => $q->where('status', $status))
             ->when(is_string($beneficiaryId) && $beneficiaryId !== '', fn ($q) => $q->where('beneficiary_id', $beneficiaryId))

@@ -58,7 +58,7 @@ describe('UserFormModal — MDA is chosen per role', () => {
         status: 'active',
       })),
     )
-    createUser.mockResolvedValue({})
+    createUser.mockResolvedValue({ name: 'New Person', temporary_password: 'Welcome1' })
   })
 
   it('hides the MDA field until an MDA-scoped role is chosen', async () => {
@@ -112,8 +112,6 @@ describe('UserFormModal — MDA is chosen per role', () => {
     await screen.findByRole('option', { name: 'MDA Admin' })
     await userEvent.type(screen.getByLabelText(/Full name/i), 'New Person')
     await userEvent.type(screen.getByLabelText(/Email/i), 'new.person@example.test')
-    await userEvent.type(screen.getByLabelText(/Temporary password/i), 'Sup3rStr0ng!Pass')
-    await userEvent.type(screen.getByLabelText(/Confirm password/i), 'Sup3rStr0ng!Pass')
     await userEvent.selectOptions(screen.getByLabelText(/Role/i), MDA_ADMIN.id)
 
     await userEvent.click(screen.getByRole('button', { name: /Create user/i }))
@@ -130,8 +128,6 @@ describe('UserFormModal — MDA is chosen per role', () => {
     await screen.findByRole('option', { name: 'MDA Admin' })
     await userEvent.type(screen.getByLabelText(/Full name/i), 'New Person')
     await userEvent.type(screen.getByLabelText(/Email/i), 'new.person@example.test')
-    await userEvent.type(screen.getByLabelText(/Temporary password/i), 'Sup3rStr0ng!Pass')
-    await userEvent.type(screen.getByLabelText(/Confirm password/i), 'Sup3rStr0ng!Pass')
     await userEvent.selectOptions(screen.getByLabelText(/Role/i), MDA_ADMIN.id)
     await userEvent.selectOptions(await screen.findByLabelText(/^MDA/i), 'mda-0')
 
@@ -152,8 +148,6 @@ describe('UserFormModal — MDA is chosen per role', () => {
     await screen.findByRole('option', { name: 'MDA Admin' })
     await userEvent.type(screen.getByLabelText(/Full name/i), 'New Person')
     await userEvent.type(screen.getByLabelText(/Email/i), 'new.person@example.test')
-    await userEvent.type(screen.getByLabelText(/Temporary password/i), 'Sup3rStr0ng!Pass')
-    await userEvent.type(screen.getByLabelText(/Confirm password/i), 'Sup3rStr0ng!Pass')
 
     await userEvent.selectOptions(screen.getByLabelText(/Role/i), MDA_ADMIN.id)
     await userEvent.selectOptions(await screen.findByLabelText(/^MDA/i), 'mda-0')

@@ -268,6 +268,7 @@ final class AdHocDatasetRegistry
          * State-wide-but-not-governance (Executive, SP Coordination) is deliberately NOT
          * admitted by that exception — the invariant that oversight sees programme data
          * but not the platform's own administrative records is unchanged.
+         * SP Coordination and M&E read the fixed DuplicateReviewReport instead.
          */
         'duplicates' => [
             'label' => 'Duplicate review',

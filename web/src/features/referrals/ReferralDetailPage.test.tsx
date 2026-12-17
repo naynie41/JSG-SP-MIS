@@ -76,7 +76,7 @@ describe('ReferralDetailPage (receiving-MDA lifecycle)', () => {
     await waitFor(() => expect(act).toHaveBeenCalledWith('r-1', 'accept', {}))
   })
 
-  it('requires a reason to reject and passes it through', async () => {
+  it('requires a reason to decline and passes it through', async () => {
     get.mockResolvedValue(referral)
     act.mockResolvedValue({ ...referral, status: 'rejected', reason: 'Out of catchment' })
     const user = userEvent.setup()
@@ -84,18 +84,18 @@ describe('ReferralDetailPage (receiving-MDA lifecycle)', () => {
     renderDetail(<ReferralDetailPage />)
     await screen.findByRole('heading', { name: 'Cash transfer' })
 
-    // Open the reject dialog (action button) then submit with no reason → blocked.
-    await user.click(screen.getByRole('button', { name: /^Reject$/ }))
-    await screen.findByRole('dialog', { name: 'Reject referral' })
-    let rejectButtons = screen.getAllByRole('button', { name: 'Reject' })
-    await user.click(rejectButtons[rejectButtons.length - 1]!)
-    expect(await screen.findByText(/Reason is required/i)).toBeInTheDocument()
+    // Open the dialog (action button) then submit with no reason → blocked.
+    await user.click(screen.getByRole('button', { name: 'Decline' }))
+    await screen.findByRole('dialog', { name: 'Decline this referral?' })
+    let buttons = screen.getAllByRole('button', { name: 'Decline' })
+    await user.click(buttons[buttons.length - 1]!)
+    expect(await screen.findByText('Write something first')).toBeInTheDocument()
     expect(act).not.toHaveBeenCalled()
 
     // Provide a reason → the transition is sent with it.
     fireEvent.change(screen.getByLabelText(/Reason/i), { target: { value: 'Out of catchment' } })
-    rejectButtons = screen.getAllByRole('button', { name: 'Reject' })
-    await user.click(rejectButtons[rejectButtons.length - 1]!)
+    buttons = screen.getAllByRole('button', { name: 'Decline' })
+    await user.click(buttons[buttons.length - 1]!)
     await waitFor(() => expect(act).toHaveBeenCalledWith('r-1', 'reject', { reason: 'Out of catchment' }))
   })
 })

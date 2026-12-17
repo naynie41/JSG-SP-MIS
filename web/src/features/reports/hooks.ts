@@ -54,7 +54,7 @@ export function useExportReport() {
       reportsApi.exportAdHoc(definition, format),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: RUNS_KEY })
-      toast.success('Export queued', 'It appears under Recent exports as soon as it is ready.')
+      toast.success('Export queued', 'Find it under Exports')
     },
     onError: (error) => toast.error('Could not start the export', message(error, 'Please try again.')),
   })
@@ -70,7 +70,7 @@ export function useGenerateReport() {
       reportsApi.generate(reportKey, format),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: RUNS_KEY })
-      toast.success('Report queued', 'It appears under Recent exports as soon as it is ready.')
+      toast.success('Report queued', 'Find it under Exports')
     },
     onError: (error) => toast.error('Could not generate the report', message(error, 'Please try again.')),
   })
@@ -156,7 +156,7 @@ export function useExportSegment() {
       summary ? reportsApi.exportSegment(definition, format, { summary: true }) : reportsApi.exportSegment(definition, format),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: RUNS_KEY })
-      toast.success('Export queued', 'It appears under Recent exports as soon as it is ready.')
+      toast.success('Export queued', 'Find it under Exports')
     },
     onError: (error) => toast.error('Could not start the export', message(error, 'Please try again.')),
   })
@@ -171,7 +171,7 @@ export function useRegisterProfile() {
     mutationFn: () => reportsApi.registerProfile(),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: RUNS_KEY })
-      toast.success('Report queued', 'The PDF appears under Recent exports as soon as it is ready.')
+      toast.success('Report queued', 'Find it under Exports')
     },
     onError: (error) => toast.error('Could not start the report', message(error, 'Please try again.')),
   })
@@ -186,7 +186,7 @@ export function useMonthlyProjectReport() {
     mutationFn: (period?: { year: number; month: number }) => reportsApi.monthlyProject(period),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: RUNS_KEY })
-      toast.success('Report queued', 'The PDF appears under Recent exports as soon as it is ready.')
+      toast.success('Report queued', 'Find it under Exports')
     },
     onError: (error) => toast.error('Could not start the report', message(error, 'Please try again.')),
   })
@@ -214,7 +214,7 @@ export function useExportDuplicateReview() {
       reportsApi.exportDuplicateReview(filter, format),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: RUNS_KEY })
-      toast.success('Export queued', 'It appears under Recent exports as soon as it is ready.')
+      toast.success('Export queued', 'Find it under Exports')
     },
     onError: (error) => toast.error('Could not start the export', message(error, 'Please try again.')),
   })

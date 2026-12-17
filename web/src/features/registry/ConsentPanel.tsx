@@ -1,77 +1,47 @@
 import { useState } from 'react'
-import { ShieldCheck, ShieldOff, ShieldQuestion } from 'lucide-react'
 import { Badge } from '@/components/Badge/Badge'
+import type { BadgeVariant } from '@/components/Badge/Badge'
 import { Button } from '@/components/Button/Button'
-import { Card } from '@/components/Card/Card'
-import { Icon } from '@/components/Icon/Icon'
-import { Modal } from '@/components/Modal/Modal'
-import { TextField } from '@/components/Field/TextField'
+import { Panel } from '@/components/Console'
 import { TextareaField } from '@/components/Field/TextareaField'
-import { ApiError } from '@/types/api'
+import { TextField } from '@/components/Field/TextField'
+import { Modal } from '@/components/Modal/Modal'
 import { useAuth } from '@/lib/auth/AuthProvider'
+import { formatDateTime } from '@/lib/utils/datetime'
+import { ApiError } from '@/types/api'
 import { useRecordConsent } from './hooks'
 import type { Beneficiary, ConsentStatus } from './types'
 import layout from '@/features/shared/formLayout.module.css'
-import styles from './registry.module.css'
+import styles from '@/features/console/console.module.css'
 
-const when = (iso: string | null): string => {
-  if (!iso) return '—'
-  const d = new Date(iso)
-  return Number.isNaN(d.getTime())
-    ? '—'
-    : d.toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
-}
-
-const PRESENTATION: Record<ConsentStatus, { label: string; variant: 'success' | 'warning' | 'neutral'; icon: typeof ShieldCheck; note: string }> = {
+/** "Not recorded" is its own answer: nobody has asked, which is not a refusal and never counts as a yes. */
+const CONSENT: Record<ConsentStatus, { label: string; variant: BadgeVariant; note: string }> = {
   granted: {
-    label: 'Granted',
+    label: 'Given',
     variant: 'success',
-    icon: ShieldCheck,
-    note: 'This person has consented to their record being shared with another MDA that has been granted access.',
+    note: 'This record can be shared with an agency you have accepted',
   },
-  withdrawn: {
-    label: 'Withdrawn',
-    variant: 'warning',
-    icon: ShieldOff,
-    note: 'Consent has been withdrawn. Any cross-MDA grant on this record is suspended for as long as it stays withdrawn.',
-  },
-  // Deliberately not "No" — an absent decision is not a refusal, and the distinction
-  // matters to whoever has to justify the record's handling.
-  unknown: {
-    label: 'Not recorded',
-    variant: 'neutral',
-    icon: ShieldQuestion,
-    note: 'No consent decision has been recorded. Consent is never assumed: while the sharing gate is on, this behaves the same as withdrawn.',
-  },
+  withdrawn: { label: 'Withdrawn', variant: 'warning', note: 'Other agencies cannot open this record' },
+  unknown: { label: 'Not recorded', variant: 'neutral', note: 'Other agencies cannot open this record until consent is given' },
 }
 
 /**
- * Cross-MDA data-sharing consent for one beneficiary (NFR-PRV-01, FR-DSH-01).
- *
- * The server already captured, enforced and audited consent — the two gates
- * (`DataSharingGuard` for sharing, `ConsentGate` for processing) read it on every
- * cross-MDA read and every new intervention. What was missing was any way to SEE or SET
- * it, so a gate could refuse an operation with no in-product way to resolve the refusal.
- *
- * **Owning agency only.** Consent belongs to the data controller — the MDA that owns the
- * record (FR-OWN-02 semantics). Everyone else sees the status read-only, because
- * whether they may act on this record depends on it.
- *
- * The lawful basis is captured with the decision and lands in the audit trail; it is
- * what an NDPA/NDPR review actually asks for.
+ * Whether this person agreed to their record being shared (NFR-PRV-01). The owner records it,
+ * with how it was obtained, because that is what a privacy review asks for; everyone else can
+ * read it, because it decides what they may do.
  */
 export function ConsentPanel({ beneficiary }: { beneficiary: Beneficiary }) {
   const { user } = useAuth()
   const record = useRecordConsent()
-
   const [target, setTarget] = useState<'granted' | 'withdrawn' | null>(null)
   const [basis, setBasis] = useState('')
   const [note, setNote] = useState('')
   const [error, setError] = useState<string | null>(null)
 
-  const status = beneficiary.sharing_consent ?? 'unknown'
-  const presentation = PRESENTATION[status] ?? PRESENTATION.unknown
+  const { label, variant, note: meaning } = CONSENT[beneficiary.sharing_consent ?? 'unknown'] ?? CONSENT.unknown
+  const given = beneficiary.sharing_consent === 'granted'
   const isOwner = user?.mda?.id != null && user.mda.id === beneficiary.owner_mda_id
+  const giving = target === 'granted'
 
   function open(next: 'granted' | 'withdrawn') {
     setError(null)
@@ -82,112 +52,70 @@ export function ConsentPanel({ beneficiary }: { beneficiary: Beneficiary }) {
 
   async function submit() {
     if (!target) return
+    // Withdrawing never needs a reason.
+    if (giving && basis.trim() === '') return setError('Say how consent was given')
     setError(null)
-    // A grant needs a recorded basis; a withdrawal never does — a person withdrawing
-    // consent does not have to justify it.
-    if (target === 'granted' && basis.trim() === '') {
-      setError('Record how consent was obtained.')
-      return
-    }
     try {
       await record.mutateAsync({
         id: beneficiary.id,
-        input: {
-          status: target,
-          basis: basis.trim() || undefined,
-          note: note.trim() || undefined,
-        },
+        input: { status: target, basis: basis.trim() || undefined, note: note.trim() || undefined },
       })
       setTarget(null)
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not record the consent decision.')
+    } catch (failure) {
+      setError(failure instanceof ApiError ? failure.message : 'Could not save this. Please try again')
     }
   }
 
   return (
-    <Card title="Data-sharing consent" eyebrow="Privacy">
-      <div className={styles.candidateMeta}>
-        <Badge variant={presentation.variant} dot>
-          <Icon icon={presentation.icon} size={12} /> {presentation.label}
-        </Badge>
-        <span className={styles.cellSub}>Last recorded {when(beneficiary.sharing_consent_at)}</span>
+    <Panel title="Consent to share" aside={<Badge variant={variant}>{label}</Badge>}>
+      <div className={styles.stack}>
+        <p>{meaning}</p>
+        {beneficiary.sharing_consent_at && (
+          <p className={styles.note}>Recorded {formatDateTime(beneficiary.sharing_consent_at)}</p>
+        )}
+        {isOwner && (
+          <div>
+            <Button size="sm" variant="tertiary" onClick={() => open(given ? 'withdrawn' : 'granted')}>
+              {given ? 'Withdraw consent' : 'Record consent'}
+            </Button>
+          </div>
+        )}
       </div>
-
-      <p className={styles.note}>{presentation.note}</p>
-
-      {isOwner ? (
-        <div className={styles.rowActions}>
-          {status !== 'granted' && (
-            <Button size="sm" leftIcon={ShieldCheck} onClick={() => open('granted')}>
-              Record consent
-            </Button>
-          )}
-          {status === 'granted' && (
-            <Button size="sm" variant="danger" leftIcon={ShieldOff} onClick={() => open('withdrawn')}>
-              Withdraw consent
-            </Button>
-          )}
-        </div>
-      ) : (
-        <p className={styles.cellSub}>
-          Only {beneficiary.owner_mda?.name ?? 'the owning MDA'} can record this person&apos;s consent.
-        </p>
-      )}
-
-      <p className={styles.note}>
-        Every change is kept as an immutable history entry and written to the audit log with who recorded it.
-      </p>
 
       <Modal
         open={target !== null}
         onClose={() => setTarget(null)}
-        title={target === 'granted' ? 'Record data-sharing consent' : 'Withdraw data-sharing consent'}
+        title={giving ? 'Record consent' : 'Withdraw consent?'}
         footer={
           <>
             <Button variant="tertiary" onClick={() => setTarget(null)} disabled={record.isPending}>
               Cancel
             </Button>
-            <Button
-              variant={target === 'granted' ? 'primary' : 'danger'}
-              onClick={submit}
-              loading={record.isPending}
-            >
-              {target === 'granted' ? 'Record consent' : 'Withdraw consent'}
+            <Button variant={giving ? 'primary' : 'danger'} onClick={() => void submit()} loading={record.isPending}>
+              {giving ? 'Record consent' : 'Withdraw consent'}
             </Button>
           </>
         }
       >
-        <div className={styles.stack}>
-          <p className={styles.note}>
-            {target === 'granted'
-              ? 'Confirms this person agreed their record may be shared with another MDA that has been granted access. It does not itself grant anyone access.'
-              : 'Cross-MDA access to this record stops immediately. The record, its history and any audit trail are unaffected.'}
-          </p>
-
+        <div className={layout.form}>
+          {!giving && <p>Other agencies lose access to this record straight away</p>}
           {error && (
             <p className={layout.alert} role="alert">
               {error}
             </p>
           )}
-
-          {target === 'granted' && (
+          {giving && (
             <TextField
-              label="How was consent obtained?"
+              label="How was consent given?"
               required
               value={basis}
               onChange={(event) => setBasis(event.target.value)}
-              helper="e.g. signed enrolment form, or verbal at registration. Recorded in the audit log."
+              helper="For example, signed enrolment form"
             />
           )}
-
-          <TextareaField
-            label="Note (optional)"
-            rows={2}
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
-          />
+          <TextareaField label="Note (optional)" rows={2} value={note} onChange={(event) => setNote(event.target.value)} />
         </div>
       </Modal>
-    </Card>
+    </Panel>
   )
 }

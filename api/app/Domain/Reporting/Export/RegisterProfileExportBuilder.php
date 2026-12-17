@@ -40,7 +40,7 @@ class RegisterProfileExportBuilder
     /** A4 content width at 96dpi, matching the dashboard board export. */
     private const FULL = 686;
 
-    private const HALF = 330;
+    private const HALF = 320;
 
     public function __construct(private readonly SegmentReportService $segments) {}
 

@@ -14,11 +14,14 @@ export interface Grievance {
   id: string
   handling_mda_id: string
   beneficiary_id: string | null
+  /** Null when there is no person, or the record belongs to another organisation. */
+  beneficiary_name?: string | null
   category: GrievanceCategory
   channel: GrievanceChannel
   description: string
   status: GrievanceStatus
   assignee_user_id: string | null
+  assignee_name?: string | null
   resolution_notes: string | null
   submitted_by: string | null
   escalation_level: number

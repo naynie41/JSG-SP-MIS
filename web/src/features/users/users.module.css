@@ -1,8 +1,6 @@
 /*
- * A one-time temporary password (FR-UAM-06). Set in monospace at a comfortable
- * size and allowed to wrap: it is read aloud or copied by hand as often as it is
- * copied to the clipboard, and a generated password contains characters that are
- * easy to confuse in a proportional face.
+ * The default password (FR-UAM-06). Monospace, because it is read aloud or copied by
+ * hand and some characters are easy to confuse in a proportional face.
  */
 .secret {
   display: block;

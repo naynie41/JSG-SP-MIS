@@ -21,8 +21,11 @@ class ReferralResource extends JsonResource
         return [
             'id' => $this->id,
             'beneficiary_id' => $this->beneficiary_id,
+            'beneficiary_name' => $this->whenLoaded('beneficiary', fn () => $this->beneficiary->fullName()),
             'from_mda_id' => $this->from_mda_id,
             'to_mda_id' => $this->to_mda_id,
+            'from_mda' => $this->whenLoaded('fromMda', fn () => $this->fromMda->only(['id', 'name'])),
+            'to_mda' => $this->whenLoaded('toMda', fn () => $this->toMda->only(['id', 'name'])),
             'need' => $this->need,
             'notes' => $this->notes,
             'status' => $this->status->value,

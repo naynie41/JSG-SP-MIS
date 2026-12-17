@@ -12,7 +12,7 @@ import type { AssignmentSource, Programme } from '@/features/programmes/types'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { plural } from '@/lib/utils/text'
 import { ApiError } from '@/types/api'
-import styles from './console.module.css'
+import styles from '@/features/console/console.module.css'
 
 /** Where an assignment came from, in the words an administrator needs before unticking. */
 const SOURCE_LABEL: Record<AssignmentSource, string> = {

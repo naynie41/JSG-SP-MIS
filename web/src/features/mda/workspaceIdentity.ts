@@ -17,18 +17,12 @@ import type { AuthUser } from '@/types/auth'
  * Government wording is unchanged on purpose: an MDA user sees exactly what they saw.
  */
 export interface WorkspaceIdentity {
-  /** The eyebrow above every workspace page title. */
-  workspace: string
   /** The signed-in user's role, named for the kind of organisation they work in. */
   roleName: string
   /** The bare noun for the user's OWN organisation, for prose: "scoped to your …". */
   org: string
   /** The same noun capitalised, for labels and the start of a sentence. */
   orgLabel: string
-  /** Possessive, because "your MDA's data" and "your organisation's data" differ. */
-  orgPossessive: string
-  /** Whether this user's organisation is a development partner rather than an MDA. */
-  isPartner: boolean
 }
 
 /**
@@ -50,12 +44,9 @@ export function workspaceIdentity(user: AuthUser | null | undefined): WorkspaceI
   const storedName = user?.role?.name ?? '—'
 
   return {
-    workspace: isPartner ? 'Partner workspace' : 'MDA workspace',
     roleName: isPartner ? (PARTNER_ROLE_NAMES[roleKey] ?? storedName) : storedName,
     org: isPartner ? 'organisation' : 'MDA',
     orgLabel: isPartner ? 'Organisation' : 'MDA',
-    orgPossessive: isPartner ? "organisation's" : "MDA's",
-    isPartner,
   }
 }
 

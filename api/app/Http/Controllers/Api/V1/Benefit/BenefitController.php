@@ -23,6 +23,7 @@ use App\Http\Requests\Benefit\RecordBenefitRequest;
 use App\Http\Requests\Benefit\VerifyBenefitRequest;
 use App\Http\Resources\BenefitResource;
 use App\Support\ApiResponse;
+use App\Support\NameLookup;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -34,6 +35,9 @@ use Illuminate\Http\Request;
  */
 class BenefitController extends Controller
 {
+    /** Relations whose names are shown beside the record. */
+    private const NAMES = ['beneficiary', 'programme', 'mda'];
+
     public function __construct(private readonly BenefitRecorder $recorder) {}
 
     public function index(Request $request): JsonResponse
@@ -43,6 +47,7 @@ class BenefitController extends Controller
         $perPage = min(max($request->integer('per_page', 25), 1), 100);
 
         $page = Benefit::query()
+            ->with(NameLookup::across(self::NAMES))
             ->when($request->filled('filter.programme_id'), fn ($q) => $q->where('programme_id', $request->input('filter.programme_id')))
             ->when($request->filled('filter.beneficiary_id'), fn ($q) => $q->where('beneficiary_id', $request->input('filter.beneficiary_id')))
             ->when($request->filled('filter.status'), fn ($q) => $q->where('status', $request->input('filter.status')))
@@ -95,7 +100,7 @@ class BenefitController extends Controller
             return ApiResponse::error('VERIFICATION_UNAVAILABLE', $e->getMessage(), [], 422);
         }
 
-        return ApiResponse::success((new BenefitResource($benefit))->resolve(), status: 201);
+        return ApiResponse::success((new BenefitResource($benefit->load(NameLookup::across(self::NAMES))))->resolve(), status: 201);
     }
 
     public function show(string $benefit): JsonResponse
@@ -103,7 +108,7 @@ class BenefitController extends Controller
         $model = Benefit::query()->withoutGlobalScope(MdaScope::class)->findOrFail($benefit);
         $this->authorize('view', $model);
 
-        return ApiResponse::success((new BenefitResource($model))->resolve());
+        return ApiResponse::success((new BenefitResource($model->load(NameLookup::across(self::NAMES))))->resolve());
     }
 
     /** Verify a recorded delivery (FR-BEN-04). Stubbed methods report unavailable. */
@@ -123,7 +128,7 @@ class BenefitController extends Controller
             return ApiResponse::error('VERIFICATION_UNAVAILABLE', $e->getMessage(), [], 422);
         }
 
-        return ApiResponse::success((new BenefitResource($verified))->resolve());
+        return ApiResponse::success((new BenefitResource($verified->load(NameLookup::across(self::NAMES))))->resolve());
     }
 
     /**
@@ -140,6 +145,7 @@ class BenefitController extends Controller
 
         $perPage = min(max($request->integer('per_page', 50), 1), 100);
         $page = Benefit::query()
+            ->with(NameLookup::across(self::NAMES))
             ->withoutGlobalScope(MdaScope::class) // complete history, all delivering MDAs
             ->where('beneficiary_id', $model->id)
             ->latest('delivery_date')

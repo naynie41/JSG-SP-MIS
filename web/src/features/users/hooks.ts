@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useToast } from '@/components/Toast/ToastProvider'
 import { roleApi, userApi } from './api'
+import { ApiError } from '@/types/api'
 import type { UserStatusAction } from './api'
 import type { CreateUserInput, UpdateUserInput } from './types'
 
@@ -59,10 +60,10 @@ export function useForcePasswordReset() {
   const toast = useToast()
   return useMutation({
     mutationFn: (id: string) => userApi.forcePasswordReset(id),
-    // No toast on success: the caller shows the temporary password in a dialog, and
-    // a toast that disappears is the wrong place for a credential you must copy.
-    onSuccess: () => undefined,
-    onError: () => toast.error('Action failed', 'Please try again.'),
+    // No toast on success: the caller shows the password in a dialog. The server's own
+    // words on failure, since "not set up" is something the administrator can fix.
+    onError: (error) =>
+      toast.error('Password not reset', error instanceof ApiError ? error.message : 'Please try again.'),
   })
 }
 

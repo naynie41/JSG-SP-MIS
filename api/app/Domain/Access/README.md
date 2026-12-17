@@ -17,6 +17,7 @@ FR-UAM-04 (MFA), FR-UAM-05 (module+action permissions), FR-UAM-06 (lockout), FR-
 | RBAC | `Support/PermissionRegistry` (modules register permissions), `Services/PermissionSynchronizer` (registry → DB), `AccessServiceProvider` (registers permissions + the `Gate::before` bridge) |
 | Scoping | `Concerns/ScopedToMda` (+ `MdaScoped` interface) applies `Scopes/MdaScope` |
 | Password policy | `Support/PasswordRules` — min 12 + breached-password (HIBP) check |
+| Default password | `Services/TemporaryPasswordIssuer` — new and reset accounts get `DEFAULT_USER_PASSWORD`, must change it, and have `DEFAULT_USER_PASSWORD_DAYS` to do so |
 | Events (audit hooks) | `Events/` — `AccountLocked`, `MfaEnrolled`, `MfaDisabled`, `MfaChallengeFailed`, `CrossMdaAccessGranted`, `CrossMdaAccessRevoked` |
 
 ## Authentication (Sanctum bearer tokens)

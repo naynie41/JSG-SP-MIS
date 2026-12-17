@@ -129,6 +129,9 @@ class LedgerAggregator
         if ($mdaIds !== null) {
             $activities->whereIn('owner_mda_id', $mdaIds);
         }
+        if (isset($filters['activity_ids']) && is_array($filters['activity_ids'])) {
+            $activities->whereIn('id', $filters['activity_ids']);
+        }
         // Filter the allocation the same way (owner MDA + programme + area), so budget
         // vs actual stays coherent under a filter. Date bounds apply to deliveries, not
         // to a programme's allocation, so they are not applied here.
@@ -338,8 +341,9 @@ class LedgerAggregator
             $query->whereIn('mda_id', $mdaIds);
         }
 
-        // Funded-activity scoping (Phase 6P): constrain to a specific set of activities.
-        if (! empty($filters['activity_ids']) && is_array($filters['activity_ids'])) {
+        // Funded-activity scoping (Phase 6P): constrain to a specific set of activities. An
+        // EMPTY set means no activity at all, so it must match nothing rather than be skipped.
+        if (isset($filters['activity_ids']) && is_array($filters['activity_ids'])) {
             $query->whereIn('activity_id', $filters['activity_ids']);
         }
 

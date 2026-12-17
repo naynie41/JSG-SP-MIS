@@ -7,13 +7,11 @@ import { MemoryRouter } from 'react-router-dom'
 import { ToastProvider } from '@/components/Toast/ToastProvider'
 import { MdaReportsPage } from './MdaReportsPage'
 import { reportsApi } from '@/features/reports/api'
-import { exportListFile } from '@/lib/api/exportList'
 import type { AdHocDataset } from '@/features/reports/types'
 
 /*
- * Mocked at the SOURCE: the Phase 6 reports api and the shared list-export transport.
- * The module owns neither, so if it ever grew its own the assertions below would stop
- * seeing these calls.
+ * Mocked at the SOURCE: the reports api. The page owns no endpoint, so if it ever grew its
+ * own the assertions below would stop seeing these calls.
  */
 vi.mock('@/features/reports/api', () => ({
   reportsApi: {
@@ -35,17 +33,13 @@ vi.mock('@/features/reports/api', () => ({
     exportSegment: vi.fn(),
     registerProfile: vi.fn(),
     monthlyProject: vi.fn(),
-    duplicateReview: vi.fn(),
-    exportDuplicateReview: vi.fn(),
   },
 }))
-vi.mock('@/lib/api/exportList', () => ({ exportListFile: vi.fn() }))
 // The Dashboard tab has its own tests; here it only needs to stay quiet.
 vi.mock('@/features/dashboard/api', () => ({
   dashboardApi: { get: vi.fn(() => new Promise(() => {})), opsMetrics: vi.fn(), export: vi.fn() },
   filterParams: () => ({}),
 }))
-vi.mock('@/features/dashboard/BandChoroplethMap', () => ({ BandChoroplethMap: () => null }))
 
 const perms = { value: [] as string[] }
 vi.mock('@/lib/auth/AuthProvider', () => ({
@@ -64,8 +58,6 @@ const segmentDimensions = reportsApi.segmentDimensions as Mock
 const exportSegment = reportsApi.exportSegment as Mock
 const registerProfile = reportsApi.registerProfile as Mock
 const monthlyProject = reportsApi.monthlyProject as Mock
-const duplicateReview = reportsApi.duplicateReview as Mock
-const listExport = exportListFile as Mock
 
 const dataset = (key: string, label: string, admin = false): AdHocDataset => ({
   key,
@@ -91,15 +83,8 @@ const MDA_DATASETS: AdHocDataset[] = [
   dataset('duplicates', 'Duplicate review', true),
 ]
 
-/**
- * The gate here is a PERMISSION, not a role. Since the Officer/Admin merge (FR-UAM-01)
- * the seeded MDA role holds `beneficiary.export`, but a System Administrator can withhold
- * it through the role-permission editor — so both states below are reachable for the one
- * MDA role, and the page must render each correctly.
- */
+/** The gate here is a PERMISSION, not a role: an administrator can withhold either one. */
 const AGGREGATE_ONLY = ['reporting.view', 'reporting.export']
-/** The seeded default: aggregate reporting plus the matrix-governed beneficiary export. */
-const WITH_PII_EXPORT = [...AGGREGATE_ONLY, 'beneficiary.export']
 
 function renderPage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -128,7 +113,7 @@ async function openTab(user: ReturnType<typeof userEvent.setup>, name: string) {
  */
 async function openDatasetBuilder(user: ReturnType<typeof userEvent.setup>, dataset: string) {
   const panel = await openTab(user, 'Build a report')
-  await user.selectOptions(within(panel).getByLabelText(/what are you reporting on/i), dataset)
+  await user.selectOptions(within(panel).getByLabelText('Report on'), dataset)
   return panel
 }
 
@@ -139,7 +124,6 @@ describe('MDA console — Reports', () => {
     datasets.mockResolvedValue(MDA_DATASETS)
     runs.mockResolvedValue({ items: [], pagination: { page: 1, per_page: 20, total: 0, total_pages: 1 } })
     schedules.mockResolvedValue([])
-    listExport.mockResolvedValue({ queued: false })
     segmentDimensions.mockResolvedValue({
       dimensions: [],
       tier: 'rows',
@@ -149,17 +133,6 @@ describe('MDA console — Reports', () => {
     })
     exportSegment.mockResolvedValue({ id: 'run-1', status: 'pending' })
     registerProfile.mockResolvedValue({ id: 'run-2', status: 'pending' })
-    duplicateReview.mockResolvedValue({
-      scope: { kind: 'mda', label: 'Ministry of Health' },
-      filters: {},
-      totals: { surfaced: 3, exact: 1, probable: 2, decided: 1, awaiting: 2, closed_undecided: 0 },
-      decisions: { new: 0, link: 1, own: 0, skip: 0 },
-      waiting: [{ key: 'recent', label: 'Under 7 days', count: 2 }],
-      median_hours_to_decide: 5,
-      batches: [],
-      batches_total: 0,
-      computed_at: '2026-09-14T09:00:00+01:00',
-    })
   })
 
   /* ------------------------------------------------------------ the six types */
@@ -175,7 +148,7 @@ describe('MDA console — Reports', () => {
    */
   async function subjectPicker(user: ReturnType<typeof userEvent.setup>) {
     const panel = await openTab(user, 'Build a report')
-    return within(panel).getByLabelText(/what are you reporting on/i) as HTMLSelectElement
+    return within(panel).getByLabelText('Report on') as HTMLSelectElement
   }
 
   it('offers the report subjects the server released', async () => {
@@ -184,7 +157,7 @@ describe('MDA console — Reports', () => {
     await ready()
 
     const picker = await subjectPicker(user)
-    for (const label of ['Benefits delivered', 'Activities', 'Referrals', 'Duplicate review']) {
+    for (const label of ['People in the registry', 'Benefits delivered', 'Activities', 'Referrals']) {
       expect(within(picker).getByRole('option', { name: label })).toBeInTheDocument()
     }
   })
@@ -202,29 +175,13 @@ describe('MDA console — Reports', () => {
     expect(within(picker).getByRole('option', { name: 'People in the registry' })).toBeInTheDocument()
   })
 
-  it('offers one subject per dataset, never two for the same one', async () => {
-    // "Programme" and "Benefit" were two doors onto `benefits` — a choice that was not
-    // a choice. People replaces the one dataset it covers, so the count is unchanged.
+  it('leaves out duplicates, which have their own Progress tab', async () => {
     const user = userEvent.setup()
     renderPage()
     await ready()
 
     const picker = await subjectPicker(user)
-    expect(within(picker).getAllByRole('option')).toHaveLength(MDA_DATASETS.length)
-  })
-
-  it('reports on duplicate review with a purpose-built report, not a group-by builder', async () => {
-    const user = userEvent.setup()
-    renderPage()
-    await ready()
-
-    const panel = await openDatasetBuilder(user, 'duplicates')
-
-    expect(await within(panel).findByRole('heading', { name: 'Duplicate review' })).toBeInTheDocument()
-    await waitFor(() => expect(duplicateReview).toHaveBeenCalled())
-    expect(within(panel).queryByRole('checkbox')).not.toBeInTheDocument()
-    expect(within(panel).queryByText(/group by/i)).not.toBeInTheDocument()
-    expect(within(panel).queryByLabelText('Dataset')).not.toBeInTheDocument()
+    expect(within(picker).queryByRole('option', { name: 'Duplicate review' })).not.toBeInTheDocument()
   })
 
   /**
@@ -240,7 +197,7 @@ describe('MDA console — Reports', () => {
 
     const panel = await openTab(user, 'Build a report')
 
-    await user.click(await within(panel).findByRole('button', { name: /download the pdf/i }))
+    await user.click(await within(panel).findByRole('button', { name: 'Create PDF' }))
     await waitFor(() => expect(registerProfile).toHaveBeenCalledTimes(1))
 
     // Nothing to compose beforehand, and no rows produced.
@@ -262,7 +219,7 @@ describe('MDA console — Reports', () => {
 
     const month = within(panel).getByLabelText('Month') as HTMLSelectElement
     const chosen = month.value
-    await user.click(within(panel).getByRole('button', { name: /generate report/i }))
+    await user.click(within(panel).getByRole('button', { name: 'Create report' }))
 
     await waitFor(() => expect(monthlyProject).toHaveBeenCalledTimes(1))
 
@@ -320,13 +277,13 @@ describe('MDA console — Reports', () => {
   it('simply omits a dataset the server did not release', async () => {
     // No dead entry claiming "not available to your account" — if the scope does not
     // admit it, it is not a subject this MDA has.
-    datasets.mockResolvedValue(MDA_DATASETS.filter((d) => d.key !== 'duplicates'))
+    datasets.mockResolvedValue(MDA_DATASETS.filter((d) => d.key !== 'referrals'))
     const user = userEvent.setup()
     renderPage()
     await ready()
 
     const picker = await subjectPicker(user)
-    expect(within(picker).queryByRole('option', { name: 'Duplicate review' })).not.toBeInTheDocument()
+    expect(within(picker).queryByRole('option', { name: 'Referrals' })).not.toBeInTheDocument()
     expect(within(picker).getByRole('option', { name: 'Benefits delivered' })).toBeInTheDocument()
   })
 
@@ -340,12 +297,6 @@ describe('MDA console — Reports', () => {
     expect(within(builder).getByRole('checkbox', { name: 'Programme' })).toBeInTheDocument()
   })
   /* --------------------------------------------------------------- engine reuse */
-
-  it('reads its datasets from the Phase 6 endpoint, not a new one', async () => {
-    renderPage()
-    await ready()
-    await waitFor(() => expect(datasets).toHaveBeenCalled())
-  })
 
   it('previews and exports through the shared engine', async () => {
     preview.mockResolvedValue({
@@ -361,10 +312,7 @@ describe('MDA console — Reports', () => {
     renderPage()
     await ready()
 
-    // Choosing the subject seeds the builder with that dataset.
     const builder = await openDatasetBuilder(user, 'activities')
-    expect(within(builder).getByLabelText('Subject')).toHaveValue('activities')
-
     await user.click(within(builder).getByRole('checkbox', { name: 'Count' }))
     await user.click(within(builder).getByRole('button', { name: 'Preview' }))
     await waitFor(() => expect(preview).toHaveBeenCalledWith(expect.objectContaining({ dataset: 'activities' })))
@@ -394,15 +342,13 @@ describe('MDA console — Reports', () => {
     expect(await screen.findByText(/Ministry of Health/)).toBeInTheDocument()
   })
 
-  it('reuses the engine’s schedules and run history', async () => {
+  it('lists finished files and schedules under Exports', async () => {
     const user = userEvent.setup()
     renderPage()
     await ready()
 
-    await openTab(user, 'History')
+    await openTab(user, 'Exports')
     await waitFor(() => expect(schedules).toHaveBeenCalled())
-
-    await openTab(user, 'History')
     await waitFor(() => expect(runs).toHaveBeenCalled())
   })
 
@@ -420,93 +366,37 @@ describe('MDA console — Reports', () => {
 
   /* ------------------------------------------------------ the export matrix */
 
-  it('denies the beneficiary export without the permission and says how it is granted', async () => {
+  it('never offers the list of people here, whatever the reader holds', async () => {
+    // Files with personal records come from Beneficiaries alone, under their own permission.
+    perms.value = [...AGGREGATE_ONLY, 'beneficiary.export']
     const user = userEvent.setup()
     renderPage()
     await ready()
 
-    const panel = await openTab(user, 'History')
-    expect(within(panel).getByText('Not permitted')).toBeInTheDocument()
-    expect(within(panel).getByText(/MDA Administrator permission/i)).toBeInTheDocument()
-    // The export control itself is absent, not merely disabled.
-    expect(within(panel).queryByRole('button', { name: /export/i })).not.toBeInTheDocument()
+    await openTab(user, 'Exports')
+    await openTab(user, 'Build a report')
+    expect(await screen.findByRole('button', { name: 'Create PDF' })).toBeInTheDocument()
+    expect(exportSegment).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: /^Export/ })).not.toBeInTheDocument()
   })
 
-  it('allows the beneficiary export for an Admin, through the existing endpoint', async () => {
-    perms.value = WITH_PII_EXPORT
-    const user = userEvent.setup()
-    renderPage()
-    await ready()
-
-    const panel = await openTab(user, 'History')
-    expect(within(panel).getByText('You may export')).toBeInTheDocument()
-
-    await user.click(within(panel).getByRole('button', { name: /export/i }))
-    await user.click(await screen.findByRole('menuitem', { name: /csv/i }))
-
-    await waitFor(() => expect(listExport).toHaveBeenCalledWith('/beneficiaries/export', {}, 'csv'))
-  })
-
-  it('states that identifiers are masked without the reveal permission', async () => {
-    perms.value = WITH_PII_EXPORT
-    const user = userEvent.setup()
-    renderPage()
-    await ready()
-
-    const panel = await openTab(user, 'History')
-    expect(within(panel).getByText('NIN/BVN masked')).toBeInTheDocument()
-    expect(within(panel).getByText(/Identifiers are masked in the file/i)).toBeInTheDocument()
-    expect(within(panel).queryByText('NIN/BVN revealed')).not.toBeInTheDocument()
-  })
-
-  it('says so when the caller does hold the reveal permission', async () => {
-    perms.value = [...WITH_PII_EXPORT, 'export.reveal_pii']
-    const user = userEvent.setup()
-    renderPage()
-    await ready()
-
-    const panel = await openTab(user, 'History')
-    expect(within(panel).getByText('NIN/BVN revealed')).toBeInTheDocument()
-    expect(within(panel).getByText(/audited distinctly/i)).toBeInTheDocument()
-  })
-
-  it('keeps aggregate export separate from the PII export gate', async () => {
-    // Holding reporting.export but not beneficiary.export: the user may build and
-    // export an aggregate report while the registry export stays closed. Conflating the
-    // two would either block legitimate reporting or open a PII path.
+  it('needs only the reporting permission to build a summary', async () => {
     const user = userEvent.setup()
     renderPage()
     await ready()
 
     const builder = await openDatasetBuilder(user, 'benefits')
     expect(within(builder).getByRole('button', { name: 'Export' })).toBeInTheDocument()
-
-    const registry = await openTab(user, 'History')
-    expect(within(registry).getByText('Not permitted')).toBeInTheDocument()
   })
 
-  it('hides the builder without reporting.export', async () => {
+  it('leaves out the tabs that make files without reporting.export', async () => {
     perms.value = ['reporting.view']
-    const user = userEvent.setup()
     renderPage()
     await ready()
 
-    const builder = await openDatasetBuilder(user, 'benefits')
-    expect(within(builder).getByText(/needs the reporting export permission/i)).toBeInTheDocument()
-    expect(within(builder).queryByRole('button', { name: 'Preview' })).not.toBeInTheDocument()
-  })
-
-  it('withholds the monthly report without reporting.export', async () => {
-    // The endpoint requires the permission, so the button must not be offered — a
-    // control that only fails at the server teaches the officer nothing.
-    perms.value = ['reporting.view']
-    const user = userEvent.setup()
-    renderPage()
-    await ready()
-
-    const panel = await openTab(user, 'Monthly report')
-    expect(within(panel).getByText(/needs the reporting export permission/i)).toBeInTheDocument()
-    expect(within(panel).queryByRole('button', { name: /generate report/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: 'Build a report' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: 'Monthly report' })).not.toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Exports' })).toBeInTheDocument()
   })
 
   it('refuses the module without reporting.view', async () => {
@@ -517,24 +407,5 @@ describe('MDA console — Reports', () => {
     expect(datasets).not.toHaveBeenCalled()
   })
 
-  /* -------------------------------------------------------------------- audit */
 
-  it('tells the user every export is audited', async () => {
-    const user = userEvent.setup()
-    renderPage()
-    await ready()
-
-    // Tabs render only the active panel, so this lives where the export does.
-    const panel = await openTab(user, 'History')
-    expect(
-      within(panel).getByText(/recorded in the audit log with who ran it, the scope and filters applied/i),
-    ).toBeInTheDocument()
-  })
-
-  it('states the scope invariant plainly', async () => {
-    renderPage()
-    await ready()
-
-    expect(screen.getByText(/only ever export what you could already see/i)).toBeInTheDocument()
-  })
 })

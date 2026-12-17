@@ -26,9 +26,9 @@ final class SvgChart
 
     public const AXIS = '#C9CBC1';
 
-    public const TRACK = '#DCEDDC';
+    public const TRACK = '#E9EEDB';
 
-    public const SERIES = '#008300';
+    public const SERIES = '#55751C';
 
     public const WEAK = '#B4791E';
 
@@ -41,43 +41,39 @@ final class SvgChart
      * vision — below the 15 floor. On a printed page there is no tooltip to recover
      * the difference.
      *
-     * These three are design-system values too — chart-1, chart-3 and --danger — chosen
-     * because they measure as distinct: 16.2 ΔE protan on the worst adjacent pair, 27.4
-     * normal vision. Re-check with the dataviz validator before changing any of them.
+     * These three are the web app's --tone-good, --tone-warn and --tone-bad, and they
+     * measure as distinct: 11.4 ΔE protan on the worst adjacent pair, 18.5 normal vision.
+     * Measure again before changing any of them.
      *
      * Colour is never the only signal regardless: every slice is printed with its label
      * and count beside it.
      */
-    public const STANDING_GOOD = '#008300';
+    public const STANDING_GOOD = '#3F7D2C';
 
-    public const STANDING_FAIR = '#EDA100';
+    public const STANDING_FAIR = '#D08F22';
 
-    public const STANDING_POOR = '#B23A31';
+    public const STANDING_POOR = '#B8483E';
 
     /**
      * The two gender series, for the register pyramid.
      *
-     * These are the design system's own categorical pair (`--chart-1`, `--chart-2`) —
-     * the same two colours the dashboard's gender chart uses on screen. One measure,
+     * These are the consoles' own pair (`--console-chart-1`, `--console-chart-2`) —
+     * the same two colours the gender charts use on screen. One measure,
      * one colour, on paper and in the browser: this report and that card describe the
      * same people, and having them disagree is the drift that makes a reader wonder
      * whether the figures disagree too.
      *
-     * Measured, not eyeballed: ΔE 29 for normal vision and 28 under simulated
-     * deuteranopia against a floor of 8, with contrast on white of 4.95 and 4.42.
-     *
-     * Forest was tried first and is worse on both counts (ΔE 25/22). Lime was the
-     * obvious "brand" answer and is worse still: it separates beautifully but sits at
-     * 1.31 contrast on white, so the bar has almost no edge against the page.
+     * Measured, not eyeballed: ΔE 19 for normal vision and 19 under simulated
+     * deuteranopia against a floor of 8, both above 3:1 contrast on white. Lime is the
+     * obvious "brand" answer and does not work: at 1.31 contrast on white the bar has
+     * almost no edge against the page.
      *
      * Colour is never the only signal — each side is labelled and each bar carries its
      * own percentage.
      */
-    public const FEMALE = '#008300';
+    public const FEMALE = '#55751C';
 
-    public const MALE = '#2A78D6';
-
-    private const FONT = 'DejaVu Sans';
+    public const MALE = '#1F84B0';
 
     /**
      * One series over months: line, wash, grid, the latest value labelled at its end.
@@ -209,7 +205,7 @@ final class SvgChart
             if ($columnHeight > 0) {
                 $body .= '<path d="'.self::columnPath($cx - $columnWidth / 2, $y, $columnWidth, $columnHeight).'" fill="'.($held ? self::AXIS : self::SERIES).'"/>';
             }
-            $body .= self::text($cx, $y - 4, $held ? '< '.$minimum : number_format($row['count']), 8.5, self::INK, 'middle', true);
+            $body .= self::text($cx, $y - 4, $held ? 'Under '.$minimum : number_format($row['count']), 8.5, self::INK, 'middle', true);
 
             if ($fits($row['label'])) {
                 $body .= self::text($cx, $baseline + 12, $row['label'], 8.5, self::MUTED, 'middle');
@@ -224,12 +220,14 @@ final class SvgChart
     }
 
     /**
-     * Ranked horizontal bars: name, bar on a neutral track, value at the end.
+     * Ranked horizontal bars: name, bar on a neutral track, value at the end. The longest
+     * bar fills its track, unless `$whole` says what a full track stands for. `text` is
+     * printed in place of the count. A withheld group keeps a short grey stub.
      *
-     * @param  list<array{label: string, count: int}>  $rows
+     * @param  list<array{label: string, count: int, color?: string, text?: string}>  $rows
      * @return array{uri: string, width: int, height: int}|null
      */
-    public static function bars(array $rows, int $width, ?int $minimum = null, ?callable $format = null): ?array
+    public static function bars(array $rows, int $width, ?int $minimum = null, ?callable $format = null, ?int $whole = null): ?array
     {
         if ($rows === [] || max(array_map(static fn (array $r): int => $r['count'], $rows)) <= 0) {
             return null;
@@ -240,25 +238,30 @@ final class SvgChart
         $format ??= static fn (int $value): string => number_format($value);
 
         $rowHeight = 20;
-        $labelWidth = (int) min(130, $width * 0.38);
-        $valueWidth = 44;
+        $labelWidth = (int) min($width >= 560 ? 230 : 150, max($width * 0.38, 5 * max(array_map(static fn (array $r): int => mb_strlen($r['label']), $rows))));
+        $texts = array_map(static fn (array $r): string => $r['text'] ?? (self::held($r['count'], $minimum) ? 'Under '.$minimum : $format($r['count'])), $rows);
+        $valueWidth = (int) max(44, 5.4 * max(array_map(mb_strlen(...), $texts)));
         $trackX = $labelWidth + 6;
         $trackWidth = $width - $trackX - $valueWidth - 6;
         $published = array_map(static fn (array $r): int => $r['count'], array_filter($rows, static fn (array $r): bool => ! self::held($r['count'], $minimum)));
-        $max = max(1, ...($published === [] ? [1] : $published));
-        $maxChars = (int) floor($labelWidth / 5.4);
+        $max = $whole ?? max(1, ...($published === [] ? [1] : $published));
+        $maxChars = (int) floor($labelWidth / 5);
 
         $body = '';
         foreach ($rows as $i => $row) {
             $held = self::held($row['count'], $minimum);
             $cy = $i * $rowHeight + $rowHeight / 2;
             $label = mb_strlen($row['label']) > $maxChars ? mb_substr($row['label'], 0, $maxChars - 1).'…' : $row['label'];
-            $fill = $held ? $trackWidth : max(2, ($row['count'] / $max) * $trackWidth);
+            $fill = match (true) {
+                $held => 8,
+                $row['count'] <= 0 => 0,
+                default => max(2, min(1, $row['count'] / $max) * $trackWidth),
+            };
 
             $body .= self::text(0, $cy + 3, $label, 9, self::INK, 'start');
-            $body .= '<rect x="'.$trackX.'" y="'.self::n($cy - 3.5).'" width="'.self::n($trackWidth).'" height="7" rx="3.5" fill="'.self::GRID.'"/>';
-            $body .= '<rect x="'.$trackX.'" y="'.self::n($cy - 3.5).'" width="'.self::n($fill).'" height="7" rx="3.5" fill="'.($held ? self::AXIS : self::SERIES).'"/>';
-            $body .= self::text($width, $cy + 3, $held ? '< '.$minimum : $format($row['count']), 9, self::INK, 'end', true);
+            $body .= '<rect x="'.$trackX.'" y="'.self::n($cy - 3.5).'" width="'.self::n($trackWidth).'" height="7" rx="3.5" fill="'.self::TRACK.'"/>';
+            $body .= '<rect x="'.$trackX.'" y="'.self::n($cy - 3.5).'" width="'.self::n($fill).'" height="7" rx="3.5" fill="'.($held ? self::AXIS : $row['color'] ?? self::SERIES).'"/>';
+            $body .= self::text($width, $cy + 3, $texts[$i], 9, self::INK, 'end', true);
         }
 
         return self::image($width, count($rows) * $rowHeight, $body);
@@ -385,7 +388,7 @@ final class SvgChart
                 $body .= '<path d="'.self::wingPath($x, $barY, $length, $barHeight, $direction < 0).'" fill="'.$colour.'"/>';
 
                 // A suppressed band is marked rather than silently drawn short.
-                $label = self::held($count, $minimum) ? '‹'.$minimum : $share($count);
+                $label = self::held($count, $minimum) ? 'Under '.$minimum : $share($count);
                 $labelX = $direction < 0 ? $x - 6 : $x + $length + 6;
                 $body .= self::text($labelX, $mid + 3.5, $label, 8.5, self::MUTED, $direction < 0 ? 'end' : 'start');
             }
@@ -633,8 +636,23 @@ final class SvgChart
 
     private static function text(float $x, float $y, string $content, float $size, string $fill, string $anchor, bool $bold = false): string
     {
-        return '<text x="'.self::n($x).'" y="'.self::n($y).'" font-family="'.self::FONT.'" font-size="'.$size.'" fill="'.$fill.'" text-anchor="'.$anchor.'"'
-            .($bold ? ' font-weight="bold"' : '').'>'.htmlspecialchars($content, ENT_XML1 | ENT_QUOTES, 'UTF-8').'</text>';
+        return '<text x="'.self::n($x).'" y="'.self::n($y).'" font-family="'.self::font($content, $bold).'" font-size="'.$size.'" fill="'.$fill.'" text-anchor="'.$anchor.'"'
+            .'>'.htmlspecialchars($content, ENT_XML1 | ENT_QUOTES, 'UTF-8').'</text>';
+    }
+
+    /**
+     * Inside an SVG, Dompdf takes a font only by the path of its file, and never falls back
+     * to another for a missing letter. So the font is chosen by what the text needs: the
+     * platform's own for Latin text, its companion for the naira sign (the first has none),
+     * and DejaVu for everything else, such as the hooked letters of Hausa names.
+     */
+    private static function font(string $content, bool $bold): string
+    {
+        return match (true) {
+            preg_match('/^[\x{20}-\x{7E}\x{A0}-\x{FF}–—‘’“”…•]*$/u', $content) === 1 => resource_path('fonts/HankenGrotesk-'.($bold ? 'Bold' : 'Regular')),
+            preg_match('/^[\x{20}-\x{7E}·₦–—…]*$/u', $content) === 1 => resource_path('fonts/SpaceGrotesk-Medium'),
+            default => base_path('vendor/dompdf/dompdf/lib/fonts/DejaVuSans'.($bold ? '-Bold' : '')),
+        };
     }
 
     /** @return array{uri: string, width: int, height: int} */

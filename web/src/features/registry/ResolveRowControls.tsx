@@ -1,199 +1,131 @@
 import { useState } from 'react'
 import { Button } from '@/components/Button/Button'
-import { Badge } from '@/components/Badge/Badge'
-import { statusVariant } from '@/components/Badge/statusVariant'
 import { RadioGroup } from '@/components/Field/RadioGroup'
-import type { RadioOption } from '@/components/Field/RadioGroup'
 import { TextareaField } from '@/components/Field/TextareaField'
 import { ApiError } from '@/types/api'
-import { RESOLUTION_LABELS } from './constants'
 import { useResolveRow } from './hooks'
-import type { ImportRow, ImportRowResolution, MatchCandidate } from './types'
+import type { ImportRow, ImportRowResolution } from './types'
 import formStyles from '@/features/shared/formLayout.module.css'
-import styles from './registry.module.css'
+import styles from './match.module.css'
 
 interface ResolveRowControlsProps {
   batchId: string
   row: ImportRow
   canResolve: boolean
-  /** Called after a decision saves — the queue advances to the next undecided row. */
+  /** Called after a decision saves: the queue advances, the dialog closes. */
   onResolved?: () => void
 }
 
 /**
- * Per-row resolution controls for a flagged import row (PRD FR-DUP-05/09, §9;
- * DESIGN.md §5.9). Two gates decide what is on offer.
+ * Decide one flagged row (FR-DUP-05/09). Two rules decide what is offered, and this is the
+ * only place they are written on the client.
  *
- * BAND gates adjudication: the same-person control ("create as new / distinct person")
- * is shown ONLY for **probable** (fuzzy) matches. An **exact** match is definitive and
- * is never adjudicated.
- *
- * OWNERSHIP gates the rest. A match on ANOTHER MDA's record offers provide-service,
- * which raises a request to serve. A match on a record this MDA ALREADY OWNS is a
- * re-upload of its own data: there is nobody to ask, so the offer is to record a new
- * intervention on the person who is already there. The two are never presented as one
- * choice, because they are different acts with different consequences — one needs
- * another MDA's approval before anything is delivered, the other does not.
+ * - Band: "different person" is a judgement, so only a possible match offers it. An exact
+ *   match is already settled, and the server refuses a new record for it.
+ * - Ownership: a match on your own record records a delivery and needs nobody's approval; a
+ *   match on another agency's record asks them first. They are never shown as one choice.
  */
 export function ResolveRowControls({ batchId, row, canResolve, onResolved }: ResolveRowControlsProps) {
   const resolve = useResolveRow(batchId)
-  const registryCandidates = row.match.candidates.filter((c) => c.type === 'registry' && c.reveal?.id)
+  const matches = row.match.candidates.filter((c) => c.type === 'registry' && c.reveal?.id)
+  const yours = matches.filter((c) => c.owned_by_you)
+  const others = matches.filter((c) => !c.owned_by_you)
+  const exact = row.match.band === 'exact'
 
-  // Split by ownership: each side drives its own option, and a row can legitimately
-  // have both (your record and another MDA's both matched).
-  const ownCandidates = registryCandidates.filter((c) => c.owned_by_you)
-  const otherCandidates = registryCandidates.filter((c) => !c.owned_by_you)
-  const canOwn = ownCandidates.length > 0
-  const canLink = otherCandidates.length > 0
+  // A possible match starts with nothing chosen: the same-person call is the officer's.
+  const initial = row.resolution ?? (!exact ? null : yours.length > 0 ? 'own' : others.length > 0 ? 'link' : 'skip')
+  const targetsFor = (choice: ImportRowResolution | null) => (choice === 'own' ? yours : choice === 'link' ? others : [])
 
-  // Adjudication is gated by band: an exact match cannot be resolved as "new".
-  const isExact = row.match.band === 'exact'
-  const canAdjudicate = !isExact
-
-  const defaultResolution: ImportRowResolution = canOwn
-    ? 'own'
-    : canLink
-      ? 'link'
-      : canAdjudicate
-        ? 'new'
-        : 'skip'
-
-  const [resolution, setResolution] = useState<ImportRowResolution>(row.resolution ?? defaultResolution)
+  const [resolution, setResolution] = useState<ImportRowResolution | null>(initial)
+  const [target, setTarget] = useState(row.resolved_beneficiary_id ?? targetsFor(initial)[0]?.reveal?.id ?? '')
   const [note, setNote] = useState(row.resolution_note ?? '')
-  const targets: MatchCandidate[] = resolution === 'own' ? ownCandidates : otherCandidates
-  const [beneficiaryId, setBeneficiaryId] = useState(
-    row.resolved_beneficiary_id ?? (canOwn ? ownCandidates[0] : otherCandidates[0])?.reveal?.id ?? '',
-  )
   const [error, setError] = useState<string | null>(null)
 
-  if (!canResolve) {
-    return <p className={styles.note}>You do not have permission to resolve rows.</p>
+  if (!canResolve) return <p className={styles.quiet}>You do not have permission to decide this</p>
+
+  const targets = targetsFor(resolution)
+  const owner = targets.find((c) => c.reveal?.id === target)?.reveal?.owner_mda?.name ?? 'The agency that owns the record'
+  const same = exact ? '' : 'Same person. '
+
+  const hint: Record<ImportRowResolution, string> = {
+    own: 'Adds a delivery to the record you already have. No one needs to approve it',
+    link: `${owner} must agree first, and keeps the record`,
+    new: '',
+    skip: 'Nothing is saved from this row',
   }
 
-  const options: RadioOption[] = [
-    ...(canAdjudicate
-      ? [{ value: 'new', label: 'Not the same person. Create new (justification required)' }]
-      : []),
-    ...(canOwn
-      ? [{ value: 'own', label: 'Already in your registry. Record a new intervention on the existing record' }]
-      : []),
-    { value: 'link', label: 'Provide service. Link to another MDA’s record (request to serve)', disabled: !canLink },
-    { value: 'skip', label: 'Discard this row' },
-  ]
-
-  const needsTarget = resolution === 'own' || resolution === 'link'
-
   async function save() {
+    if (!resolution) return
+    if (resolution === 'new' && note.trim() === '') return setError('Give a reason')
     setError(null)
-    if (resolution === 'new' && note.trim() === '') {
-      setError('A justification is required to create a new record for a flagged row.')
-      return
-    }
-    if (needsTarget && !beneficiaryId) {
-      setError('Choose which existing record this row refers to.')
-      return
-    }
     try {
       await resolve.mutateAsync({
         rowNumber: row.row_number,
         input: {
           resolution,
           note: resolution === 'new' ? note.trim() : undefined,
-          beneficiary_id: needsTarget ? beneficiaryId : undefined,
+          beneficiary_id: targets.length > 0 ? target : undefined,
         },
       })
       onResolved?.()
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not save the decision.')
+    } catch (failure) {
+      setError(failure instanceof ApiError ? failure.message : 'Could not save the decision. Please try again')
     }
   }
 
   return (
-    <div className={styles.resolveBox}>
-      <div className={styles.candidateMeta}>
-        <span className="eyebrow">Resolve row {row.row_number}</span>
-        {canOwn && <Badge variant="info">Already in your registry</Badge>}
-        {row.resolution && (
-          <Badge variant={statusVariant(`resolution.${row.resolution}`)}>
-            Saved: {RESOLUTION_LABELS[row.resolution]}
-          </Badge>
-        )}
-      </div>
-
+    <div className={styles.decision}>
       {error && (
         <p className={formStyles.alert} role="alert">
           {error}
         </p>
       )}
 
-      {canOwn && (
-        // Says what will happen, not just what matched. An officer re-uploading their
-        // own list needs to know the person is kept and delivered to — the alarming
-        // reading of "duplicate" is that the row is simply thrown away.
-        <p className={styles.note}>
-          This person is already in your registry, so no second record is created and no request to
-          serve is raised, because you own them. Recording an intervention keeps the existing record and
-          delivers under this activity.
-        </p>
-      )}
-
-      {isExact && (
-        // Explains why the "not the same person" option is absent rather than
-        // silently hiding it. The match strength component already states that
-        // an identifier hit is definitive, so this says only what it adds.
-        <p className={styles.note}>
-          A new record cannot be created for an exact identifier match. Choose whether to record an
-          intervention, provide service, or discard this row.
-        </p>
-      )}
-
       <RadioGroup
-        label="Decision"
+        label={exact ? 'What do you want to do?' : 'Your decision'}
         name={`resolution-${row.row_number}`}
-        options={options}
-        value={resolution}
+        options={[
+          ...(yours.length > 0 ? [{ value: 'own', label: `${same}Already yours, record the delivery` }] : []),
+          ...(others.length > 0 ? [{ value: 'link', label: `${same}Ask to serve them` }] : []),
+          ...(!exact ? [{ value: 'new', label: 'Different person. Register them' }] : []),
+          { value: 'skip', label: 'Discard this row' },
+        ]}
+        value={resolution ?? ''}
         onChange={(value) => {
           const next = value as ImportRowResolution
           setResolution(next)
-          // The target list differs per outcome, so a selection carried over from the
-          // other list would post a beneficiary the server rejects for that resolution.
-          const list = next === 'own' ? ownCandidates : next === 'link' ? otherCandidates : []
-          setBeneficiaryId(list[0]?.reveal?.id ?? '')
+          // Each choice has its own records; one carried over would be refused.
+          setTarget(targetsFor(next)[0]?.reveal?.id ?? '')
         }}
+        helper={resolution ? hint[resolution] || undefined : undefined}
       />
 
       {resolution === 'new' && (
         <TextareaField
-          label="Justification"
+          label="Reason"
           required
           rows={3}
           value={note}
           onChange={(event) => setNote(event.target.value)}
-          helper="Recorded in the audit log with your name and the matched record."
         />
       )}
 
-      {needsTarget && targets.length > 0 && (
+      {targets.length > 1 && (
         <RadioGroup
-          label={resolution === 'own' ? 'Existing record to deliver under' : 'Link to existing record'}
+          label="Which record?"
           name={`target-${row.row_number}`}
-          value={beneficiaryId}
-          onChange={setBeneficiaryId}
-          options={targets.map((c) => ({
-            value: c.reveal!.id!,
-            label:
-              resolution === 'own'
-                ? `${c.reveal!.full_name} · in your registry`
-                : `${c.reveal!.full_name} · ${c.reveal!.owner_mda?.name ?? 'Unknown MDA'}`,
+          value={target}
+          onChange={setTarget}
+          options={targets.map(({ reveal }) => ({
+            value: reveal!.id!,
+            label: resolution === 'own' ? reveal!.full_name : `${reveal!.full_name}, ${reveal!.owner_mda?.name ?? 'owner not available'}`,
           }))}
         />
       )}
 
-      <div>
-        <Button size="sm" onClick={save} loading={resolve.isPending}>
-          Save decision
-        </Button>
-      </div>
+      <Button onClick={() => void save()} loading={resolve.isPending} disabled={!resolution}>
+        Save decision
+      </Button>
     </div>
   )
 }

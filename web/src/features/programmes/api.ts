@@ -109,8 +109,8 @@ export const activityApi = {
     return apiRequestList<Activity>({ method: 'GET', url: '/activities', params: { 'filter[programme_id]': programmeId, per_page: 100 } })
   },
   /** All activities the caller's MDA owns (across catalog programmes). */
-  list(): Promise<Paginated<Activity>> {
-    return apiRequestList<Activity>({ method: 'GET', url: '/activities', params: { per_page: 100 } })
+  list(page = 1): Promise<Paginated<Activity>> {
+    return apiRequestList<Activity>({ method: 'GET', url: '/activities', params: { page, per_page: 100 } })
   },
   /** Full "View Activity" detail: programme, counts, beneficiaries, import summary, service requests. */
   get(id: string): Promise<ActivityDetail> {
@@ -142,9 +142,19 @@ export const activityApi = {
   },
 }
 
+export interface EnrollmentListParams {
+  page: number
+  per_page: number
+  status?: string
+}
+
 export const enrollmentApi = {
-  listForProgramme(programmeId: string): Promise<Paginated<Enrollment>> {
-    return apiRequestList<Enrollment>({ method: 'GET', url: '/enrollments', params: { 'filter[programme_id]': programmeId, per_page: 100 } })
+  listForProgramme(programmeId: string, { page, per_page, status }: EnrollmentListParams): Promise<Paginated<Enrollment>> {
+    return apiRequestList<Enrollment>({
+      method: 'GET',
+      url: '/enrollments',
+      params: { 'filter[programme_id]': programmeId, 'filter[status]': status || undefined, page, per_page },
+    })
   },
   enroll(programmeId: string, input: { beneficiary_id?: string; household_id?: string; activity_id?: string }): Promise<Enrollment> {
     return apiRequest<Enrollment>({ method: 'POST', url: `/programmes/${programmeId}/enrollments`, data: input })

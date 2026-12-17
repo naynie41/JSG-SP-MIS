@@ -14,6 +14,8 @@ vi.mock('./api', () => ({
   enrollmentApi: { listForProgramme: vi.fn(), enroll: vi.fn(), bulk: vi.fn(), update: vi.fn() },
 }))
 
+vi.mock('@/lib/auth/AuthProvider', () => ({ useAuth: () => ({ user: { role: { key: 'mda_admin' } } }) }))
+
 const create = programmeApi.create as Mock
 
 function renderModal(ui: ReactNode) {

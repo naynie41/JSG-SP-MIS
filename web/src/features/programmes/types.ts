@@ -229,6 +229,8 @@ export interface Enrollment {
   mda_id: string
   beneficiary_id: string | null
   household_id: string | null
+  /** The person, or the head of the household. On lists only. */
+  subject_name?: string | null
   status: EnrollmentStatus
   enrolled_on: string
   exited_on: string | null

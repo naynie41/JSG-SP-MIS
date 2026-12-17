@@ -14,9 +14,12 @@ use App\Domain\Programme\Models\Programme;
 use App\Domain\Registry\Models\Beneficiary;
 use App\Domain\Reporting\Export\Charts\SvgChart;
 use App\Domain\Reporting\Export\DashboardBoardExportBuilder;
+use App\Domain\Reporting\Export\ExecutiveReportBuilder;
+use App\Domain\Reporting\Export\PdfExporter;
 use App\Domain\Reporting\Export\ReportColumn;
 use App\Domain\Reporting\Export\ReportData;
 use App\Domain\Reporting\Export\ReportFigure;
+use App\Domain\Reporting\Services\DashboardScopeResolver;
 use App\Domain\Reporting\Services\DashboardService;
 use App\Domain\Reporting\Services\DashboardSnapshotService;
 use App\Domain\Reporting\Support\DashboardFilter;
@@ -82,6 +85,20 @@ class DashboardExportTest extends TestCase
         $this->assertStringNotContainsString('beneficiary_id', $body);
     }
 
+    public function test_the_csv_withholds_small_groups_of_people(): void
+    {
+        // One person has been helped; with the threshold off, the file may say so.
+        $executive = $this->user(null, RoleKey::Executive);
+        $served = fn (): string => collect(explode("\n", $this->download($executive, '?format=csv')->assertOk()->streamedContent()))
+            ->first(fn (string $line): bool => str_contains($line, 'Total beneficiaries'), '');
+
+        $this->assertStringContainsString('Under 5', $served());
+
+        config(['reporting.min_cell_size' => 0]);
+        $this->assertStringNotContainsString('Under', $served());
+        $this->assertStringContainsString('1', $served());
+    }
+
     public function test_export_supports_excel_and_pdf(): void
     {
         $exec = $this->user(null, RoleKey::Executive);
@@ -110,6 +127,87 @@ class DashboardExportTest extends TestCase
         $noRole = User::factory()->create(['mda_id' => $this->mda->id, 'role_id' => null]);
 
         $this->download($noRole, '?format=csv')->assertStatus(403);
+    }
+
+    /* ----------------------------------------------------------- executive report */
+
+    /**
+     * @param  list<array<string, mixed>>  $areas  coverage rows, by boundary code
+     */
+    private function executiveReport(array $areas = []): ReportData
+    {
+        $executive = $this->user(null, RoleKey::Executive);
+        $square = static fn (float $lon): array => ['type' => 'Polygon', 'coordinates' => [[[$lon, 12.0], [$lon + 0.3, 12.0], [$lon + 0.3, 12.3], [$lon, 12.0]]]];
+
+        return app(ExecutiveReportBuilder::class)->build(
+            app(DashboardService::class)->forUser($executive),
+            DashboardFilter::none(),
+            app(DashboardScopeResolver::class)->forUser($executive),
+            ['rows' => $areas, 'boundaries' => [
+                ['code' => 'dutse', 'name' => 'Dutse', 'geometry' => $square(9.0)],
+                ['code' => 'gumel', 'name' => 'Gumel', 'geometry' => $square(9.4)],
+                ['code' => 'auyo', 'name' => 'Auyo', 'geometry' => $square(9.8)],
+            ]],
+        );
+    }
+
+    public function test_the_executive_pdf_is_a_report_under_the_crest(): void
+    {
+        $response = $this->download($this->user(null, RoleKey::Executive), '?format=pdf')->assertOk();
+        $this->assertStringContainsString('/Subtype /Image', $response->streamedContent(), 'the crest is on the letterhead');
+
+        $data = $this->executiveReport([['key' => 'dutse', 'name' => 'Dutse', 'served' => 40], ['key' => 'gumel', 'name' => 'Gumel', 'served' => 9]]);
+
+        $this->assertSame(['People supported', 'People registered', 'Value delivered', 'Areas with support'], array_column($data->highlights, 'label'));
+        $this->assertSame('2', $data->highlights[3]['value']);
+        $this->assertSame('of 3 local government areas', $data->highlights[3]['note']);
+        $this->assertSame('1 of 3', $this->figure($data, 'Needs attention')->items[0]['value']);
+        $this->assertSame(['40 or more people', '9–39 people', 'No support yet'], array_column($this->figure($data, 'Where support has reached')->items, 'label'));
+        $this->assertSame('Programme', $data->columns[0]->label);
+    }
+
+    public function test_the_executive_pdf_withholds_small_groups(): void
+    {
+        // One person has been supported, through a programme that planned for four.
+        $data = $this->executiveReport([['key' => 'dutse', 'name' => 'Dutse', 'served' => 3]]);
+
+        $this->assertSame('Under 5', $data->highlights[0]['value']);
+        $this->assertSame('Under 5', $data->rows[0]['reached']);
+        $this->assertSame('Under 100%', $data->rows[0]['progress'], 'the share would give the count back');
+
+        $html = View::make('reports.pdf', ['data' => $data])->render();
+        $this->assertStringNotContainsString('Secretname', $html);
+
+        $svg = base64_decode(substr((string) $this->figure($data, 'People supported by area')->image, strlen('data:image/svg+xml;base64,')));
+        $this->assertStringContainsString('Under 5', $svg);
+        $this->assertStringNotContainsString('>3<', $svg);
+    }
+
+    public function test_the_executive_pdf_survives_an_empty_register(): void
+    {
+        Benefit::query()->delete();
+        Beneficiary::query()->forceDelete();
+        Activity::query()->forceDelete();
+        app(DashboardSnapshotService::class)->refreshAll();
+
+        $data = $this->executiveReport();
+
+        $this->assertSame('0', $data->highlights[0]['value']);
+        $this->assertSame([], $data->rows);
+        $this->assertStringStartsWith('%PDF', app(PdfExporter::class)->render($data));
+    }
+
+    public function test_chart_text_is_set_in_a_font_that_has_its_letters(): void
+    {
+        $font = static fn (string $label): string => base64_decode(substr((string) SvgChart::bars([['label' => $label, 'count' => 3, 'text' => 'x']], 330)['uri'], strlen('data:image/svg+xml;base64,')));
+
+        $this->assertStringContainsString('fonts/HankenGrotesk-Regular"', $font('Dutse'));
+        $this->assertStringContainsString('fonts/SpaceGrotesk-Medium"', $font('₦4,000'));
+        $this->assertStringContainsString('fonts/DejaVuSans"', $font('Ɗanjuma'));
+        foreach (['HankenGrotesk-Regular', 'HankenGrotesk-Bold', 'SpaceGrotesk-Medium'] as $name) {
+            $this->assertFileExists(resource_path("fonts/{$name}.ttf"));
+            $this->assertFileExists(resource_path("fonts/{$name}.ufm"));
+        }
     }
 
     /* ----------------------------------------------------------- MDA dashboard */
@@ -184,12 +282,12 @@ class DashboardExportTest extends TestCase
         $this->assertSame([2, 2, 2, 2, 2], array_map('count', $data->figureRows()));
     }
 
-    public function test_the_mda_pdf_draws_the_lga_map_shaded_by_band(): void
+    public function test_the_mda_pdf_shades_the_lga_map_by_how_many_live_there(): void
     {
         $officer = $this->user($this->mda, RoleKey::MdaAdmin);
         $square = static fn (float $lon, float $lat): array => ['type' => 'Polygon', 'coordinates' => [[[$lon, $lat], [$lon + 0.3, $lat], [$lon + 0.3, $lat + 0.3], [$lon, $lat + 0.3], [$lon, $lat]]]];
         $map = [
-            'rows' => [['key' => 'dutse', 'band' => 'red'], ['key' => 'gumel', 'band' => 'green']],
+            'rows' => [['key' => 'dutse', 'beneficiary_count' => 3], ['key' => 'gumel', 'beneficiary_count' => 40]],
             'boundaries' => [
                 ['code' => 'dutse', 'name' => 'Dutse', 'geometry' => $square(9.3, 11.7)],
                 ['code' => 'gumel', 'name' => 'Gumel', 'geometry' => $square(9.4, 12.6)],
@@ -202,10 +300,42 @@ class DashboardExportTest extends TestCase
         $figure = $this->figure($data, 'Coverage across your LGAs');
         $svg = base64_decode(substr((string) $figure->image, strlen('data:image/svg+xml;base64,')));
         $this->assertSame(3, substr_count($svg, '<path'));
-        $this->assertStringContainsString('#B23A31', $svg); // Dutse, low
-        $this->assertStringContainsString('#2F7D3B', $svg); // Gumel, high
-        $this->assertStringContainsString('#C9CBC1', $svg); // Auyo, no coverage
-        $this->assertSame('1 LGA', array_column($figure->items, 'value')[0]);
+        $this->assertStringContainsString('#7F9E3C', $svg); // Dutse, fewer
+        $this->assertStringContainsString('#33480F', $svg); // Gumel, most
+        $this->assertStringContainsString('#E3E5DC', $svg); // Auyo, nobody
+        $this->assertSame(['40 or more people', '3–39 people', 'No beneficiaries yet'], array_column($figure->items, 'label'));
+    }
+
+    public function test_the_board_counts_idle_programmes_instead_of_listing_them(): void
+    {
+        Programme::factory()->individual()->count(2)->create(['status' => 'active', 'name' => 'Nothing planned']);
+        app(DashboardSnapshotService::class)->refreshAll();
+        $admin = $this->user(null, RoleKey::SystemAdministrator);
+
+        $data = app(DashboardBoardExportBuilder::class)->build(app(DashboardService::class)->forUser($admin), DashboardFilter::none(), stateWide: true);
+
+        $this->assertNotContains('Nothing planned', array_column($data->rows, 'programme'));
+        $this->assertStringContainsString('no activity yet', (string) $data->tableNote);
+    }
+
+    public function test_a_wide_card_never_leaves_half_a_row_empty(): void
+    {
+        $card = static fn (string $title, bool $wide = false): ReportFigure => new ReportFigure($title, wide: $wide);
+        $data = new ReportData('x', 'x', 'x', 'x', now(), [], [], figures: [$card('a'), $card('wide', true), $card('b'), $card('c')]);
+
+        $this->assertSame([['a', 'b'], ['wide'], ['c']], array_map(static fn (array $row): array => array_column($row, 'title'), $data->figureRows()));
+    }
+
+    public function test_a_long_table_is_cut_in_the_pdf_and_says_so(): void
+    {
+        $limit = PdfExporter::rowLimit(1);
+        $rows = array_fill(0, $limit + 1, ['a' => '2026-08-22']);
+        $data = new ReportData('x', 'x', 'x', 'x', now(), [new ReportColumn('a', 'A')], $rows);
+
+        $html = View::make('reports.pdf', ['data' => $data, 'rows' => array_slice($rows, 0, 2)])->render();
+
+        $this->assertStringContainsString('first 2 of '.number_format($limit + 1).' rows', $html);
+        $this->assertSame(2, substr_count($html, '22 Aug 2026'));
     }
 
     public function test_without_boundaries_the_map_card_says_so(): void

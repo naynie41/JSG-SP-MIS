@@ -83,10 +83,11 @@ describe('HouseholdDetailPage', () => {
 
     renderPage(<HouseholdDetailPage />)
 
-    expect(await screen.findByText('Departed Person')).toBeInTheDocument()
-    // A closed history row is shown as such.
-    expect(screen.getByText('Closed')).toBeInTheDocument()
-    expect(screen.getByText('Open')).toBeInTheDocument()
+    // Someone who left stays on the record, apart from the people still there.
+    const left = await screen.findByRole('table', { name: 'People who left' })
+    expect(within(left).getByText('Departed Person')).toBeInTheDocument()
+    expect(within(left).queryByText('Amina Sadiq')).not.toBeInTheDocument()
+    expect(within(screen.getByRole('table', { name: 'Members' })).getByText('Amina Sadiq')).toBeInTheDocument()
   })
 
   it('moves a beneficiary into the household (closing their prior membership)', async () => {
@@ -97,11 +98,13 @@ describe('HouseholdDetailPage', () => {
     renderPage(<HouseholdDetailPage />)
 
     await screen.findAllByText('Amina Sadiq')
-    await user.click(screen.getByRole('button', { name: /move member in/i }))
+    await user.click(screen.getByRole('button', { name: 'Add member' }))
 
     const dialog = await screen.findByRole('dialog')
-    await user.selectOptions(within(dialog).getByLabelText('Beneficiary'), 'b-9')
-    await user.click(within(dialog).getByRole('button', { name: /^move member$/i }))
+    await user.type(within(dialog).getByLabelText('Person'), 'Musa')
+    await user.click(await within(dialog).findByRole('button', { name: /Musa Bello/ }))
+    await user.click(within(dialog).getByLabelText('Move them from the household they are in now'))
+    await user.click(within(dialog).getByRole('button', { name: 'Add member' }))
 
     await waitFor(() =>
       expect(moveMember).toHaveBeenCalledWith('h-1', expect.objectContaining({ beneficiary_id: 'b-9' })),

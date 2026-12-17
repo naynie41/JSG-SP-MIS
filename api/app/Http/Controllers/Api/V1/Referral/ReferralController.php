@@ -13,6 +13,7 @@ use App\Http\Requests\Referral\StoreReferralRequest;
 use App\Http\Requests\Referral\TransitionReferralRequest;
 use App\Http\Resources\ReferralResource;
 use App\Support\ApiResponse;
+use App\Support\NameLookup;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -24,6 +25,9 @@ use Illuminate\Http\Request;
  */
 class ReferralController extends Controller
 {
+    /** Relations whose names are shown beside the record. */
+    private const NAMES = ['beneficiary', 'fromMda', 'toMda'];
+
     public function __construct(private readonly ReferralService $referrals) {}
 
     /** Referrals involving the caller's MDA (`filter[direction]`, `filter[status]`). */
@@ -37,6 +41,7 @@ class ReferralController extends Controller
         $perPage = min(max($request->integer('per_page', 25), 1), 100);
 
         $page = Referral::query()
+            ->with(NameLookup::across(self::NAMES))
             ->when($direction === 'incoming', fn ($q) => $q->where('to_mda_id', $mdaId))
             ->when($direction === 'outgoing', fn ($q) => $q->where('from_mda_id', $mdaId))
             ->when(is_string($status) && $status !== '', fn ($q) => $q->where('status', $status))
@@ -74,7 +79,7 @@ class ReferralController extends Controller
             return ApiResponse::error('REFERRAL_INVALID', $e->getMessage(), [], 422);
         }
 
-        return ApiResponse::success((new ReferralResource($referral))->resolve(), status: 201);
+        return ApiResponse::success((new ReferralResource($referral->load(NameLookup::across(self::NAMES))))->resolve(), status: 201);
     }
 
     public function accept(TransitionReferralRequest $request, string $referral): JsonResponse
@@ -146,7 +151,7 @@ class ReferralController extends Controller
     private function withLedger(Referral $referral): array
     {
         return [
-            ...(new ReferralResource($referral))->resolve(),
+            ...(new ReferralResource($referral->load(NameLookup::across(self::NAMES))))->resolve(),
             'ledger' => $this->referrals->reconciliation($referral),
         ];
     }
@@ -162,6 +167,6 @@ class ReferralController extends Controller
             return ApiResponse::error('INVALID_TRANSITION', $e->getMessage(), [], 422);
         }
 
-        return ApiResponse::success((new ReferralResource($referral->fresh()))->resolve());
+        return ApiResponse::success((new ReferralResource($referral->refresh()->load(NameLookup::across(self::NAMES))))->resolve());
     }
 }

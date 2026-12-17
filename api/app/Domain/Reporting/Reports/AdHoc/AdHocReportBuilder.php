@@ -14,6 +14,7 @@ use App\Domain\Referral\Scopes\ReferralScope;
 use App\Domain\Reporting\Exceptions\InvalidReportDefinitionException;
 use App\Domain\Reporting\Export\ReportColumn;
 use App\Domain\Reporting\Export\ReportData;
+use App\Domain\Reporting\Segments\CellSizeGuard;
 use App\Domain\Reporting\Support\DashboardScope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -31,6 +32,11 @@ use Illuminate\Support\Str;
  */
 class AdHocReportBuilder
 {
+    /** Datasets whose counts are of people or what they were given, so a small one is withheld. */
+    private const PEOPLE = ['beneficiaries', 'benefits'];
+
+    public function __construct(private readonly CellSizeGuard $guard) {}
+
     /** Assert a definition is well-formed and within the caller's scope. */
     public function validate(AdHocDefinition $definition, DashboardScope $scope): void
     {
@@ -111,7 +117,10 @@ class AdHocReportBuilder
                 $row["d{$i}"] = $this->renderDimension((string) $dimensions[$dimKey]['render'], $record->getAttribute("d{$i}"), $names);
             }
             foreach ($definition->measures as $j => $measureKey) {
-                $row["m{$j}"] = $this->renderMeasure((string) $measures[$measureKey]['render'], $record->getAttribute("m{$j}"));
+                $raw = $record->getAttribute("m{$j}");
+                $row["m{$j}"] = $measureKey === 'count' && in_array($definition->dataset, self::PEOPLE, true)
+                    ? $this->guard->write((int) $raw, $scope)
+                    : $this->renderMeasure((string) $measures[$measureKey]['render'], $raw);
             }
             $rows[] = $row;
         }

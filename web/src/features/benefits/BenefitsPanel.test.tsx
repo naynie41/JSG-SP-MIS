@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Mock } from 'vitest'
 import type { ReactNode } from 'react'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router-dom'
 import { ToastProvider } from '@/components/Toast/ToastProvider'
 import { BenefitsPanel } from './BenefitsPanel'
 import { benefitApi, flagApi } from './api'
@@ -24,7 +25,9 @@ function renderPanel(ui: ReactNode) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={qc}>
-      <ToastProvider>{ui}</ToastProvider>
+      <ToastProvider>
+        <MemoryRouter>{ui}</MemoryRouter>
+      </ToastProvider>
     </QueryClientProvider>,
   )
 }
@@ -45,13 +48,13 @@ describe('BenefitsPanel (per-beneficiary ledger)', () => {
     renderPanel(<BenefitsPanel beneficiaryId="b-1" />)
 
     // Ledger row with a status badge + Naira value.
-    expect(await screen.findByText('Cash')).toBeInTheDocument()
-    expect(screen.getByText('Verified')).toBeInTheDocument()
-    expect(screen.getByText('₦5,000.00')).toBeInTheDocument()
+    const row = (await screen.findByText('Verified')).closest('tr')!
+    expect(within(row).getByText('Cash')).toBeInTheDocument()
+    expect(within(row).getByText('₦5,000.00')).toBeInTheDocument()
 
     // Double-dipping flag surfaced, and reviewable.
-    expect(screen.getByText(/potential double-dipping/i)).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: /dismiss/i }))
+    expect(screen.getByRole('heading', { name: 'Possible double benefits' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Not a problem' }))
     await waitFor(() => expect(review).toHaveBeenCalledWith('fl-1', { status: 'dismissed' }))
   })
 })

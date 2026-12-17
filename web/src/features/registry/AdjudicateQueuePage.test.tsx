@@ -130,7 +130,7 @@ describe('AdjudicateQueuePage', () => {
 
     // The existing record is represented only by verdicts.
     expect(screen.getByText('Different')).toBeInTheDocument()
-    expect(screen.getByText('Nearly the same')).toBeInTheDocument()
+    expect(screen.getByText('Similar')).toBeInTheDocument()
     expect(screen.getByText('Not on their record')).toBeInTheDocument()
   })
 
@@ -149,9 +149,7 @@ describe('AdjudicateQueuePage', () => {
     get.mockResolvedValue(batch([row()]))
     renderPage()
 
-    expect(await screen.findByText(/above the review threshold/i)).toBeInTheDocument()
-    expect(screen.getByText('review 0.72')).toBeInTheDocument()
-    expect(screen.getByText('auto-accept 0.95')).toBeInTheDocument()
+    expect(await screen.findByText('Strong match')).toBeInTheDocument()
     // The raw composite is an audit-log detail, not a decision aid.
     expect(screen.queryByText(/0\.87/)).not.toBeInTheDocument()
   })
@@ -163,8 +161,8 @@ describe('AdjudicateQueuePage', () => {
     get.mockResolvedValue(batch([r]))
     renderPage()
 
-    expect(await screen.findByText(/definitively the same person/i)).toBeInTheDocument()
-    expect(screen.queryByText(/above the review threshold/i)).not.toBeInTheDocument()
+    expect(await screen.findByText(/so this is the same person/i)).toBeInTheDocument()
+    expect(screen.queryByText(/strong match/i)).not.toBeInTheDocument()
   })
 
   it('reports progress and opens on the first undecided row', async () => {
@@ -178,8 +176,7 @@ describe('AdjudicateQueuePage', () => {
     renderPage()
 
     // Row 1 is decided, so the queue opens on row 2.
-    expect(await screen.findByText(/2 of 3 · 1 decided/)).toBeInTheDocument()
-    expect(screen.getByText('Row 2')).toBeInTheDocument()
+    expect(await screen.findByText('Row 2. 2 of 3, 1 decided')).toBeInTheDocument()
   })
 
   it('moves through the queue with the arrow keys', async () => {
@@ -187,18 +184,18 @@ describe('AdjudicateQueuePage', () => {
     const user = userEvent.setup()
     renderPage()
 
-    expect(await screen.findByText('Row 1')).toBeInTheDocument()
+    expect(await screen.findByText(/^Row 1\./)).toBeInTheDocument()
     await user.keyboard('{ArrowRight}')
-    await waitFor(() => expect(screen.getByText('Row 2')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText(/^Row 2\./)).toBeInTheDocument())
     await user.keyboard('{ArrowLeft}')
-    await waitFor(() => expect(screen.getByText('Row 1')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText(/^Row 1\./)).toBeInTheDocument())
   })
 
   it('says so plainly when there is nothing to adjudicate', async () => {
     get.mockResolvedValue(batch([row({ match: { band: 'none', candidates: [] } })]))
     renderPage()
 
-    expect(await screen.findByText(/nothing to adjudicate/i)).toBeInTheDocument()
+    expect(await screen.findByText('Nothing to decide')).toBeInTheDocument()
   })
 
   /**
@@ -267,10 +264,10 @@ describe('AdjudicateQueuePage', () => {
     get.mockResolvedValue(batch([exactDuplicateRow(5)]))
     renderPage()
 
-    expect(await screen.findByText('Row 5')).toBeInTheDocument()
+    expect(await screen.findByText(/^Row 5\./)).toBeInTheDocument()
     // The existing record is disclosed so the decision can actually be made.
     expect(screen.getByText('Ladidi Ciroma')).toBeInTheDocument()
-    expect(screen.getByText('Ministry of Health')).toBeInTheDocument()
+    expect(screen.getAllByText(/Ministry of Health/)[0]).toBeInTheDocument()
   })
 
   it('states what the existing person already received, without calling it expenditure', async () => {
@@ -288,7 +285,7 @@ describe('AdjudicateQueuePage', () => {
 
     const line = await screen.findByText(/3 deliveries/)
     expect(line).toHaveTextContent('₦45,000.00 delivered')
-    expect(line).toHaveTextContent('last 2026-06-30')
+    expect(line).toHaveTextContent('last on 30 Jun 2026')
     // Delivery value is NOT treasury expenditure.
     expect(line).not.toHaveTextContent(/spent|disbursed|expenditure/i)
   })
@@ -316,7 +313,7 @@ describe('AdjudicateQueuePage', () => {
     get.mockResolvedValue({ ...b, matching_thresholds: null })
     renderPage()
 
-    expect(await screen.findByText('Row 5')).toBeInTheDocument()
+    expect(await screen.findByText(/^Row 5\./)).toBeInTheDocument()
     expect(screen.getByText(/1 of 2/)).toBeInTheDocument()
   })
 })

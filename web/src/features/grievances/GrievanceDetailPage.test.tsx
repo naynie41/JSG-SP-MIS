@@ -57,7 +57,7 @@ describe('GrievanceDetailPage (assign + resolve)', () => {
     renderDetail(<GrievanceDetailPage />)
     await screen.findByRole('heading', { name: 'Payment' })
 
-    fireEvent.change(screen.getByLabelText('Assign to'), { target: { value: 'u-2' } })
+    fireEvent.change(screen.getByLabelText('Team member'), { target: { value: 'u-2' } })
     await user.click(screen.getByRole('button', { name: 'Assign' }))
 
     await waitFor(() => expect(assign).toHaveBeenCalledWith('g-1', 'u-2'))
@@ -75,11 +75,11 @@ describe('GrievanceDetailPage (assign + resolve)', () => {
     await user.click(screen.getByRole('button', { name: 'Resolve' }))
     let resolveButtons = screen.getAllByRole('button', { name: 'Resolve' })
     await user.click(resolveButtons[resolveButtons.length - 1]!)
-    expect(await screen.findByText(/Resolution notes is required/i)).toBeInTheDocument()
+    expect(await screen.findByText('Write something first')).toBeInTheDocument()
     expect(act).not.toHaveBeenCalled()
 
     // Provide notes → resolve is sent with them.
-    fireEvent.change(screen.getByLabelText(/Resolution notes/i), { target: { value: 'Payment re-issued' } })
+    fireEvent.change(screen.getByLabelText('How was it resolved?'), { target: { value: 'Payment re-issued' } })
     resolveButtons = screen.getAllByRole('button', { name: 'Resolve' })
     await user.click(resolveButtons[resolveButtons.length - 1]!)
     await waitFor(() => expect(act).toHaveBeenCalledWith('g-1', 'resolve', { resolution_notes: 'Payment re-issued' }))

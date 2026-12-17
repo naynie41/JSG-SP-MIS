@@ -15,6 +15,8 @@ vi.mock('./api', () => ({
   enrollmentApi: {},
 }))
 
+vi.mock('@/lib/auth/AuthProvider', () => ({ useAuth: () => ({ user: { role: { key: 'mda_admin' } } }) }))
+
 const navigate = vi.fn()
 vi.mock('react-router-dom', async (importOriginal) => ({
   ...(await importOriginal<typeof import('react-router-dom')>()),
@@ -114,7 +116,7 @@ describe('ActivityFormModal', () => {
     expect(fields[0]).toBe(programme)
 
     // Default is "No" → the action creates the activity alone, but still needs a programme.
-    await user.type(screen.getByLabelText('Name of activity'), 'Q1 Round')
+    await user.type(screen.getByLabelText('Activity name'), 'Q1 Round')
     await user.click(screen.getByRole('button', { name: /create activity/i }))
     expect(await screen.findByText(/select a programme/i)).toBeInTheDocument()
   })
@@ -125,10 +127,10 @@ describe('ActivityFormModal', () => {
     renderModal(<ActivityFormModal open onClose={() => {}} />)
 
     await selectProgramme(user, 'p-2')
-    await user.type(screen.getByLabelText('Name of activity'), 'Dry-season Round')
+    await user.type(screen.getByLabelText('Activity name'), 'Dry-season Round')
 
     // "No" (default): no target, no upload affordance.
-    expect(screen.queryByLabelText('Target beneficiaries')).toBeNull()
+    expect(screen.queryByLabelText('Target number of people')).toBeNull()
     expect(screen.queryByRole('button', { name: /next: upload/i })).toBeNull()
 
     await user.click(screen.getByRole('button', { name: /create activity/i }))
@@ -148,7 +150,7 @@ describe('ActivityFormModal', () => {
     renderModal(<ActivityFormModal open onClose={() => {}} />)
 
     await selectProgramme(user, 'p-2')
-    await user.type(screen.getByLabelText('Name of activity'), 'Dry-season Round')
+    await user.type(screen.getByLabelText('Activity name'), 'Dry-season Round')
     await user.click(screen.getByRole('button', { name: /create activity/i }))
 
     // Post-save confirmation → View activity opens the detail page.
@@ -161,8 +163,8 @@ describe('ActivityFormModal', () => {
     renderModal(<ActivityFormModal open onClose={() => {}} />)
 
     await selectProgramme(user, 'p-1')
-    await user.selectOptions(screen.getByLabelText(/involve beneficiaries/i), 'yes')
-    await user.type(screen.getByLabelText('Name of activity'), 'Q1 Round')
+    await user.selectOptions(screen.getByLabelText('Does it register or serve people?'), 'yes')
+    await user.type(screen.getByLabelText('Activity name'), 'Q1 Round')
     await user.click(screen.getByRole('button', { name: /next: upload/i }))
 
     expect(await screen.findByText(/a target is required/i)).toBeInTheDocument()
@@ -174,9 +176,9 @@ describe('ActivityFormModal', () => {
     renderModal(<ActivityFormModal open onClose={() => {}} />)
 
     await selectProgramme(user, 'p-1')
-    await user.selectOptions(screen.getByLabelText(/involve beneficiaries/i), 'yes')
-    await user.type(screen.getByLabelText('Name of activity'), 'Q1 Round')
-    await user.type(screen.getByLabelText('Target beneficiaries'), '250')
+    await user.selectOptions(screen.getByLabelText('Does it register or serve people?'), 'yes')
+    await user.type(screen.getByLabelText('Activity name'), 'Q1 Round')
+    await user.type(screen.getByLabelText('Target number of people'), '250')
     await user.click(screen.getByRole('button', { name: /next: upload/i }))
 
     // Step 2 is mandatory — there is no "skip & create" escape hatch.
@@ -196,12 +198,12 @@ describe('ActivityFormModal', () => {
     expect(navigate).toHaveBeenCalledWith('/imports/batch-9')
   })
 
-  it('names the activity fields in full', async () => {
+  it('names the activity fields', async () => {
     renderModal(<ActivityFormModal open onClose={() => {}} />)
 
-    expect(await screen.findByLabelText('Name of activity')).toBeInTheDocument()
-    expect(screen.getByLabelText('Description of the activity')).toBeInTheDocument()
-    expect(screen.getByLabelText('Budget of the activity (₦)')).toBeInTheDocument()
+    expect(await screen.findByLabelText('Activity name')).toBeInTheDocument()
+    expect(screen.getByLabelText('Description')).toBeInTheDocument()
+    expect(screen.getByLabelText('Budget (₦)')).toBeInTheDocument()
   })
 
   it('requires a funding source', async () => {
@@ -211,7 +213,7 @@ describe('ActivityFormModal', () => {
     await screen.findByLabelText('Programme')
     await waitFor(() => expect(screen.getByRole('option', { name: 'Cash Transfer' })).toBeInTheDocument())
     await user.selectOptions(screen.getByLabelText('Programme'), 'p-1')
-    await user.type(screen.getByLabelText('Name of activity'), 'Q1 Round')
+    await user.type(screen.getByLabelText('Activity name'), 'Q1 Round')
     await user.click(screen.getByRole('button', { name: /create activity/i }))
 
     expect(await screen.findByText('Choose how this activity is funded')).toBeInTheDocument()
@@ -224,7 +226,7 @@ describe('ActivityFormModal', () => {
     renderModal(<ActivityFormModal open onClose={() => {}} />)
 
     await selectProgramme(user, 'p-1')
-    await user.type(screen.getByLabelText('Name of activity'), 'Partner round')
+    await user.type(screen.getByLabelText('Activity name'), 'Partner round')
     // Not asked for the partner list until partners is the funding source.
     expect(fundingPartners).not.toHaveBeenCalled()
     expect(screen.queryByLabelText('Social protection partner')).toBeNull()
@@ -247,7 +249,7 @@ describe('ActivityFormModal', () => {
     renderModal(<ActivityFormModal open onClose={() => {}} />)
 
     await selectProgramme(user, 'p-1')
-    await user.type(screen.getByLabelText('Name of activity'), 'Partner round')
+    await user.type(screen.getByLabelText('Activity name'), 'Partner round')
     await user.selectOptions(screen.getByLabelText('Funding source'), 'partner')
     await screen.findByLabelText('Social protection partner')
     await user.click(screen.getByRole('button', { name: /create activity/i }))
@@ -262,7 +264,7 @@ describe('ActivityFormModal', () => {
     renderModal(<ActivityFormModal open onClose={() => {}} />)
 
     await selectProgramme(user, 'p-1')
-    await user.type(screen.getByLabelText('Name of activity'), 'Donor round')
+    await user.type(screen.getByLabelText('Activity name'), 'Donor round')
     await choosePartner(user, 'dp-2')
     await user.click(screen.getByLabelText('Co-funded with government'))
 
@@ -290,7 +292,7 @@ describe('ActivityFormModal', () => {
     renderModal(<ActivityFormModal open onClose={() => {}} />)
 
     await selectProgramme(user, 'p-1')
-    await user.type(screen.getByLabelText('Name of activity'), 'Multi-area round')
+    await user.type(screen.getByLabelText('Activity name'), 'Multi-area round')
 
     // Two LGAs: specific wards in one, the whole of the other.
     await addLga(user, 'lga-dutse', 'Dutse')
@@ -325,7 +327,7 @@ describe('ActivityFormModal', () => {
     renderModal(<ActivityFormModal open onClose={() => {}} />)
 
     await selectProgramme(user, 'p-1')
-    await user.type(screen.getByLabelText('Name of activity'), 'Whole LGA round')
+    await user.type(screen.getByLabelText('Activity name'), 'Whole LGA round')
     await addLga(user, 'lga-dutse', 'Dutse')
 
     await user.click(screen.getByRole('button', { name: /create activity/i }))
@@ -345,9 +347,9 @@ describe('ActivityFormModal', () => {
     renderModal(<ActivityFormModal open onClose={() => {}} />)
 
     await selectProgramme(user, 'p-1')
-    await user.selectOptions(screen.getByLabelText('Does this activity involve beneficiaries?'), 'yes')
-    await user.type(screen.getByLabelText('Name of activity'), 'Q1 Round')
-    await user.type(screen.getByLabelText('Target beneficiaries'), '250')
+    await user.selectOptions(screen.getByLabelText('Does it register or serve people?'), 'yes')
+    await user.type(screen.getByLabelText('Activity name'), 'Q1 Round')
+    await user.type(screen.getByLabelText('Target number of people'), '250')
 
     await addLga(user, 'lga-dutse', 'Dutse')
     const dutse = await screen.findByRole('region', { name: 'Dutse' })
@@ -381,9 +383,9 @@ describe('ActivityFormModal', () => {
     renderModal(<ActivityFormModal open onClose={() => {}} />)
 
     await selectProgramme(user, 'p-1')
-    await user.selectOptions(screen.getByLabelText('Does this activity involve beneficiaries?'), 'yes')
-    await user.type(screen.getByLabelText('Name of activity'), 'Q1 Round')
-    await user.type(screen.getByLabelText('Target beneficiaries'), '250')
+    await user.selectOptions(screen.getByLabelText('Does it register or serve people?'), 'yes')
+    await user.type(screen.getByLabelText('Activity name'), 'Q1 Round')
+    await user.type(screen.getByLabelText('Target number of people'), '250')
     await addLga(user, 'lga-dutse', 'Dutse')
     const dutse = await screen.findByRole('region', { name: 'Dutse' })
     await waitFor(() => expect(within(dutse).getByLabelText('Limawa')).toBeInTheDocument())
@@ -407,7 +409,7 @@ describe('ActivityFormModal', () => {
     renderModal(<ActivityFormModal open onClose={() => {}} />)
 
     await selectProgramme(user, 'p-1')
-    await user.type(screen.getByLabelText('Name of activity'), 'Bad wards')
+    await user.type(screen.getByLabelText('Activity name'), 'Bad wards')
     await addLga(user, 'lga-dutse', 'Dutse')
     const dutse = await screen.findByRole('region', { name: 'Dutse' })
     await waitFor(() => expect(within(dutse).getByLabelText('Limawa')).toBeInTheDocument())

@@ -1,7 +1,7 @@
 import { Outlet } from 'react-router-dom'
 import { NoAccess } from '@/components/Console'
 import { useAuth } from '@/lib/auth/AuthProvider'
-import styles from './console.module.css'
+import styles from '@/features/console/console.module.css'
 
 /**
  * System Administrator console shell. Its pages are listed in app/nav.ts; Settings, which

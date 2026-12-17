@@ -26,6 +26,7 @@ use Laravel\Sanctum\HasApiTokens;
  * @property Carbon|null $email_verified_at
  * @property string $password
  * @property bool $must_change_password
+ * @property Carbon|null $default_password_expires_at
  * @property string|null $mda_id
  * @property string|null $role_id
  * @property UserStatus $status
@@ -132,6 +133,7 @@ class User extends Authenticatable implements MdaScoped
             // Deliberately NOT in $fillable: set only via forceFill, so no request
             // payload can clear a pending forced password change (SECURITY.md §2).
             'must_change_password' => 'boolean',
+            'default_password_expires_at' => 'datetime',
             'status' => UserStatus::class,
             'mfa_secret' => 'encrypted', // encrypted at rest (SECURITY.md §2)
             'mfa_recovery_codes' => 'encrypted:array', // one-time codes, encrypted at rest
@@ -165,6 +167,12 @@ class User extends Authenticatable implements MdaScoped
     public function isLocked(): bool
     {
         return $this->locked_until !== null && $this->locked_until->isFuture();
+    }
+
+    /** Still on the default password, and past the time it was good for. */
+    public function defaultPasswordExpired(): bool
+    {
+        return $this->must_change_password && $this->default_password_expires_at?->isPast() === true;
     }
 
     /**

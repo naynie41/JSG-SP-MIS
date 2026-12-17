@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { DatabaseZap, FileUp, Users } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Badge } from '@/components/Badge/Badge'
@@ -6,7 +6,6 @@ import { statusVariant } from '@/components/Badge/statusVariant'
 import {
   Blank,
   BlankPanel,
-  consoleStyles,
   FilterSelect,
   ListTable,
   LoadError,
@@ -14,21 +13,24 @@ import {
   NoAccess,
   Page,
   Panel,
+  SearchBox,
   Stats,
   TwoLine,
 } from '@/components/Console'
 import type { Column } from '@/components/DataTable/DataTable'
 import { useDashboard } from '@/features/dashboard/hooks'
 import { useMdas } from '@/features/mdas/hooks'
+import { IMPORT_STATUS_LABELS } from '@/features/registry/constants'
 import { useImportSearch } from '@/features/registry/hooks'
 import type { ImportBatch } from '@/features/registry/types'
 import { countText } from '@/features/reports/counts'
 import { useAuth } from '@/lib/auth/AuthProvider'
+import { useDebounced } from '@/lib/hooks/useDebounced'
 import { formatDay } from '@/lib/utils/datetime'
-import { BarPanel, COLOR, Meters, shareOf, Split } from './charts'
-import { AgePanel, GenderSplit, GrowthPanel, HouseholdPanel, LgaPanel, SourceSplit } from './figures'
+import { BarPanel, COLOR, Meters, shareOf, Split } from '@/features/console/charts'
+import { AgePanel, GenderSplit, GrowthPanel, HouseholdPanel, LgaPanel, SourceSplit } from '@/features/console/figures'
 import { useAdminSummary } from './hooks'
-import styles from './console.module.css'
+import styles from '@/features/console/console.module.css'
 
 const count = (value: number | null | undefined) => (value ?? 0).toLocaleString()
 
@@ -173,15 +175,6 @@ function QualityPanel() {
 
 /* ------------------------------------------------------------------- imports */
 
-const STATUS_LABELS: Record<string, string> = {
-  mapping_required: 'Needs column match',
-  pending: 'Waiting',
-  processing: 'Checking',
-  preview_ready: 'Ready to review',
-  committing: 'Saving',
-  completed: 'Completed',
-  failed: 'Failed',
-}
 const PER_PAGE = 10
 
 /** Every MDA's uploads. Read only: bulk ingestion belongs to an acting MDA (Decisions §10). */
@@ -191,18 +184,9 @@ function ImportsPanel() {
   const { data: mdas } = useMdas(hasPermission('mda.view'))
 
   const [typed, setTyped] = useState('')
-  const [q, setQ] = useState('')
+  const q = useDebounced(typed.trim())
   const [status, setStatus] = useState('')
   const [page, setPage] = useState(1)
-
-  // The server does the searching, so wait for a pause in typing.
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setQ(typed.trim())
-      setPage(1)
-    }, 300)
-    return () => clearTimeout(timer)
-  }, [typed])
 
   const { data, isLoading, refetch } = useImportSearch({ page, per_page: PER_PAGE, status, q }, canView)
 
@@ -224,8 +208,8 @@ function ImportsPanel() {
       key: 'status',
       header: 'Status',
       render: (b) => (
-        <Badge variant={b.status === 'mapping_required' ? 'warning' : statusVariant(`batch.${b.status}`)}>
-          {STATUS_LABELS[b.status] ?? b.status}
+        <Badge variant={statusVariant(`batch.${b.status}`)}>
+          {IMPORT_STATUS_LABELS[b.status] ?? b.status}
         </Badge>
       ),
     },
@@ -240,17 +224,17 @@ function ImportsPanel() {
       loading={isLoading}
       toolbar={
         <>
-          <input
-            type="search"
-            className={`${consoleStyles.control} ${consoleStyles.search}`}
-            placeholder="Search files"
-            aria-label="Search files"
+          <SearchBox
+            label="Search files"
             value={typed}
-            onChange={(event) => setTyped(event.target.value)}
+            onChange={(value) => {
+              setTyped(value)
+              setPage(1)
+            }}
           />
           <FilterSelect
             label="All statuses"
-            options={Object.entries(STATUS_LABELS).map(([value, label]) => ({ value, label }))}
+            options={Object.entries(IMPORT_STATUS_LABELS).map(([value, label]) => ({ value, label }))}
             value={status}
             onChange={(value) => {
               setStatus(value)
@@ -267,7 +251,6 @@ function ImportsPanel() {
         onClear: filtered
           ? () => {
               setTyped('')
-              setQ('')
               setStatus('')
               setPage(1)
             }

@@ -12,11 +12,17 @@ export interface RoleOption {
   requires_mda: boolean
 }
 
+export interface TemporaryPassword {
+  temporary_password: string
+  temporary_password_expires_at: string | null
+}
+
+/** A new account, with the default password its holder signs in with once. */
+export type CreatedUser = ManagedUser & TemporaryPassword
+
 export interface CreateUserInput {
   name: string
   email: string
-  password: string
-  password_confirmation: string
   role_id: string
   mda_id?: string
 }

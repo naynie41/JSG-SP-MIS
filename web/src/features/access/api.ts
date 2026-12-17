@@ -5,17 +5,12 @@ import type {
   CreateGrantInput,
   MatrixRole,
   PermissionMatrix,
-  PermissionModules,
 } from './types'
 
 export const accessApi = {
   async roles(): Promise<AccessRole[]> {
     const { roles } = await apiRequest<{ roles: AccessRole[] }>({ method: 'GET', url: '/roles' })
     return roles
-  },
-  async permissions(): Promise<PermissionModules> {
-    const { modules } = await apiRequest<{ modules: PermissionModules }>({ method: 'GET', url: '/permissions' })
-    return modules
   },
   matrix(): Promise<PermissionMatrix> {
     return apiRequest<PermissionMatrix>({ method: 'GET', url: '/access/matrix' })

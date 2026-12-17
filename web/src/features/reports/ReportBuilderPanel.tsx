@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react'
-import type { ReactNode } from 'react'
 import { BarChart3, FileDown, Table2 } from 'lucide-react'
 import { Button } from '@/components/Button/Button'
 import { Badge } from '@/components/Badge/Badge'
@@ -47,12 +46,6 @@ interface ReportBuilderPanelProps {
    * Off by default, so the administration console keeps the full builder.
    */
   peopleProfileOnly?: boolean
-  /**
-   * A purpose-built report for a subject, shown instead of the generic group-and-total
-   * builder. For subjects where "group by" and "measure" are not the questions anyone
-   * brings — the duplicate review queue, for one.
-   */
-  subjectPanels?: Partial<Record<string, ReactNode>>
   /** Controls only, without the explanatory lines (the administration console). */
   plain?: boolean
 }
@@ -71,11 +64,9 @@ export function ReportBuilderPanel({
   canExport,
   exportSummary = false,
   peopleProfileOnly = false,
-  subjectPanels,
   plain = false,
 }: ReportBuilderPanelProps) {
   const [subject, setSubject] = useState<string>(PEOPLE)
-  const customPanel = subject === PEOPLE ? undefined : subjectPanels?.[subject]
 
   const subjects = useMemo(
     () => [
@@ -100,24 +91,19 @@ export function ReportBuilderPanel({
               ? peopleProfileOnly
                 ? 'A PDF picture of everyone on your register — gender and age, status, source and location.'
                 : 'Filter the people in your scope, then export the result.'
-              : customPanel
-                ? 'See where this stands, narrow it if you need to, then export it.'
-                : 'Group and count this data, then export the result.'
+              : 'Group and count this data, then export the result.'
           }
         />
       </div>
 
       {subject === PEOPLE ? (
         peopleProfileOnly ? (
-          <RegisterProfilePanel canExport={canExport} />
+          <RegisterProfilePanel canExport={canExport} plain={plain} />
         ) : (
           // Filtering the registry only previews until Export is pressed, and the server
           // gates that, so this stays available on `reporting.view` as it always has.
           <SegmentBuilder exportSummary={exportSummary} plain={plain} />
         )
-      ) : customPanel ? (
-        // The panel gates its own export on the permission it needs.
-        customPanel
       ) : canExport ? (
         <BuilderPanel datasets={datasets} initialDataset={subject} key={subject} plain={plain} />
       ) : (
@@ -143,11 +129,24 @@ export function ReportBuilderPanel({
  * location. It carries no personal records at all, which is why it needs nothing beyond
  * the ordinary reporting export permission.
  */
-function RegisterProfilePanel({ canExport }: { canExport: boolean }) {
+function RegisterProfilePanel({ canExport, plain }: { canExport: boolean; plain: boolean }) {
   const profile = useRegisterProfile()
 
   if (!canExport) {
     return <p className={styles.muted}>Generating this report needs the reporting export permission.</p>
+  }
+
+  if (plain) {
+    return (
+      <div className={styles.segment}>
+        <p>Everyone on your register as charts: gender and age, status, source and place</p>
+        <div>
+          <Button leftIcon={FileDown} onClick={() => profile.mutate()} loading={profile.isPending}>
+            Create PDF
+          </Button>
+        </div>
+      </div>
+    )
   }
 
   return (

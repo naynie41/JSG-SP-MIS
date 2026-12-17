@@ -5,8 +5,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { ToastProvider } from '@/components/Toast/ToastProvider'
 import { MdaOverviewPage } from './MdaOverviewPage'
-import { MdaProgrammeDetailPage } from './MdaProgrammeDetailPage'
+import { ProgrammeDetailPage } from '@/features/programmes/ProgrammeDetailPage'
 import { programmeApi, activityApi } from '@/features/programmes/api'
+import { mdaApi } from './api'
 import { dashboardApi } from '@/features/dashboard/api'
 
 vi.mock('@/features/programmes/api', () => ({
@@ -35,6 +36,7 @@ vi.mock('@/lib/auth/AuthProvider', () => ({
   }),
 }))
 
+const actionRequired = mdaApi.actionRequired as Mock
 const getDashboard = dashboardApi.get as Mock
 const getProgramme = programmeApi.get as Mock
 const listActivities = activityApi.listForProgramme as Mock
@@ -67,33 +69,34 @@ function renderPage(ui: React.ReactNode, path = '/mda') {
 describe('MDA console — failure states', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    actionRequired.mockResolvedValue({ pending_referrals: 0, pending_service_requests: 0, mda_id: 'm1' })
     perms.value = ['dashboard.view', 'programme.view', 'activity.view']
   })
 
   it('never reports an MDA as all-clear when the check itself failed', async () => {
-    getDashboard.mockRejectedValue(new Error('network'))
+    actionRequired.mockRejectedValue(new Error('network'))
     renderPage(<MdaOverviewPage />)
 
-    expect(await screen.findByText(/Could not load your alerts/i)).toBeInTheDocument()
-    expect(screen.queryByText(/Nothing overdue or unresolved/i)).not.toBeInTheDocument()
+    expect(await screen.findByText(/Some of this could not be loaded/i)).toBeInTheDocument()
+    expect(screen.queryByText('Nothing needs attention')).not.toBeInTheDocument()
+  })
+
+  it('keeps the live work queue visible while the slow snapshot loads', async () => {
+    // The counts come from their own endpoint. Holding them behind the dashboard snapshot
+    // would make the one live thing on the page wait on the one that can be old.
+    actionRequired.mockResolvedValue({ pending_referrals: 2, pending_service_requests: 0, mda_id: 'm1' })
+    getDashboard.mockImplementation(() => new Promise(() => {}))
+    renderPage(<MdaOverviewPage />)
+
+    expect(await screen.findByRole('link', { name: 'Answer: Referrals to answer' })).toBeInTheDocument()
   })
 
   it('says a failure is a failure, not an empty result', async () => {
     getDashboard.mockRejectedValue(new Error('network'))
     renderPage(<MdaOverviewPage />)
 
-    expect(await screen.findByText(/not showing what your MDA has/i)).toBeInTheDocument()
+    expect(await screen.findByText('Could not load your figures')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument()
-  })
-
-  it('keeps the live work queue visible while the slow snapshot loads', async () => {
-    // Action-required counts come from their own endpoint. The page used to hold them
-    // behind the dashboard snapshot, so the one genuinely live thing on the Overview
-    // waited on the one thing that can be fifteen minutes old.
-    getDashboard.mockImplementation(() => new Promise(() => {}))
-    renderPage(<MdaOverviewPage />)
-
-    expect(await screen.findByRole('heading', { name: 'Action required' })).toBeInTheDocument()
   })
 
   it('does not spin forever when a programme cannot be loaded', async () => {
@@ -101,17 +104,17 @@ describe('MDA console — failure states', () => {
     // programme undefined — a permanent "Loading programme" with no way out.
     getProgramme.mockRejectedValue(new Error('404'))
     listActivities.mockResolvedValue({ items: [] })
-    renderPage(<MdaProgrammeDetailPage />, '/mda/programmes/p1')
+    renderPage(<ProgrammeDetailPage />, '/mda/programmes/p1')
 
     expect(await screen.findByText(/Could not load this programme/i)).toBeInTheDocument()
     expect(screen.queryByText(/Loading programme/i)).not.toBeInTheDocument()
   })
 
-  it('tells a refused user who can grant access', async () => {
+  it('refuses plainly, and asks the server for nothing', async () => {
     perms.value = []
     renderPage(<MdaOverviewPage />)
 
-    expect(await screen.findByText(/do not have permission/i)).toBeInTheDocument()
-    expect(screen.getByText(/administrator/i)).toBeInTheDocument()
+    expect(await screen.findByText(/do not have access to the overview/i)).toBeInTheDocument()
+    expect(getDashboard).not.toHaveBeenCalled()
   })
 })

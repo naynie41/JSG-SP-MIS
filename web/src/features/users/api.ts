@@ -1,5 +1,5 @@
 import { apiRequest } from '@/lib/api/client'
-import type { CreateUserInput, ManagedUser, RoleOption, UpdateUserInput } from './types'
+import type { CreatedUser, CreateUserInput, ManagedUser, RoleOption, TemporaryPassword, UpdateUserInput } from './types'
 
 export type UserStatusAction = 'suspend' | 'deactivate' | 'activate'
 
@@ -9,7 +9,7 @@ export const userApi = {
     return users
   },
   create(input: CreateUserInput) {
-    return apiRequest<ManagedUser>({ method: 'POST', url: '/users', data: input })
+    return apiRequest<CreatedUser>({ method: 'POST', url: '/users', data: input })
   },
   update(id: string, input: UpdateUserInput) {
     return apiRequest<ManagedUser>({ method: 'PATCH', url: `/users/${id}`, data: input })
@@ -17,13 +17,9 @@ export const userApi = {
   changeStatus(id: string, action: UserStatusAction) {
     return apiRequest<ManagedUser>({ method: 'POST', url: `/users/${id}/${action}` })
   },
-  /**
-   * Issues a one-time temporary password (FR-UAM-06). `temporary_password` is
-   * returned ONCE and is never retrievable again — show it to the administrator
-   * immediately or it is lost and the reset must be repeated.
-   */
+  /** Puts the account back on the default password (FR-UAM-06), returned for the administrator to pass on. */
   forcePasswordReset(id: string) {
-    return apiRequest<{ message: string; temporary_password: string }>({
+    return apiRequest<{ message: string } & TemporaryPassword>({
       method: 'POST',
       url: `/users/${id}/force-password-reset`,
     })

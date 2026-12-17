@@ -11,7 +11,7 @@ import { useUsers } from '@/features/users/hooks'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { groupBy } from '@/lib/utils/groupBy'
 import { plural, sentence } from '@/lib/utils/text'
-import styles from './console.module.css'
+import styles from '@/features/console/console.module.css'
 
 /** Module keys whose humanised form would not say what the permissions cover. */
 const MODULE_LABELS: Record<string, string> = {

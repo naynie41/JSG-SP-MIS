@@ -6,62 +6,9 @@
   gap: var(--space-4);
 }
 
-.rowActions {
-  display: flex;
-  gap: var(--space-2);
-  flex-wrap: wrap;
-  align-items: center;
-}
-
 .note {
   font-size: var(--fs-label);
   color: var(--text-muted-strong);
-}
-
-.mono {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  letter-spacing: 0.02em;
-}
-
-.filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--space-3);
-  margin-bottom: var(--space-4);
-}
-
-.searchField {
-  flex: 1 1 240px;
-}
-.filterField {
-  flex: 0 1 180px;
-}
-
-/* KPI budget headline (forest panels) */
-.kpiRow {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: var(--space-4);
-  margin-bottom: var(--space-5);
-}
-
-/* Budget progress bar */
-.budgetTrack {
-  height: 8px;
-  border-radius: var(--radius-full);
-  background: var(--border);
-  overflow: hidden;
-  margin-top: var(--space-2);
-}
-.budgetFill {
-  height: 8px;
-  border-radius: var(--radius-full);
-  background: var(--accent);
-}
-.budgetOver {
-  background: var(--danger);
 }
 
 /* Eligibility criterion editor rows */
@@ -83,33 +30,6 @@
   gap: var(--space-2);
   flex-wrap: wrap;
   align-items: center;
-}
-
-.dl {
-  display: grid;
-  grid-template-columns: minmax(140px, max-content) 1fr;
-  gap: var(--space-2) var(--space-4);
-  margin: 0;
-}
-.dl dt {
-  font-size: var(--fs-label);
-  color: var(--text-muted-strong);
-}
-.dl dd {
-  margin: 0;
-  font-size: 14px;
-}
-
-/* "Records delivery, not payment" affordance */
-.notice {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-md);
-  background: var(--info-soft);
-  color: var(--info-ink);
-  font-size: var(--fs-label);
 }
 
 .bulkResult {
@@ -162,11 +82,6 @@
 .wizardStepActive .wizardStepNo {
   background-color: var(--forest);
   color: #fff;
-}
-
-.wizardOptional {
-  color: var(--text-muted);
-  font-weight: 400;
 }
 
 /* File dropzone */
@@ -245,47 +160,6 @@
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   border: 0;
-}
-
-/* Activity detail — the declared LGA → wards breakdown. */
-.areaList {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-
-.areaWhole {
-  color: var(--text-muted-strong);
-  font-style: italic;
-}
-
-/* "Sort by" row above a long list. Sits inside the card, above the table, so the
-   control and the thing it controls read as one unit. */
-.sortRow {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex-wrap: wrap;
-  margin-bottom: var(--space-3);
-}
-
-.sortLabel {
-  font-size: var(--fs-label);
-  font-weight: 600;
-  color: var(--text-muted-strong);
-}
-
-.sortSelect {
-  font: inherit;
-  font-size: var(--fs-label);
-  padding: var(--space-1) var(--space-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--ink);
 }
 
 /* ------------------------------------------------- programme approval queue */

@@ -39,6 +39,7 @@ class GrievanceController extends Controller
         $perPage = min(max($request->integer('per_page', 25), 1), 100);
 
         $page = Grievance::query()
+            ->with(['beneficiary', 'assignee'])
             ->when(is_string($status) && $status !== '', fn ($q) => $q->where('status', $status))
             ->when(is_string($category) && $category !== '', fn ($q) => $q->where('category', $category))
             ->when($assignee === 'me', fn ($q) => $q->where('assignee_user_id', $request->user()->id))
@@ -53,7 +54,7 @@ class GrievanceController extends Controller
         $model = Grievance::query()->findOrFail($grievance);
         $this->authorize('view', $model);
 
-        return ApiResponse::success((new GrievanceResource($model))->resolve());
+        return ApiResponse::success((new GrievanceResource($model->load(['beneficiary', 'assignee'])))->resolve());
     }
 
     /** Capture a grievance (staff) — handling MDA is the caller's MDA. */
@@ -69,7 +70,7 @@ class GrievanceController extends Controller
             $request->input('beneficiary_id'),
         );
 
-        return ApiResponse::success((new GrievanceResource($grievance))->resolve(), status: 201);
+        return ApiResponse::success((new GrievanceResource($grievance->load(['beneficiary', 'assignee'])))->resolve(), status: 201);
     }
 
     public function assign(AssignGrievanceRequest $request, string $grievance): JsonResponse
@@ -120,6 +121,6 @@ class GrievanceController extends Controller
             return ApiResponse::error('INVALID_TRANSITION', $e->getMessage(), [], 422);
         }
 
-        return ApiResponse::success((new GrievanceResource($grievance->fresh()))->resolve());
+        return ApiResponse::success((new GrievanceResource($grievance->refresh()->load(['beneficiary', 'assignee'])))->resolve());
     }
 }

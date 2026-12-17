@@ -89,7 +89,7 @@ describe('GraduationHistoryCard', () => {
 
     renderCard(<GraduationHistoryCard programmeId="p-1" />)
 
-    expect(await screen.findByText(/no one has graduated from this programme yet/i)).toBeInTheDocument()
+    expect(await screen.findByText('No one has graduated yet')).toBeInTheDocument()
   })
 
   it('renders nothing without the graduation view permission', () => {

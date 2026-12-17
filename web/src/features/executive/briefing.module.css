@@ -1,0 +1,523 @@
+/*
+ * The presentation: the same charts on a dark full screen, sized from the screen itself so a
+ * laptop and a meeting room projector both fill. The page's colour roles are re-set here, so
+ * nothing inside needs to know it is on a slide.
+ */
+
+.deck {
+  --surface: var(--briefing);
+  --ink: #fff;
+  --border: var(--on-forest-line);
+  --border-strong: var(--on-forest-muted);
+  --text-muted-strong: var(--on-forest);
+  --row-wash: var(--briefing-wash);
+  --chart-track: var(--briefing-track);
+  --chart-1: var(--briefing-chart-1);
+  --chart-2: var(--briefing-chart-2);
+  --chart-3: var(--briefing-chart-3);
+  --chart-4: var(--briefing-chart-4);
+  --chart-main: var(--accent);
+  --chart-pale: var(--briefing-pale);
+  --tone-good: var(--accent);
+  --tone-warn: var(--briefing-warn);
+  --tone-bad: var(--briefing-bad);
+  --tone-open: var(--briefing-open);
+  --map-edge: var(--briefing);
+  --tip-surface: var(--briefing-tip);
+
+  --x-small: clamp(14px, 1.1vw, 20px);
+  --x-text: clamp(15px, 1.3vw, 23px);
+  --x-number: clamp(18px, 1.6vw, 30px);
+  --x-axis-text: clamp(13px, 1.1vw, 19px);
+  --x-total: clamp(48px, 5.4vw, 100px);
+  --x-value: clamp(84px, 8vw, 150px);
+  --x-share: clamp(76px, 6.8vw, 124px);
+  --x-area: clamp(104px, 10vw, 190px);
+  --x-band: 90px;
+  --x-gap: 20px;
+  --x-row: min(5.9vh, 66px);
+  --x-row-small: min(5.4vh, 56px);
+  --x-bar: clamp(14px, 2vh, 22px);
+  --x-lines: 1;
+  --x-dot: 18px;
+  --x-wing: clamp(44px, 7.4vh, 78px);
+  --x-whole: 28px;
+  --x-map: 60vh;
+  --x-axis: 90px;
+  --x-column: 56px;
+  --x-row-large: clamp(64px, 12vh, 130px);
+  --x-bar-large: clamp(20px, 3.6vh, 40px);
+  --x-text-large: clamp(19px, 1.9vw, 32px);
+  --x-number-large: clamp(26px, 3vw, 50px);
+
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  outline: 0;
+  background: var(--briefing);
+  color: var(--ink);
+}
+
+.deck[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.deck :focus-visible {
+  outline-color: var(--accent);
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 26px 48px 0;
+  color: var(--on-forest-muted);
+  font-size: 16px;
+}
+
+.top strong {
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 500;
+}
+
+.top span {
+  margin-left: auto;
+  text-align: right;
+}
+
+.slide {
+  position: relative;
+  display: grid;
+  min-height: 0;
+  padding: 24px 48px;
+  overflow: auto;
+}
+
+.slide h2 {
+  font-family: var(--font-display);
+  font-size: clamp(28px, 3vw, 54px);
+  font-weight: 500;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.slide h2 em {
+  color: var(--accent);
+  font-style: normal;
+}
+
+.slide h3 {
+  margin-bottom: 1.4vh;
+  font-family: var(--font-display);
+  font-size: clamp(17px, 1.45vw, 26px);
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+/* ------------------------------------------------- a finding, its chart, its figures */
+
+.finding {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: clamp(16px, 3.4vh, 44px);
+  min-height: 0;
+}
+
+.finding > h2:only-child {
+  align-self: center;
+  grid-row: 1 / -1;
+}
+
+.evidence {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(230px, 21vw, 400px);
+  gap: clamp(32px, 4.4vw, 88px);
+  align-items: center;
+  min-height: 0;
+}
+
+.evidence[data-alone] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.chart {
+  min-width: 0;
+}
+
+.facts > div {
+  display: flex;
+  flex-direction: column-reverse;
+  padding: clamp(9px, 1.7vh, 22px) 0;
+  border-top: 1px solid var(--border);
+}
+
+.facts > div:first-child {
+  border-top: 0;
+}
+
+.facts dt {
+  margin-top: 4px;
+  color: var(--on-forest);
+  font-size: clamp(15px, 1.2vw, 22px);
+  line-height: 1.35;
+}
+
+.facts dd {
+  font-family: var(--font-display);
+  font-size: clamp(26px, 2.7vw, 50px);
+  font-weight: 500;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.left {
+  margin-top: 1.6vh;
+  color: var(--on-forest-muted);
+  font-size: var(--x-small);
+}
+
+/* ------------------------------------------------------------- words beside a map */
+
+.split {
+  --x-map: 68vh;
+
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: 64px;
+  align-items: center;
+}
+
+.split[data-wide-map] {
+  --x-map: 60vh;
+  --x-row-small: min(5vh, 52px);
+}
+
+.split h2 {
+  font-size: clamp(30px, 3.2vw, 56px);
+}
+
+.split > :first-child > p {
+  margin-top: 20px;
+  color: var(--on-forest);
+  font-size: clamp(18px, 1.7vw, 28px);
+  line-height: 1.4;
+}
+
+.split[data-wide-map] > :first-child > p {
+  font-size: clamp(15px, 1.25vw, 22px);
+}
+
+.split .huge {
+  margin-top: 3vh;
+  color: var(--accent);
+  font-family: var(--font-display);
+  font-size: clamp(100px, 15vw, 250px);
+  font-weight: 500;
+  line-height: 0.88;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+.split .huge[data-long] {
+  font-size: clamp(76px, 10.5vw, 180px);
+}
+
+.row .facts {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  gap: 24px;
+  margin-top: 5vh;
+  padding-top: 3vh;
+  border-top: 1px solid var(--border);
+}
+
+.row .facts > div {
+  justify-content: flex-end;
+  padding: 0;
+  border: 0;
+}
+
+.row .facts dd {
+  font-size: clamp(22px, 2vw, 38px);
+  white-space: nowrap;
+}
+
+.row .facts dt {
+  font-size: clamp(13px, 1vw, 18px);
+}
+
+.under {
+  margin-top: 3vh;
+}
+
+/* ------------------------------------------------------------- slides of their own */
+
+.tall {
+  --x-whole: clamp(56px, 12vh, 120px);
+  --x-share-text: clamp(18px, 1.8vw, 32px);
+  --x-text: clamp(17px, 1.5vw, 26px);
+  --x-row: min(7vh, 64px);
+}
+
+.four {
+  --x-lines: 2;
+  --x-text: clamp(15px, 1.2vw, 21px);
+  --x-number: clamp(17px, 1.45vw, 26px);
+
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(20px, 4.4vh, 52px) clamp(40px, 6vw, 110px);
+}
+
+.cases {
+  --x-text: clamp(15px, 1.2vw, 21px);
+
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: clamp(32px, 4.4vw, 88px);
+}
+
+.together {
+  margin-top: 5vh;
+  padding-top: 3vh;
+  border-top: 1px solid var(--border);
+  color: var(--on-forest);
+  font-size: clamp(17px, 1.5vw, 26px);
+  line-height: 1.4;
+}
+
+.attention li {
+  display: grid;
+  grid-template-columns: clamp(150px, 16vw, 290px) minmax(0, 1fr) minmax(0, 26vw);
+  gap: 32px;
+  align-items: center;
+  padding: clamp(10px, 1.8vh, 22px) 0;
+  border-top: 1px solid var(--border);
+  font-size: clamp(19px, 1.9vw, 32px);
+  line-height: 1.3;
+}
+
+.attention li:first-child {
+  border-top: 0;
+}
+
+.attention b {
+  color: var(--accent);
+  font-family: var(--font-display);
+  font-size: clamp(34px, 4vw, 66px);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.attention b small {
+  color: var(--on-forest-muted);
+  font-size: 0.45em;
+}
+
+.attention span small {
+  display: block;
+  margin-top: 4px;
+  color: var(--on-forest-muted);
+  font-size: 0.72em;
+}
+
+.attention i {
+  display: block;
+  height: var(--x-bar);
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--chart-track);
+}
+
+.attention u {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+/* ----------------------------------------------------------------- finding the way */
+
+.bottom {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 48px 26px;
+}
+
+.bottom p {
+  margin-left: auto;
+  padding: 0 8px;
+  color: var(--on-forest);
+  font-size: 15px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.bottom button {
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.sections {
+  display: flex;
+  flex: 1;
+  gap: 18px;
+  min-width: 0;
+  max-width: 900px;
+}
+
+.sections button {
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  color: var(--on-forest-muted);
+  font-size: 15px;
+  text-align: left;
+}
+
+.sections button:hover,
+.sections [aria-current] {
+  color: var(--ink);
+}
+
+.sections i {
+  display: flex;
+  gap: 4px;
+  margin-top: 7px;
+}
+
+.sections b {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.sections b[data-on] {
+  background: var(--accent);
+}
+
+.bottom .move {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 50%;
+}
+
+.move:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.move[aria-disabled='true'] {
+  opacity: 0.3;
+  cursor: default;
+}
+
+/* ------------------------------------------------------------------ smaller screens */
+
+@media (max-width: 1000px) {
+  .evidence,
+  .four {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .evidence {
+    align-items: start;
+  }
+  .finding {
+    align-content: start;
+    grid-template-rows: auto auto;
+  }
+  .evidence .facts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 12px 24px;
+  }
+  .evidence .facts > div {
+    padding: 4px 0;
+    border: 0;
+  }
+  .row .facts {
+    grid-template-columns: 1fr 1fr;
+  }
+  .attention li {
+    grid-template-columns: 150px minmax(0, 1fr);
+  }
+  .attention i {
+    display: none;
+  }
+}
+
+@media (max-width: 800px) {
+  .deck {
+    --x-axis: 62px;
+    --x-band: 64px;
+    --x-gap: 12px;
+  }
+  .top,
+  .bottom {
+    padding-right: 20px;
+    padding-left: 20px;
+  }
+  .top {
+    padding-top: 18px;
+  }
+  .slide {
+    align-content: safe center;
+    padding: 16px 20px;
+  }
+  .split {
+    --x-map: 42vh;
+
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+  /* The list beside this map already names the places. */
+  .split[data-wide-map] > :last-child {
+    display: none;
+  }
+  .split .huge {
+    font-size: 30vw;
+  }
+  .split .huge[data-long] {
+    font-size: 20vw;
+  }
+  .sections {
+    gap: 6px;
+  }
+  .sections span {
+    display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .top span {
+    display: none;
+  }
+  .bottom {
+    gap: 6px;
+  }
+  .bottom .move {
+    width: 44px;
+    height: 44px;
+  }
+  .attention li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+}

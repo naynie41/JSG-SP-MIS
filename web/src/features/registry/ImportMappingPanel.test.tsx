@@ -66,7 +66,7 @@ function renderPanel() {
   )
 }
 
-const continueButton = () => screen.getByRole('button', { name: /confirm mapping/i })
+const continueButton = () => screen.getByRole('button', { name: 'Check the file' })
 
 /** Answer every identity field, as an officer would. */
 async function answerIdentityFields(user: ReturnType<typeof userEvent.setup>) {
@@ -118,7 +118,7 @@ describe('ImportMappingPanel', () => {
     await user_waitForLoad()
 
     expect(continueButton()).toBeDisabled()
-    expect(screen.getByText(/confirm .*NIN.*to continue/i)).toBeInTheDocument()
+    expect(screen.getByText(/choose .*NIN.*to continue/i)).toBeInTheDocument()
   })
 
   it('flags each unanswered identity field and clears the flag once answered', async () => {
@@ -126,12 +126,12 @@ describe('ImportMappingPanel', () => {
     renderPanel()
     await user_waitForLoad()
 
-    expect(screen.getAllByText(/confirmation required/i).length).toBe(5)
+    expect(screen.getAllByText('Choose one').length).toBe(5)
 
     await user.selectOptions(screen.getByLabelText(/^nin/i), 'national_id')
 
-    expect(screen.getAllByText(/confirmation required/i).length).toBe(4)
-    expect(screen.getAllByText(/^confirmed$/i).length).toBe(1)
+    expect(screen.getAllByText('Choose one').length).toBe(4)
+    expect(screen.getAllByText('Chosen').length).toBe(1)
   })
 
   it('enables continue once all five are answered, and sends the map', async () => {
@@ -167,8 +167,8 @@ describe('ImportMappingPanel', () => {
     await user.selectOptions(screen.getByLabelText(/^bvn/i), '__absent__')
 
     // The file genuinely has no BVN column; saying so is answering.
-    const bvnRow = screen.getByLabelText(/^bvn/i).closest('div')!.parentElement!
-    expect(within(bvnRow).getByText(/^confirmed$/i)).toBeInTheDocument()
+    const bvnRow = screen.getByLabelText(/^bvn/i).closest('div')!.parentElement!.parentElement!
+    expect(within(bvnRow).getByText('Chosen')).toBeInTheDocument()
   })
 
   /* ------------------------------------------------------- SOCU provenance */
@@ -200,9 +200,9 @@ describe('ImportMappingPanel', () => {
 
     // Identity fields all answered, and it is STILL blocked — on the SOCU id.
     expect(continueButton()).toBeDisabled()
-    expect(screen.getByText(/Confirm Source record ID to continue/i)).toBeInTheDocument()
+    expect(screen.getByText('Choose ID in the source file to continue')).toBeInTheDocument()
 
-    await user.selectOptions(screen.getByLabelText(/source record id/i), 'socu_id')
+    await user.selectOptions(screen.getByLabelText(/id in the source file/i), 'socu_id')
 
     expect(continueButton()).toBeEnabled()
   })
@@ -224,7 +224,7 @@ describe('ImportMappingPanel', () => {
     await user_waitForLoad()
 
     await answerIdentityFields(user)
-    await user.selectOptions(screen.getByLabelText(/source record id/i), 'socu_id')
+    await user.selectOptions(screen.getByLabelText(/id in the source file/i), 'socu_id')
     await user.click(continueButton())
 
     await waitFor(() =>
@@ -261,8 +261,8 @@ describe('ImportMappingPanel', () => {
     )
     renderPanel()
 
-    expect(await screen.findByText(/saved mapping “Health monthly returns”/)).toBeInTheDocument()
-    expect(screen.getByText(/pre-filled but never pre-confirmed/i)).toBeInTheDocument()
+    expect(await screen.findByText(/Filled in from Health monthly returns/)).toBeInTheDocument()
+    expect(screen.getByText(/check the first group before you continue/i)).toBeInTheDocument()
 
     // Pre-filled fields ARE applied…
     expect(screen.getByLabelText(/^first name/i)).toHaveValue('given_name')
@@ -289,8 +289,9 @@ describe('ImportMappingPanel', () => {
     )
     renderPanel()
 
-    expect(await screen.findByText(/same columns as “MoH CMPND Beneficiaries.xlsx”/)).toBeInTheDocument()
-    expect(screen.getByText(/confirmed by Health MDA Admin on 2026-08-17/)).toBeInTheDocument()
+    expect(
+      await screen.findByText(/Filled in from MoH CMPND Beneficiaries.xlsx, matched by Health MDA Admin on 17 Aug 2026/),
+    ).toBeInTheDocument()
 
     // Recognised, pre-filled — and still blocked until the identity fields are answered.
     expect(screen.getByLabelText(/^first name/i)).toHaveValue('given_name')
@@ -305,10 +306,8 @@ describe('ImportMappingPanel', () => {
     )
     renderPanel()
 
-    // No dangling empty parentheses when there is nobody to credit.
-    const note = await screen.findByText(/same columns as “january.csv”/)
-    expect(note).toHaveTextContent(/pre-filled\./)
-    expect(note.textContent).not.toMatch(/\(\s*\)/)
+    // Nothing dangling when there is nobody to credit.
+    expect(await screen.findByText(/^Filled in from january.csv. Check/)).toBeInTheDocument()
   })
 
   it('shows no pre-fill notice for a file shape seen for the first time', async () => {
@@ -316,8 +315,7 @@ describe('ImportMappingPanel', () => {
     renderPanel()
 
     await user_waitForLoad()
-    expect(screen.queryByText(/pre-filled/i)).not.toBeInTheDocument()
-    expect(screen.queryByText(/same columns as/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/filled in from/i)).not.toBeInTheDocument()
   })
 
   it('warns when the saved mapping names a column this file does not have', async () => {
@@ -326,8 +324,7 @@ describe('ImportMappingPanel', () => {
 
     // A changed export silently mapping a field to nothing is indistinguishable from a
     // source that omitted it — so it is called out.
-    expect(await screen.findByText(/old_nin_column/)).toBeInTheDocument()
-    expect(screen.getByText(/not in this file/i)).toBeInTheDocument()
+    expect(await screen.findByText(/Not in this file: old_nin_column/)).toBeInTheDocument()
   })
 
   it('passes a template name through when one is given', async () => {
@@ -336,7 +333,7 @@ describe('ImportMappingPanel', () => {
     await user_waitForLoad()
 
     await answerIdentityFields(user)
-    await user.type(screen.getByLabelText(/save this mapping/i), 'Health monthly returns')
+    await user.type(screen.getByLabelText(/save these choices/i), 'Health monthly returns')
     await user.click(continueButton())
 
     await waitFor(() =>
@@ -366,18 +363,6 @@ describe('ImportMappingPanel', () => {
     expect(within(table).getByText('1995-03-12')).toBeInTheDocument()
   })
 
-  it('explains the identity-reject rule alongside the preview', async () => {
-    mapping.mockResolvedValue(
-      makeProposal({
-        normalized_preview: [{ field: 'nin', header: 'national_id', original: '222 000 000 11', normalized: '22200000011' }],
-      }),
-    )
-    renderPanel()
-
-    // FR-REG-05, stated where it becomes relevant rather than in a manual.
-    expect(await screen.findByText(/rejected whole and never saved/i)).toBeInTheDocument()
-  })
-
   it('marks a value that will not normalize', async () => {
     mapping.mockResolvedValue(
       makeProposal({
@@ -386,7 +371,7 @@ describe('ImportMappingPanel', () => {
     )
     renderPanel()
 
-    expect(await screen.findByText(/not usable/i)).toBeInTheDocument()
+    expect(await screen.findByText('Cannot be used')).toBeInTheDocument()
   })
 
   /* --------------------------------------------------------------- failures */
@@ -400,11 +385,11 @@ describe('ImportMappingPanel', () => {
     await answerIdentityFields(user)
     await user.click(continueButton())
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/could not confirm/i)
+    expect(await screen.findByRole('alert')).toHaveTextContent(/could not save the columns/i)
   })
 })
 
-/** The panel renders a loading card first; anchor on the identity heading. */
+/** The panel loads first; wait for its first group. */
 async function user_waitForLoad() {
-  await screen.findByRole('heading', { name: /identity fields/i })
+  await screen.findByRole('heading', { name: 'Who each person is' })
 }

@@ -10,6 +10,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Benefit\ReviewBenefitFlagRequest;
 use App\Http\Resources\BenefitFlagResource;
 use App\Support\ApiResponse;
+use App\Support\NameLookup;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -20,6 +21,9 @@ use Illuminate\Http\Request;
  */
 class BenefitFlagController extends Controller
 {
+    /** Relations whose names are shown beside the record. */
+    private const NAMES = ['beneficiary', 'fromMda', 'otherMda'];
+
     public function index(Request $request): JsonResponse
     {
         $this->authorize('viewAny', BenefitFlag::class);
@@ -27,6 +31,7 @@ class BenefitFlagController extends Controller
 
         $perPage = min(max($request->integer('per_page', 25), 1), 100);
         $page = BenefitFlag::query()
+            ->with(NameLookup::across(self::NAMES))
             ->when(! $user->canAccessAllMdas(), fn (Builder $q) => $q->where(
                 fn (Builder $inner) => $inner->where('from_mda_id', $user->mda_id)->orWhere('other_mda_id', $user->mda_id),
             ))
@@ -50,6 +55,6 @@ class BenefitFlagController extends Controller
             'review_note' => $request->input('review_note'),
         ]);
 
-        return ApiResponse::success((new BenefitFlagResource($model->fresh()))->resolve());
+        return ApiResponse::success((new BenefitFlagResource($model->refresh()->load(NameLookup::across(self::NAMES))))->resolve());
     }
 }

@@ -66,8 +66,6 @@ class UserManagementTest extends TestCase
         $response = $this->withToken($this->token($this->admin))->postJson('/api/v1/users', [
             'name' => 'New Officer',
             'email' => 'new@example.test',
-            'password' => self::STRONG_PASSWORD,
-            'password_confirmation' => self::STRONG_PASSWORD,
             'mda_id' => $this->mdaA->id,
             'role_id' => $this->mdaRoleId(),
         ])->assertStatus(201)
@@ -85,7 +83,6 @@ class UserManagementTest extends TestCase
         // MDA Officer lacks user.create.
         $this->withToken($this->token($this->officer))->postJson('/api/v1/users', [
             'name' => 'X', 'email' => 'x@example.test',
-            'password' => self::STRONG_PASSWORD, 'password_confirmation' => self::STRONG_PASSWORD,
             'mda_id' => $this->mdaA->id, 'role_id' => $this->mdaRoleId(),
         ])->assertStatus(403)->assertJsonPath('error.code', 'FORBIDDEN');
     }
@@ -146,7 +143,6 @@ class UserManagementTest extends TestCase
     {
         $this->withToken($this->token($this->mdaAdmin))->postJson('/api/v1/users', [
             'name' => 'Owned', 'email' => 'owned@example.test',
-            'password' => self::STRONG_PASSWORD, 'password_confirmation' => self::STRONG_PASSWORD,
             'mda_id' => $this->mdaA->id,
             'role_id' => $this->mdaRoleId(),
         ])->assertStatus(403);
@@ -176,21 +172,11 @@ class UserManagementTest extends TestCase
         // enrols MDA staff, which is the whole point of centralising it.
         $this->withToken($this->token($this->admin))->postJson('/api/v1/users', [
             'name' => 'Enrolled Centrally', 'email' => 'central@example.test',
-            'password' => self::STRONG_PASSWORD, 'password_confirmation' => self::STRONG_PASSWORD,
             'mda_id' => $this->mdaA->id,
             'role_id' => $this->mdaRoleId(),
         ])->assertStatus(201);
 
         $this->assertDatabaseHas('users', ['email' => 'central@example.test', 'mda_id' => $this->mdaA->id]);
-    }
-
-    public function test_weak_password_is_rejected(): void
-    {
-        $this->withToken($this->token($this->admin))->postJson('/api/v1/users', [
-            'name' => 'Weak', 'email' => 'weak@example.test',
-            'password' => 'short', 'password_confirmation' => 'short',
-            'mda_id' => $this->mdaA->id, 'role_id' => $this->mdaRoleId(),
-        ])->assertStatus(422)->assertJsonPath('error.code', 'VALIDATION_ERROR');
     }
 
     public function test_force_password_reset_is_audited_and_revokes_tokens(): void

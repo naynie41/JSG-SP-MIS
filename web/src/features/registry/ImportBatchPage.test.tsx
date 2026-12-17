@@ -99,22 +99,17 @@ function renderPage(ui: ReactNode) {
 describe('ImportBatchPage — duplicate resolution', () => {
   beforeEach(() => vi.clearAllMocks())
 
-  it('shows a match badge and reveals the existing record on expand', async () => {
+  it('shows a match badge and shows the existing record to decide against', async () => {
     get.mockResolvedValue(makeBatch())
     const user = userEvent.setup()
     renderPage(<ImportBatchPage />)
 
     // Match badge in the row.
-    expect((await screen.findAllByText('Exact')).length).toBeGreaterThan(0)
+    expect(await screen.findByText('Already registered')).toBeInTheDocument()
 
-    // Expand the flagged row → the reveal panel discloses the existing record.
-    await user.click(screen.getByRole('button', { name: /expand zainab umaru/i }))
+    await user.click(screen.getByRole('button', { name: 'Decide Zainab Umaru' }))
     expect(await screen.findByText('Zainab Umar')).toBeInTheDocument()
     expect(screen.getByText('Health')).toBeInTheDocument()
-    // Programme/benefit sections render only when there is something to
-    // disclose — empty "populates in Phase 4" placeholders used to occupy half
-    // the panel at the decision moment and leaked roadmap vocabulary.
-    expect(screen.queryByText(/phase 4/i)).not.toBeInTheDocument()
   })
 
   it('resolves a flagged row as link / request-to-serve without creating a duplicate', async () => {
@@ -123,7 +118,7 @@ describe('ImportBatchPage — duplicate resolution', () => {
     const user = userEvent.setup()
     renderPage(<ImportBatchPage />)
 
-    await user.click(await screen.findByRole('button', { name: /expand zainab umaru/i }))
+    await user.click(await screen.findByRole('button', { name: 'Decide Zainab Umaru' }))
     // Link is the default decision when a registry candidate exists.
     await user.click(screen.getByRole('button', { name: /save decision/i }))
 
@@ -132,16 +127,16 @@ describe('ImportBatchPage — duplicate resolution', () => {
     )
   })
 
-  it('requires a justification to adjudicate a probable row as new', async () => {
+  it('requires a reason to register a possible match as a new person', async () => {
     get.mockResolvedValue(makeBatch('probable'))
     const user = userEvent.setup()
     renderPage(<ImportBatchPage />)
 
-    await user.click(await screen.findByRole('button', { name: /expand zainab umaru/i }))
-    await user.click(screen.getByLabelText(/create new/i))
+    await user.click(await screen.findByRole('button', { name: 'Decide Zainab Umaru' }))
+    await user.click(screen.getByLabelText(/register them/i))
     await user.click(screen.getByRole('button', { name: /save decision/i }))
 
-    expect(await screen.findByText(/justification is required/i)).toBeInTheDocument()
+    expect(await screen.findByText('Give a reason')).toBeInTheDocument()
     expect(resolveRow).not.toHaveBeenCalled()
   })
 
@@ -150,16 +145,13 @@ describe('ImportBatchPage — duplicate resolution', () => {
     const user = userEvent.setup()
     renderPage(<ImportBatchPage />)
 
-    await user.click(await screen.findByRole('button', { name: /expand zainab umaru/i }))
+    await user.click(await screen.findByRole('button', { name: 'Decide Zainab Umaru' }))
 
     // No "create new" adjudication control on an exact (definitive) match...
-    expect(screen.queryByLabelText(/create new/i)).not.toBeInTheDocument()
-    // ...but the discard / provide-service choices remain, plus the definitive note.
-    expect(screen.getByLabelText(/provide service/i)).toBeInTheDocument()
+    expect(screen.queryByLabelText(/register them/i)).not.toBeInTheDocument()
+    // ...but the other choices remain.
+    expect(screen.getByLabelText(/ask to serve them/i)).toBeInTheDocument()
     expect(screen.getByLabelText(/discard this row/i)).toBeInTheDocument()
-    expect(
-      screen.getByText(/a new record cannot be created for an exact identifier match/i),
-    ).toBeInTheDocument()
   })
 
   it('shows the same-person adjudication on probable matches (§5.9)', async () => {
@@ -167,11 +159,11 @@ describe('ImportBatchPage — duplicate resolution', () => {
     const user = userEvent.setup()
     renderPage(<ImportBatchPage />)
 
-    await user.click(await screen.findByRole('button', { name: /expand zainab umaru/i }))
+    await user.click(await screen.findByRole('button', { name: 'Decide Zainab Umaru' }))
 
     // Adjudication offered for a probable (fuzzy) match, alongside discard/serve.
-    expect(screen.getByLabelText(/create new/i)).toBeInTheDocument()
-    expect(screen.getByLabelText(/provide service/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/register them/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/ask to serve them/i)).toBeInTheDocument()
     expect(screen.getByLabelText(/discard this row/i)).toBeInTheDocument()
   })
 
@@ -183,13 +175,13 @@ describe('ImportBatchPage — duplicate resolution', () => {
 
     // Commit is irreversible and silently discards undecided flagged rows, so
     // the page-head button opens a dialog rather than writing immediately.
-    await user.click(await screen.findByRole('button', { name: /confirm & commit/i }))
+    await user.click(await screen.findByRole('button', { name: 'Save people' }))
     expect(confirm).not.toHaveBeenCalled()
 
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText(/cannot be undone/i)).toBeInTheDocument()
 
-    await user.click(within(dialog).getByRole('button', { name: /confirm & commit/i }))
+    await user.click(within(dialog).getByRole('button', { name: 'Save people' }))
     await waitFor(() => expect(confirm).toHaveBeenCalledWith('batch-1'))
   })
 
@@ -199,7 +191,7 @@ describe('ImportBatchPage — duplicate resolution', () => {
     renderPage(<ImportBatchPage />)
 
     // The flagged subset is the work; the officer should not have to find it.
-    const reviewTab = await screen.findByRole('button', { name: /needs review/i })
+    const reviewTab = await screen.findByRole('button', { name: /to decide/i })
     expect(reviewTab).toHaveAttribute('aria-pressed', 'true')
 
     await user.click(screen.getByRole('button', { name: /all rows/i }))
@@ -236,7 +228,9 @@ describe('ImportBatchPage — duplicate resolution', () => {
     }
 
     async function selectAll(user: ReturnType<typeof userEvent.setup>) {
-      await user.click(await screen.findByRole('checkbox', { name: /select all/i }))
+      await user.click((await screen.findAllByRole('checkbox'))[0]!)
+      const all = screen.queryByRole('button', { name: /select all/i })
+      if (all) await user.click(all)
     }
 
     it('links every selected row to ITS OWN matched record', async () => {
@@ -251,14 +245,14 @@ describe('ImportBatchPage — duplicate resolution', () => {
       renderPage(<ImportBatchPage />)
 
       await selectAll(user)
-      await user.click(screen.getByRole('button', { name: /provide service/i }))
+      await user.click(screen.getByRole('button', { name: 'Serve these people' }))
 
       await waitFor(() => expect(resolveRow).toHaveBeenCalledTimes(2))
       expect(resolveRow).toHaveBeenCalledWith('batch-1', 1, expect.objectContaining({ resolution: 'link', beneficiary_id: 'ben-A' }))
       expect(resolveRow).toHaveBeenCalledWith('batch-1', 2, expect.objectContaining({ resolution: 'link', beneficiary_id: 'ben-B' }))
     })
 
-    it('does not offer "create as new" when the selection contains an exact match', async () => {
+    it('offers only discard for a mix of exact and possible matches', async () => {
       // §9: an exact match is definitive and is never adjudicated as a new person. The
       // server refuses it, so offering it in bulk would invite 45 identical failures.
       get.mockResolvedValue({ ...makeBatch(), rows: [flaggedRow(1, 'exact', 'ben-A'), flaggedRow(2, 'probable', 'ben-B')] })
@@ -267,31 +261,34 @@ describe('ImportBatchPage — duplicate resolution', () => {
 
       await selectAll(user)
 
-      expect(screen.queryByRole('button', { name: /create as new/i })).not.toBeInTheDocument()
-      // ...while the decisions that ARE valid at every band remain available.
-      expect(screen.getByRole('button', { name: /provide service/i })).toBeEnabled()
-      expect(screen.getByRole('button', { name: /skip selected/i })).toBeEnabled()
+      expect(screen.queryByRole('button', { name: 'Register as new people' })).not.toBeInTheDocument()
+      // Serving says "same person", which a possible match has not settled.
+      expect(screen.queryByRole('button', { name: 'Serve these people' })).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Discard' })).toBeEnabled()
     })
 
-    it('offers "create as new" when every selected row is a probable match', async () => {
+    it('offers "register as new" when every selected row is a possible match', async () => {
       get.mockResolvedValue({ ...makeBatch(), rows: [flaggedRow(1, 'probable', 'ben-A'), flaggedRow(2, 'probable', 'ben-B')] })
       const user = userEvent.setup()
       renderPage(<ImportBatchPage />)
 
       await selectAll(user)
 
-      expect(screen.getByRole('button', { name: /create as new/i })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Register as new people' })).toBeInTheDocument()
     })
 
-    it('cannot provide service for a row with no matched record', async () => {
+    it('cannot serve a row with no matched record', async () => {
       // Nothing to link TO. It must be reported and stay selected, never guessed at.
-      const orphan = { ...flaggedRow(1, 'probable', 'ben-A'), match: { band: 'probable', candidates: [] } }
+      const orphan = { ...flaggedRow(1, 'exact', 'ben-A'), match: { band: 'exact', candidates: [] } }
       get.mockResolvedValue({ ...makeBatch(), rows: [orphan] })
       const user = userEvent.setup()
       renderPage(<ImportBatchPage />)
 
       await selectAll(user)
-      expect(screen.getByRole('button', { name: /provide service/i })).toBeDisabled()
+      await user.click(screen.getByRole('button', { name: 'Serve these people' }))
+
+      expect(await screen.findByText(/still selected/)).toBeInTheDocument()
+      expect(screen.getByText('1 selected')).toBeInTheDocument()
       expect(resolveRow).not.toHaveBeenCalled()
     })
   })
@@ -307,13 +304,13 @@ describe('ImportBatchPage — duplicate resolution', () => {
       })
       renderPage(<ImportBatchPage />)
 
-      expect(await screen.findByText(/Processing… this view refreshes automatically/)).toBeInTheDocument()
-      expect(screen.queryByText(/background worker/i)).not.toBeInTheDocument()
+      expect(await screen.findByRole('status', { name: 'Checking the file' })).toBeInTheDocument()
+      expect(screen.queryByText(/queue worker/i)).not.toBeInTheDocument()
     })
 
     it('stops claiming progress once it has waited too long', async () => {
       // The failure has no error to show — nothing failed, the job was never picked up.
-      // Saying "Processing…" indefinitely is what wasted someone's afternoon.
+      // Claiming progress for ever is what wasted someone's afternoon.
       get.mockResolvedValue({
         ...makeBatch(),
         status: 'pending',
@@ -324,14 +321,13 @@ describe('ImportBatchPage — duplicate resolution', () => {
       renderPage(<ImportBatchPage />)
 
       const alert = await screen.findByRole('alert')
-      expect(alert).toHaveTextContent(/Still waiting after 10 minutes/)
-      expect(alert).toHaveTextContent(/background worker/i)
+      expect(alert).toHaveTextContent(/Not started after 10 minutes/)
+      expect(alert).toHaveTextContent(/queue worker/i)
       // Reassure, and point at who can fix it — the officer cannot.
-      expect(alert).toHaveTextContent(/Nothing has been lost/)
+      expect(alert).toHaveTextContent(/Your file is safe/)
 
-      // The contradictory "Processing…" line is gone, not merely joined by a warning.
-      expect(screen.queryByText(/this view refreshes automatically/)).not.toBeInTheDocument()
-      expect(await screen.findByText('Not started yet')).toBeInTheDocument()
+      // The progress line is gone, not merely joined by a warning.
+      expect(screen.queryByRole('status', { name: 'Checking the file' })).not.toBeInTheDocument()
     })
 
     it('shows no worker warning for a batch that is not queued', async () => {
@@ -341,8 +337,8 @@ describe('ImportBatchPage — duplicate resolution', () => {
       renderPage(<ImportBatchPage />)
 
       await screen.findByText('beneficiaries.csv')
-      expect(screen.queryByText(/background worker/i)).not.toBeInTheDocument()
-      expect(screen.queryByText(/this view refreshes automatically/)).not.toBeInTheDocument()
+      expect(screen.queryByText(/queue worker/i)).not.toBeInTheDocument()
+      expect(screen.queryByRole('status', { name: 'Checking the file' })).not.toBeInTheDocument()
     })
   })
 })

@@ -50,6 +50,7 @@ export interface BeneficiaryListParams {
   search?: string
   lga?: string
   ward?: string
+  gender?: string
   status?: string
 }
 
@@ -64,6 +65,7 @@ export const beneficiaryApi = {
         search: params.search || undefined,
         'filter[lga]': params.lga || undefined,
         'filter[ward]': params.ward || undefined,
+        'filter[gender]': params.gender || undefined,
         'filter[status]': params.status || undefined,
       },
     })
@@ -233,9 +235,6 @@ export const importApi = {
       url: '/beneficiaries/imports',
       params: { ...params, status: params.status || undefined, q: params.q || undefined },
     })
-  },
-  list(page?: number): Promise<Paginated<ImportBatch>> {
-    return apiRequestList<ImportBatch>({ method: 'GET', url: '/beneficiaries/imports', params: { page } })
   },
   get(id: string): Promise<ImportBatch> {
     return apiRequest<ImportBatch>({ method: 'GET', url: `/beneficiaries/imports/${id}` })

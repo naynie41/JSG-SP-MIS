@@ -42,6 +42,7 @@ silent when wrong: the system keeps working and quietly does the wrong thing.
 | `BACKUP_ENCRYPTION_KEY` | `php artisan backup:keygen`, stored **apart from** `AWS_*` | DevOps |
 | `DB_PASSWORD` = `POSTGRES_PASSWORD` | generated; the two MUST be identical | DevOps |
 | `REDIS_PASSWORD`, `RABBITMQ_PASSWORD` | generated | DevOps |
+| `DEFAULT_USER_PASSWORD` | at most 8 characters; every new or reset account signs in with it once, within `DEFAULT_USER_PASSWORD_DAYS` (3). Empty = accounts cannot be created or reset | System Administrator |
 | `MAIL_HOST` / `MAIL_USERNAME` / `MAIL_PASSWORD` | your SMTP provider | IT |
 | `AWS_*`, `AWS_BUCKET` | offsite object store, a **different failure domain** than this VPS | DevOps |
 | `GHCR_OWNER`, `IMAGE_TAG` | your GitHub org + the release tag to run | DevOps |
@@ -284,7 +285,7 @@ $C spmis:create-admin admin@spmis.example.gov.ng --name="JIG-SPOTS Administrator
 ```
 
 A System Administrator who forgets their password resets it the same way. Other users
-are reset by an administrator from the console's Users page.
+are reset to `DEFAULT_USER_PASSWORD` by an administrator from the console's Users page.
 
 ```bash
 $C spmis:reset-admin-password admin@spmis.example.gov.ng
@@ -295,6 +296,15 @@ $C spmis:reset-admin-mfa admin@spmis.example.gov.ng
 # Lost or replaced phone: asks for confirmation, clears MFA, signs out every session and
 # writes `user.mfa_reset` to the audit log. The admin enrols a new authenticator at next
 # sign-in. The password is unchanged.
+```
+
+People imported from Excel before the birth-date fix may have no date of birth. This
+fills them in from the original uploads, where those files still exist. Take a backup
+before `--apply`.
+
+```bash
+$C registry:recover-birth-dates            # report only: counts per import batch
+$C registry:recover-birth-dates --apply    # write the dates; every change is audited
 ```
 
 ### 2.7 Verify
@@ -729,7 +739,6 @@ that runs; **human** rows cannot be closed by code and are the real gate.
 | **OPS-03** egress allow-list for sync workers | DevOps | Live connectors |
 | **OPS-04** `audit:verify-chain` scheduled + alerting on failure | DevOps | Go-live |
 | **OPS-05** per-environment `APP_KEY`; rotation runbook incl. NIN/BVN re-encryption | DevOps | Go-live |
-| **OPS-06** `VITE_MAP_TILE_URL` set to an approved origin | DevOps | Working maps |
 | **OPS-07** scheduled dependency audit, high/critical release-blocking | DevOps | Ongoing |
 | Matching thresholds + SLAs confirmed | SP Coordination | Go-live |
 | Ward dataset completed (162 of ~287; 6 LGAs have none) | SP Coordination | Ward validation |

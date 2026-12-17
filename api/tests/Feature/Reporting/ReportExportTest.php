@@ -19,6 +19,8 @@ use App\Domain\Reporting\Export\ExcelExporter;
 use App\Domain\Reporting\Export\ReportColumn;
 use App\Domain\Reporting\Export\ReportData;
 use App\Domain\Reporting\Jobs\GenerateReport;
+use App\Domain\Reporting\Reports\AdHoc\AdHocDefinition;
+use App\Domain\Reporting\Reports\AdHoc\AdHocReportBuilder;
 use App\Domain\Reporting\Reports\ReportBuilder;
 use App\Domain\Reporting\Support\DashboardScope;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -129,7 +131,6 @@ class ReportExportTest extends TestCase
         $html = View::make('reports.pdf', ['data' => $this->sampleData()])->render();
 
         $this->assertStringContainsString('Jigawa State', $html);
-        $this->assertStringContainsString('State', $html);       // crest slot placeholder
         $this->assertStringContainsString('Test report', $html); // title
         $this->assertStringContainsString('#2C3512', $html);     // forest brand colour
     }
@@ -175,6 +176,22 @@ class ReportExportTest extends TestCase
         $partner = $builder->build('benefits_by_programme', DashboardScope::partner([$this->progA->id]));
         $this->assertCount(1, $partner->rows); // only the funded programme
         $this->assertSame('Cash Transfer A', $partner->rows[0]['dimension']);
+    }
+
+    public function test_small_counts_are_withheld_from_everyone_but_the_agency_itself(): void
+    {
+        $standard = app(ReportBuilder::class);
+        $custom = app(AdHocReportBuilder::class);
+        $definition = AdHocDefinition::fromArray(['dataset' => 'beneficiaries', 'group_by' => ['lga'], 'measures' => ['count']]);
+
+        $state = DashboardScope::stateWide();
+        $this->assertSame('Under 5', $standard->build('beneficiaries_by_lga', $state)->rows[0]['beneficiaries']);
+        $this->assertSame('Under 5', $standard->build('benefits_by_mda', $state)->rows[0]['deliveries']);
+        $this->assertSame('Under 5', $custom->build($definition, $state)->rows[0]['m0']);
+
+        $own = DashboardScope::mda([$this->mdaA->id]);
+        $this->assertSame('1', $standard->build('beneficiaries_by_lga', $own)->rows[0]['beneficiaries']);
+        $this->assertSame('1', $custom->build($definition, $own)->rows[0]['m0']);
     }
 
     /* ------------------------------------------------- queue + notification + audit */

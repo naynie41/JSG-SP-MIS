@@ -24,9 +24,9 @@ export function describeFunding(
       return 'Individuals'
     case 'partner': {
       const partner = activity.funding_partner?.name ?? 'a social protection partner'
-      return `Social protection partner: ${partner}${activity.co_funded_by_government ? ' · co-funded with government' : ''}`
+      return `Social protection partner: ${partner}${activity.co_funded_by_government ? ', with government' : ''}`
     }
     default:
-      return activity.funding_source ?? '—'
+      return activity.funding_source ?? 'Not recorded'
   }
 }

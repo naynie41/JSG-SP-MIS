@@ -2,20 +2,14 @@ import type { SelectOption } from '@/components/Field/SelectField'
 import type { ReferralStatus } from './types'
 
 export const REFERRAL_STATUS_LABELS: Record<ReferralStatus, string> = {
-  created: 'Created',
+  created: 'Sent',
   accepted: 'Accepted',
-  rejected: 'Rejected',
-  more_info_requested: 'More info requested',
+  rejected: 'Declined',
+  more_info_requested: 'More information asked',
   in_progress: 'In progress',
   completed: 'Completed',
   closed: 'Closed',
 }
-
-/** Status filter for the referral tables (empty = all). */
-export const REFERRAL_STATUS_FILTER: SelectOption[] = [
-  { value: '', label: 'All statuses' },
-  ...(Object.entries(REFERRAL_STATUS_LABELS) as [ReferralStatus, string][]).map(([value, label]) => ({ value, label })),
-]
 
 /** A common need taxonomy for the raise-referral form (free text also allowed). */
 export const REFERRAL_NEED_OPTIONS: SelectOption[] = [

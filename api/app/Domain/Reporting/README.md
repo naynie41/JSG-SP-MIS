@@ -53,7 +53,14 @@ datasets (referrals/grievances) don't apply.
 `Export/` — one `ReportData` (format-agnostic) rendered by three `ReportExporter`s:
 
 - **CSV** (native), **Excel** (PhpSpreadsheet), **PDF** (Dompdf, branded
-  `resources/views/reports/pdf.blade.php` — forest letterhead, crest slot).
+  `resources/views/reports/pdf.blade.php`: the state crest on a forest letterhead, in the
+  platform's own fonts from `resources/fonts`). The executive PDF is a laid-out report
+  (`ExecutiveReportBuilder`); its CSV and Excel stay rows (`ExecutiveExportBuilder`).
+- **Small groups**: every format and every aggregate report writes a count of people under
+  `reporting.min_cell_size` as "Under 5", except for an MDA reading its own figures
+  (`CellSizeGuard::minimumFor`).
+- **Long tables**: a PDF holds about 4,000 cells (`PdfExporter::MAX_CELLS`); a longer list is
+  cut, says so, and points to CSV or Excel.
 - **PII masking is centralised**: `ReportData::cell()` masks any column flagged
   `sensitive` (`SensitiveMasker`, last-4 rule) before any exporter sees it. The
   standard/ad-hoc catalogues are aggregate-only, so there are no PII columns to begin
@@ -182,7 +189,7 @@ import-matched duplicate so every panel renders.
 | Vulnerability / disability / PWD / IDP / poverty / occupation breakdowns | **No such field is captured** | Add the registry **field(s)**; extend `demographics` (panels are **absent**, not empty) |
 | Outcome / M&E indicators | Needs survey/outcome integration | Wire **M&E outcomes**; fill `deferred.outcome_indicators` |
 | Identity verification rate | No explicit identity-verification field (today: review-status proxy) | Add an **identity-verification field**; fill `deferred.identity_verification` |
-| Map overlay layers (schools, health, IDP camps, flood) | Data supplied later | `registerMapLayer()` an **external GeoJSON** source (framework + example: `web/.../gis/mapLayers.ts`) |
+| Map overlay layers (schools, health, IDP camps, flood) | Data supplied later | Draw an **external GeoJSON** source in `AreaMap` (`web/.../executive/charts.tsx`) |
 | Meetings / attendance / action items | **Not part of JIG-SPOTS** | Track in an **external coordination tool** (noted as a slot; not built here) |
 | Heat maps (FR-GIS-02) | Extension point | Query the PostGIS `geom` column |
 
@@ -194,11 +201,15 @@ Export,ExecutiveDemoSeeder,GisCoverage}Test.php`; `web/src/features/dashboard/*`
 
 ## Phase 6P — Funding Partner Reporting Suite (FR-RPT-02/03)
 
-A 5-tab **Development-Partner** view (`web/src/features/dashboard/FundingPartner*`),
+The **Development-Partner** pages (`web/src/features/partner`, on the shell and charts of
+`web/src/features/executive`),
 the partner-facing analog of 6E, built on the same aggregation layer + GIS map.
 Read-only, de-identified **aggregates only**, and **ACTIVITY-PRECISE**: every figure is
 scoped to the activities the partner funds (`activities.funding_partner_id`) — a partner
-sees **only their own funded data**, enforced server-side by `DashboardScopeResolver`.
+sees **only their own funded data**, enforced server-side by `DashboardScopeResolver`. That
+holds for the general blocks of the payload too (budget, reach, demographics, trends), which
+the pages and the exported file both read: `DashboardMetricsService` sets the funded
+activities once per pass and every query builder applies them.
 
 **Labelling (non-negotiable):** money is **DELIVERY VALUE** — the recorded value of
 benefits delivered under funded activities — on an **Allocated → Delivered → Remaining**
@@ -271,7 +282,7 @@ render meaningfully (never real PII). Run: `php artisan db:seed --class=PartnerD
 | Outcome indicators (poverty ↓, income, attendance, food security, employment) & Outcomes→Impact | Need external evaluation data | Wire **outcome M&E** / evaluation data; fill the greyed external slot (today: **outputs only**) |
 | PWD / vulnerability / poverty demographics | **No such field captured** | Add registry field(s); extend `registry.demographics` (panels **absent**, not empty) |
 | Coordination meetings / action items, reporting-compliance | **Not part of JIG-SPOTS** (no meetings/reporting-workflow module) | Track in an **external coordination tool** (inert slots only) |
-| Map overlay layers (schools, health, IDP camps, flood) | External data supplied later | `registerMapLayer()` an **external GeoJSON** (framework: `web/.../gis/mapLayers.ts`) |
+| Map overlay layers (schools, health, IDP camps, flood) | External data supplied later | Draw an **external GeoJSON** source in `AreaMap` (`web/.../executive/charts.tsx`) |
 
 Phase 6P tests: `tests/Feature/Reporting/{PartnerFunding,PartnerDemoSeeder,GisCoverage}Test.php`
 (attribution + funded-scope enforcement, allocated/delivered/remaining + labelling,

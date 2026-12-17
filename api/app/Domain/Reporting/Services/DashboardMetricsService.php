@@ -53,6 +53,16 @@ class DashboardMetricsService
      */
     private DashboardFilter $filter;
 
+    /**
+     * The partner whose funding this pass reports, null for every other scope. Set beside
+     * the filter and read by the same builders, so no figure in a partner's payload counts
+     * an activity somebody else pays for, even one in a programme the partner also funds.
+     */
+    private ?string $fundedBy = null;
+
+    /** @var list<string>|null The activities {@see} pays for, after the filter. */
+    private ?array $fundedActivityIds = null;
+
     public function __construct(private readonly LedgerAggregator $ledger)
     {
         $this->filter = DashboardFilter::none();
@@ -67,7 +77,7 @@ class DashboardMetricsService
      */
     public function compute(DashboardScope $scope, ?DashboardFilter $filter = null): array
     {
-        $this->filter = $filter ?? DashboardFilter::none();
+        $this->begin($scope, $filter ?? DashboardFilter::none());
         $coordination = $scope->includesCoordinationMetrics();
         $coverage = $this->coverage($scope);
 
@@ -107,6 +117,27 @@ class DashboardMetricsService
         ];
     }
 
+    private function begin(DashboardScope $scope, DashboardFilter $filter): void
+    {
+        $this->filter = $filter;
+        $this->fundedBy = $scope->isPartner() ? $scope->partnerId : null;
+        $this->fundedActivityIds = $this->fundedBy === null
+            ? null
+            : $this->applyActivityFilter(Activity::query()->withoutGlobalScope(MdaScope::class))->pluck('id')->all();
+    }
+
+    /**
+     * The filter as the ledger takes it, held to the funded activities for a partner.
+     *
+     * @return array<string, mixed>
+     */
+    private function ledgerFilters(): array
+    {
+        $filters = $this->filter->ledgerFilters();
+
+        return $this->fundedActivityIds === null ? $filters : [...$filters, 'activity_ids' => $this->fundedActivityIds];
+    }
+
     /**
      * The universe of filter options WITHIN a scope (unfiltered) — so the UI only ever
      * offers programmes/MDAs/areas the caller may actually see. Computed live (small
@@ -116,7 +147,7 @@ class DashboardMetricsService
      */
     public function filterOptions(DashboardScope $scope): array
     {
-        $this->filter = DashboardFilter::none();
+        $this->begin($scope, DashboardFilter::none());
         $base = $this->beneficiaryBase($scope);
 
         $programmeIds = $this->programmeIdsInScope($scope);
@@ -127,8 +158,9 @@ class DashboardMetricsService
 
         $mdaQuery = Mda::query();
         if ($scope->isPartner()) {
-            $mdaIds = Activity::query()->withoutGlobalScope(MdaScope::class)
-                ->whereIn('programme_id', $programmeIds)->distinct()->pluck('owner_mda_id')->all();
+            $mdaIds = $this->applyActivityFilter(
+                Activity::query()->withoutGlobalScope(MdaScope::class)->whereIn('programme_id', $programmeIds)
+            )->distinct()->pluck('owner_mda_id')->all();
             $mdaQuery->whereIn('id', $mdaIds);
         } elseif ($scope->mdaIds !== null) {
             $mdaQuery->whereIn('id', $scope->mdaIds);
@@ -254,7 +286,7 @@ class DashboardMetricsService
      */
     private function benefits(DashboardScope $scope): array
     {
-        $lf = $this->filter->ledgerFilters();
+        $lf = $this->ledgerFilters();
 
         return [
             'disbursed' => $this->ledger->scopedTotals($scope->mdaIds, $scope->programmeIds, $lf),
@@ -327,7 +359,7 @@ class DashboardMetricsService
     private function coverage(DashboardScope $scope): array
     {
         $beneficiaryByLga = $this->countBy($this->beneficiaryBase($scope), 'lga');
-        $benefitByLga = $this->ledger->scopedGroup('lga', $scope->mdaIds, $scope->programmeIds, $this->filter->ledgerFilters());
+        $benefitByLga = $this->ledger->scopedGroup('lga', $scope->mdaIds, $scope->programmeIds, $this->ledgerFilters());
 
         $out = [];
         foreach ($beneficiaryByLga as $lga => $count) {
@@ -362,7 +394,7 @@ class DashboardMetricsService
         return [
             'total_households' => $households === null ? 0 : (clone $households)->count(),
             'total_individuals' => (clone $base)->count(),
-            'net_unique_served' => $this->ledger->scopedDistinctBeneficiaries($scope->mdaIds, $scope->programmeIds, $this->filter->ledgerFilters()),
+            'net_unique_served' => $this->ledger->scopedDistinctBeneficiaries($scope->mdaIds, $scope->programmeIds, $this->ledgerFilters()),
             'new_registrations_period' => (clone $base)->whereDate('registration_date', '>=', $since)->count(),
             'lgas_covered' => (clone $base)->whereNotNull('lga')->distinct()->count('lga'),
             'wards_covered' => (clone $base)->whereNotNull('ward')->distinct()->count('ward'),
@@ -538,7 +570,7 @@ class DashboardMetricsService
             $activityQuery->whereIn('owner_mda_id', $scope->mdaIds);
         }
         $this->applyActivityFilter($activityQuery);
-        $lf = $this->filter->ledgerFilters();
+        $lf = $this->ledgerFilters();
         $activityAgg = (clone $activityQuery)
             ->selectRaw('programme_id, coalesce(sum(target_beneficiaries), 0) as target, coalesce(sum(budget_amount), 0) as allocated')
             ->groupBy('programme_id')
@@ -725,7 +757,7 @@ class DashboardMetricsService
             return [];
         }
 
-        $filters = $this->filter->ledgerFilters();
+        $filters = $this->ledgerFilters();
 
         $reachByMda = $this->ledger->scopedReachByMda($scope->mdaIds, $programmeIds, $filters);
         arsort($reachByMda);
@@ -817,7 +849,7 @@ class DashboardMetricsService
     private function mdaDelivery(DashboardScope $scope): array
     {
         $programmeIds = $this->programmeIdsInScope($scope);
-        $filters = $this->filter->ledgerFilters();
+        $filters = $this->ledgerFilters();
 
         $delivered = [];
         foreach ($this->ledger->scopedGroup('mda', $scope->mdaIds, $programmeIds, $filters) as $row) {
@@ -1021,7 +1053,7 @@ class DashboardMetricsService
         $activeActivities = $activities->where('status', ActivityStatus::Active)->count();
 
         // Ledger constrained to the FUNDED activities only (never wider).
-        $lf = array_merge($this->filter->ledgerFilters(), ['activity_ids' => $activityIds]);
+        $lf = array_merge($this->ledgerFilters(), ['activity_ids' => $activityIds]);
         $delivered = $activityIds === [] ? 0 : (int) $this->ledger->scopedTotals(null, null, $lf)['total_value'];
         $netUnique = $activityIds === [] ? 0 : $this->ledger->scopedDistinctBeneficiaries(null, null, $lf);
 
@@ -1095,7 +1127,7 @@ class DashboardMetricsService
             return $empty;
         }
 
-        $servedIds = Benefit::query()->withoutGlobalScope(MdaScope::class)
+        $servedIds = $this->applyBenefitFilter(Benefit::query()->withoutGlobalScope(MdaScope::class))
             ->where('status', '!=', BenefitStatus::Reversed->value)
             ->whereIn('activity_id', $activityIds)
             ->distinct()->pluck('beneficiary_id')->all();
@@ -1290,7 +1322,7 @@ class DashboardMetricsService
             return [];
         }
 
-        $base = $this->filter->ledgerFilters();
+        $base = $this->ledgerFilters();
         $lf = array_merge($base, ['activity_ids' => $activityIds]);
         $reachByProg = $this->ledger->scopedReachByProgramme(null, null, $lf);
         $reachByAct = $this->ledger->scopedReachByActivity(null, null, $lf);
@@ -1436,7 +1468,7 @@ class DashboardMetricsService
             return ['by_programme' => [], 'rolled_up' => []];
         }
 
-        $rows = Benefit::query()->withoutGlobalScope(MdaScope::class)
+        $rows = $this->applyBenefitFilter(Benefit::query()->withoutGlobalScope(MdaScope::class))
             ->where('status', '!=', BenefitStatus::Reversed->value)
             ->whereIn('activity_id', $activityIds)
             ->get(['programme_id', 'benefit_type', 'beneficiary_id']);
@@ -1731,7 +1763,7 @@ class DashboardMetricsService
         }
 
         $names = User::query()->whereIn('id', $rows->pluck('user_id')->unique()->all())->pluck('name', 'id');
-        $lf = $this->filter->ledgerFilters();
+        $lf = $this->ledgerFilters();
         $fundingFor = fn (array $ids): int => (int) $this->applyActivityFilter(
             Activity::query()->withoutGlobalScope(MdaScope::class)->whereIn('programme_id', $ids)
         )->sum('budget_amount');
@@ -1799,7 +1831,7 @@ class DashboardMetricsService
         $labels = $this->monthLabels($months);
 
         $registrations = $this->monthCountSeries($this->beneficiaryBase($scope), 'registration_date', $months);
-        $disbursement = $this->ledger->scopedDisbursementSeries($scope->mdaIds, $scope->programmeIds, $months, $this->filter->ledgerFilters());
+        $disbursement = $this->ledger->scopedDisbursementSeries($scope->mdaIds, $scope->programmeIds, $months, $this->ledgerFilters());
         $programmes = $this->programmeGrowthSeries($scope, $months);
 
         $firstStart = Carbon::createFromFormat('Y-m', $labels[0])->startOfMonth()->toDateString();
@@ -1940,8 +1972,9 @@ class DashboardMetricsService
     /* -------------------------------------------------------------------- scope bases */
 
     /**
-     * Beneficiaries in scope. For a partner this is the beneficiaries SERVED by their
-     * funded programmes (via the ledger); otherwise the MDA-owned registry.
+     * Beneficiaries in scope. For a partner this is the people SERVED by the activities
+     * they fund, so the filter applies to the deliveries: a year means helped that year,
+     * not registered that year. Otherwise it is the MDA-owned registry.
      *
      * @return Builder<Beneficiary>
      */
@@ -1949,6 +1982,14 @@ class DashboardMetricsService
     {
         $query = Beneficiary::query()->withoutGlobalScope(MdaScope::class);
 
+        if ($this->fundedActivityIds !== null) {
+            return $query->whereIn('id', $this->applyBenefitFilter(
+                Benefit::query()
+                    ->withoutGlobalScope(MdaScope::class)
+                    ->where('status', '!=', BenefitStatus::Reversed->value)
+                    ->whereIn('activity_id', $this->fundedActivityIds)
+            )->distinct()->pluck('beneficiary_id')->all());
+        }
         if ($scope->isPartner()) {
             $servedIds = Benefit::query()
                 ->withoutGlobalScope(MdaScope::class)
@@ -2008,6 +2049,9 @@ class DashboardMetricsService
     private function applyActivityFilter(Builder $query): Builder
     {
         $f = $this->filter;
+        if ($this->fundedBy !== null) {
+            $query->where('funding_partner_id', $this->fundedBy);
+        }
         if ($f->programmeId !== null) {
             $query->where('programme_id', $f->programmeId);
         }

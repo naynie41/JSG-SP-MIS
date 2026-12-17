@@ -23,8 +23,11 @@ export interface ReferralTimeline {
 export interface Referral {
   id: string
   beneficiary_id: string
+  beneficiary_name?: string | null
   from_mda_id: string
   to_mda_id: string
+  from_mda?: { id: string; name: string } | null
+  to_mda?: { id: string; name: string } | null
   need: string
   notes: string | null
   status: ReferralStatus
