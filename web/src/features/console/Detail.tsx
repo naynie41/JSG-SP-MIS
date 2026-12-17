@@ -36,18 +36,6 @@ export function DetailPage({ title, back, badges, actions, sub, children }: Deta
   )
 }
 
-/** A list opened on its own address, outside a console that already names it. */
-export function ListPage({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className={styles.console}>
-      <header className={styles.detailHead}>
-        <h1>{title}</h1>
-      </header>
-      {children}
-    </div>
-  )
-}
-
 export interface Fact {
   label: string
   value: ReactNode

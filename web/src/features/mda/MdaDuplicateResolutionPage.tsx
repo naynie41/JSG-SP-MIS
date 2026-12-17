@@ -6,7 +6,7 @@ import { Blank, ListTable, LoadError, NoAccess, Page, Segmented, SelectionBar, T
 import type { PageTab } from '@/components/Console'
 import type { Column } from '@/components/DataTable/DataTable'
 import { ConfirmDialog } from '@/components/Modal/ConfirmDialog'
-import { PersonCheck } from '@/features/registry/DuplicateSearchPage'
+import { PersonCheck } from '@/features/registry/PersonCheck'
 import { useDuplicateQueue } from '@/features/registry/hooks'
 import { DecisionBadge, MatchDialog } from '@/features/registry/MatchDecision'
 import { matchKey, rowPerson, useDecideMatches } from '@/features/registry/matches'
@@ -15,7 +15,7 @@ import type { DuplicateQueueRow } from '@/features/registry/types'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { formatDay } from '@/lib/utils/datetime'
 import { plural } from '@/lib/utils/text'
-import { DuplicateProgress } from './DuplicateProgress'
+import { DuplicateProgress } from '@/features/reports/DuplicateProgress'
 import styles from '@/features/console/console.module.css'
 
 const PER_PAGE = 25

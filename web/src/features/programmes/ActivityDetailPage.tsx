@@ -132,7 +132,7 @@ export function ActivityDetailPage() {
   const navigate = useNavigate()
   const { hasPermission, user } = useAuth()
   const canView = hasPermission('activity.view')
-  const back = useBack({ label: 'Programmes', to: '/mda/programmes' }, { label: 'Activities', to: '/activities' })
+  const back = useBack('Programmes', 'programmes')
   const { data: activity, isLoading, refetch } = useActivity(id, canView)
   const [editing, setEditing] = useState(false)
 

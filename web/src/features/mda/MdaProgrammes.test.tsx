@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { ToastProvider } from '@/components/Toast/ToastProvider'
 import { MdaProgrammesPage } from './MdaProgrammesPage'
-import { MdaProgrammeDetailPage } from './MdaProgrammeDetailPage'
+import { ProgrammeDetailPage } from '@/features/programmes/ProgrammeDetailPage'
 import { programmeApi, activityApi } from '@/features/programmes/api'
 import { dashboardApi } from '@/features/dashboard/api'
 
@@ -113,7 +113,7 @@ function renderAt(path: string) {
         <MemoryRouter initialEntries={[path]}>
           <Routes>
             <Route path="/mda/programmes" element={<MdaProgrammesPage />} />
-            <Route path="/mda/programmes/:id" element={<MdaProgrammeDetailPage />} />
+            <Route path="/mda/programmes/:id" element={<ProgrammeDetailPage />} />
             <Route path="/activities/:id" element={<div>Activity detail</div>} />
           </Routes>
         </MemoryRouter>
@@ -225,7 +225,7 @@ describe('MDA console — Programmes', () => {
     // The server refuses an activity under an unapproved programme, so a button here
     // could only produce a validation error.
     expect(screen.queryByRole('button', { name: /new activity/i })).not.toBeInTheDocument()
-    expect(screen.getByText(/add activities once the System Administrator approves/i)).toBeInTheDocument()
+    expect(screen.getByText(/once the System Administrator approves/i)).toBeInTheDocument()
   })
 
   it('offers a sent-back programme back to the System Administrator', async () => {
@@ -299,8 +299,8 @@ describe('MDA console — Programmes', () => {
     getDashboard.mockResolvedValue({
       metrics: {
         programme_performance: [
-          { programme_id: 'other', name: 'Other', target: 9, reached: 9, budget: { allocated: 0, spent: 0 } },
-          { programme_id: 'p1', name: PROGRAMME.name, target: 500, reached: 120, budget: { allocated: 300000000, spent: 0 } },
+          { programme_id: 'other', name: 'Other', target: 9, reached: 9, mdas: [], activities: [], budget: { allocated: 0, spent: 0 } },
+          { programme_id: 'p1', name: PROGRAMME.name, target: 500, reached: 120, mdas: [], activities: [], budget: { allocated: 300000000, spent: 0 } },
         ],
       },
       min_cell_size: null,

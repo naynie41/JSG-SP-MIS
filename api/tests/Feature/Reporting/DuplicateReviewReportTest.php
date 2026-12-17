@@ -57,6 +57,8 @@ class DuplicateReviewReportTest extends TestCase
         $this->users['mdaAdmin'] = $this->user($this->mine, RoleKey::MdaAdmin);
         $this->users['executive'] = $this->user($this->mine, RoleKey::Executive);
         $this->users['partner'] = $this->user($this->mine, RoleKey::DevelopmentPartner);
+        $this->users['coordination'] = $this->user($this->mine, RoleKey::SpCoordination);
+        $this->users['mne'] = $this->user($this->mine, RoleKey::MneOfficer);
         $this->users['sysAdmin'] = $this->user($this->mine, RoleKey::SystemAdministrator);
     }
 
@@ -200,6 +202,7 @@ class DuplicateReviewReportTest extends TestCase
         $this->send('partner', 'GET', '/api/v1/reports/duplicate-review')->assertForbidden();
         $this->send('executive', 'GET', '/api/v1/reports/duplicate-review')->assertForbidden();
         $this->send('partner', 'POST', '/api/v1/reports/duplicate-review/export', ['format' => 'pdf'])->assertForbidden();
+        $this->send('executive', 'POST', '/api/v1/reports/duplicate-review/export', ['format' => 'pdf'])->assertForbidden();
     }
 
     public function test_governance_sees_every_mdas_queue(): void
@@ -210,6 +213,35 @@ class DuplicateReviewReportTest extends TestCase
         $this->send('sysAdmin', 'GET', '/api/v1/reports/duplicate-review')
             ->assertOk()
             ->assertJsonPath('data.totals.surfaced', 2);
+    }
+
+    public function test_sp_coordination_and_mne_see_and_export_every_mdas_queue(): void
+    {
+        Queue::fake();
+        $this->row($this->batch($this->mine), 'exact');
+        $this->row($this->batch($this->theirs, file: 'their-upload.csv'), 'probable');
+
+        foreach (['coordination', 'mne'] as $reader) {
+            $response = $this->send($reader, 'GET', '/api/v1/reports/duplicate-review')
+                ->assertOk()
+                ->assertJsonPath('data.totals.surfaced', 2)
+                ->assertJsonPath('data.scope.kind', 'state_wide');
+
+            $this->assertEqualsCanonicalizing(
+                ['Ministry of Health', 'Ministry of Education'],
+                array_column($response->json('data.batches'), 'mda'),
+            );
+            $this->assertStringNotContainsString('Zainab', (string) $response->getContent());
+            $this->assertStringNotContainsString('12345678901', (string) $response->getContent());
+
+            $this->send($reader, 'POST', '/api/v1/reports/duplicate-review/export', ['format' => 'pdf'])->assertStatus(202);
+        }
+
+        // The file names the MDA, and no decision is worded as the reader's own.
+        $scope = app(DashboardScopeResolver::class)->forUser($this->users['mne']);
+        $data = app(DuplicateReviewReport::class)->toReportData($scope, new DuplicateReviewFilter);
+        $this->assertContains('mda', array_map(static fn (ReportColumn $c): string => $c->key, $data->columns));
+        $this->assertContains('Already registered by the same MDA', array_column($data->summary[2]->items, 'label'));
     }
 
     /* ----------------------------------------------------------------- export */

@@ -122,10 +122,7 @@ function UploadForm({ onUploaded }: { onUploaded: (batchId: string) => void }) {
 export function BulkDeliveryPage() {
   const { hasPermission } = useAuth()
   const canRecord = hasPermission('benefit.create')
-  const back = useBack(
-    { label: 'Deliveries', to: '/mda/service-delivery' },
-    { label: 'Programmes', to: '/programmes' },
-  )
+  const back = useBack('Deliveries', 'service-delivery')
   const [batchId, setBatchId] = useState<string>()
   const [confirming, setConfirming] = useState(false)
   const { data: batch, isLoading, refetch } = useBenefitImport(batchId, canRecord)

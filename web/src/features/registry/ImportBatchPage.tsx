@@ -293,10 +293,10 @@ function ColumnsUsed({ mapping }: { mapping: ImportBatch['mapping'] }) {
 /** One upload: match its columns, decide its duplicates, then save its people. */
 export function ImportBatchPage() {
   const { id } = useParams<{ id: string }>()
-  const { hasPermission } = useAuth()
+  const { hasPermission, user } = useAuth()
   const canView = hasPermission('beneficiary.view')
   const navigate = useNavigate()
-  const back = useBack({ label: 'Uploads', to: '/mda/beneficiaries?tab=imports' }, { label: 'Uploads', to: '/imports' })
+  const back = useBack('Uploads', 'beneficiaries', 'imports')
   const { data: batch, isLoading, refetch } = useImportBatch(id, canView)
   const confirmImport = useConfirmImport()
   const confirmActivity = useConfirmActivityImport()
@@ -376,7 +376,7 @@ export function ImportBatchPage() {
                 : [
                     { label: 'New people', value: summary.committed_rows.toLocaleString() },
                     { label: 'Asked to serve', value: summary.served_rows.toLocaleString() },
-                    { label: 'Already yours', value: (summary.own_rows ?? 0).toLocaleString() },
+                    { label: user?.mda ? 'Already yours' : 'Already registered by them', value: (summary.own_rows ?? 0).toLocaleString() },
                     { label: 'Discarded', value: summary.skipped_rows.toLocaleString() },
                   ]),
               { label: 'With errors', value: rows.filter(hasError).length.toLocaleString() },

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useToast } from '@/components/Toast/ToastProvider'
 import { activityApi, assignmentApi, enrollmentApi, programmeApi } from './api'
-import type { ProgrammeListParams } from './api'
+import type { EnrollmentListParams, ProgrammeListParams } from './api'
 import type { ActivityInput, ProgrammeInput } from './types'
 import { ApiError } from '@/types/api'
 
@@ -37,10 +37,6 @@ export function useProgramme(id: string | undefined, enabled = true) {
 /** The active catalog (for the activity programme dropdown + read-only labels). */
 export function useProgrammeCatalog(enabled = true) {
   return useQuery({ queryKey: ['programme-catalog'], queryFn: () => programmeApi.catalog(), enabled })
-}
-
-export function useProgrammeBudget(id: string | undefined, enabled = true) {
-  return useQuery({ queryKey: ['programme-budget', id], queryFn: () => programmeApi.budget(id!), enabled: enabled && Boolean(id) })
 }
 
 export function useSaveProgramme() {
@@ -247,11 +243,10 @@ export function useRestoreActivity() {
 
 /* ----------------------------------------------------------------- enrollments */
 
-export function useEnrollments(programmeId: string | undefined, enabled = true) {
+export function useEnrollments(programmeId: string, params: EnrollmentListParams) {
   return useQuery({
-    queryKey: ['enrollments', programmeId],
-    queryFn: () => enrollmentApi.listForProgramme(programmeId!),
-    enabled: enabled && Boolean(programmeId),
+    queryKey: ['enrollments', programmeId, params],
+    queryFn: () => enrollmentApi.listForProgramme(programmeId, params),
   })
 }
 
@@ -263,7 +258,7 @@ export function useEnroll(programmeId: string) {
       enrollmentApi.enroll(programmeId, input),
     onSuccess: (enrollment) => {
       qc.invalidateQueries({ queryKey: ['enrollments', programmeId] })
-      toast.success('Enrolled', enrollment.eligibility_flagged ? 'Enrolled with an eligibility flag.' : undefined)
+      toast.success('Enrolled', enrollment.eligibility_flagged ? 'They do not meet the eligibility rules.' : undefined)
     },
   })
 }
@@ -276,7 +271,7 @@ export function useBulkEnroll(programmeId: string) {
       enrollmentApi.bulk(programmeId, input),
     onSuccess: (result) => {
       qc.invalidateQueries({ queryKey: ['enrollments', programmeId] })
-      toast.success('Bulk enrollment done', `${result.enrolled} enrolled · ${result.skipped} skipped · ${result.rejected} rejected`)
+      toast.success('Enrolment finished', `${result.enrolled} enrolled, ${result.skipped} already in, ${result.rejected} refused`)
     },
   })
 }
@@ -289,7 +284,9 @@ export function useUpdateEnrollment(programmeId: string) {
       enrollmentApi.update(id, { status, exit_reason }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['enrollments', programmeId] })
-      toast.success('Enrollment updated')
+      toast.success('Enrolment updated')
     },
+    onError: (error) =>
+      toast.error('Could not update the enrolment', error instanceof ApiError ? error.message : 'Please try again.'),
   })
 }

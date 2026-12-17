@@ -19,8 +19,8 @@ import type { ExecutiveModel } from './model'
 import styles from './executive.module.css'
 
 interface SuiteLayoutProps extends Suite {
-  /** The role these pages are for, and what anyone else is told. */
-  role: string
+  /** The roles these pages are for, and what anyone else is told. */
+  roles: readonly string[]
   denied: string
   read: (data: DashboardResponse, rows: CoverageRow[]) => ExecutiveModel
   /** Shown in place of the pages, given the unfiltered figures, when there is nothing to report on. */
@@ -28,19 +28,20 @@ interface SuiteLayoutProps extends Suite {
 }
 
 /**
- * The shell of the executive and partner views (Phases 6E and 6P), whose readers visit rarely
+ * The shell of the executive and partner views (Phases 6E and 6P, and the oversight console's
+ * agency and map pages), whose readers visit rarely
  * and read for a minute. It fetches once, keeps the filter in the address, and gives every
  * page the same figures. Read-only and aggregate; the guard is a courtesy, the server
  * enforces role and scope.
  */
-export function SuiteLayout({ role, denied, read, blank, ...suite }: SuiteLayoutProps) {
+export function SuiteLayout({ roles, denied, read, blank, ...suite }: SuiteLayoutProps) {
   const { user, hasPermission } = useAuth()
   const [params, setParams] = useSearchParams()
   const filter = useMemo(() => readFilter(params), [params])
   const filtered = isFiltered(filter)
   const setFilter = (next: DashboardFilterValue) => setParams((current) => writeFilter(current, next))
 
-  const allowed = user?.role?.key === role && hasPermission('dashboard.view')
+  const allowed = roles.includes(user?.role?.key ?? '') && hasPermission('dashboard.view')
   const dashboard = useDashboard(filter, allowed)
   const areas = useAreas('lga', filter, allowed)
   const model = useMemo(

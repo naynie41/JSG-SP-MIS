@@ -30,7 +30,6 @@ vi.mock('@/lib/auth/AuthProvider', () => ({
   }),
 }))
 
-const listImports = importApi.list as Mock
 const getImport = importApi.get as Mock
 const duplicates = importApi.duplicates as Mock
 const resolveRow = importApi.resolveRow as Mock
@@ -170,7 +169,6 @@ function serveQueue(rows: ImportRow[], base: ImportBatch = batch()) {
     })
   })
 }
-const page = <T,>(items: T[]) => ({ items, pagination: { page: 1, per_page: 25, total: items.length, total_pages: 1 } })
 
 function renderPage() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -208,7 +206,6 @@ describe('MDA console — Duplicate Resolution', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     auth.perms = OFFICER
-    listImports.mockResolvedValue(page([batch()]))
     getImport.mockResolvedValue(batch())
     serveQueue([EXACT_ROW, PROBABLE_ROW, CLEAN_ROW, DECIDED_ROW])
   })
@@ -252,7 +249,6 @@ describe('MDA console — Duplicate Resolution', () => {
     await ready()
 
     await waitFor(() => expect(duplicates).toHaveBeenCalled())
-    expect(listImports).not.toHaveBeenCalled()
     expect(getImport).not.toHaveBeenCalled()
   })
 

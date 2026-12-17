@@ -37,13 +37,13 @@ describe('LoginPage', () => {
   }
 
   it('logs in with valid credentials (no MFA) and lands on the dashboard', async () => {
-    login.mockResolvedValue({ token: 'tok-123', token_type: 'Bearer', user: makeUser({ role: { key: 'sp_coordination', name: 'SP Coordination' } }) })
+    login.mockResolvedValue({ token: 'tok-123', token_type: 'Bearer', user: makeUser({ role: { key: 'sp_coordination', name: 'SP Coordination' }, permissions: ['dashboard.view'] }) })
 
     renderWithProviders(<App />, '/login')
     await fillCredentials()
 
     // Dashboard content appears (unique to the authenticated shell).
-    expect(await screen.findByText('Your access')).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Overview' })).toBeInTheDocument()
     expect(tokenStore.get()).toBe('tok-123')
   })
 
@@ -59,7 +59,7 @@ describe('LoginPage', () => {
 
   it('completes the MFA challenge step to sign in', async () => {
     login.mockResolvedValue({ mfa_required: true, token_type: 'Bearer', mfa_token: 'chal-1' })
-    mfaChallenge.mockResolvedValue({ token: 'tok-final', token_type: 'Bearer', user: makeUser({ role: { key: 'sp_coordination', name: 'SP Coordination' } }) })
+    mfaChallenge.mockResolvedValue({ token: 'tok-final', token_type: 'Bearer', user: makeUser({ role: { key: 'sp_coordination', name: 'SP Coordination' }, permissions: ['dashboard.view'] }) })
 
     renderWithProviders(<App />, '/login')
     const user = await fillCredentials()
@@ -70,7 +70,7 @@ describe('LoginPage', () => {
     await user.type(screen.getByLabelText('Authentication code'), '123456')
     await user.click(screen.getByRole('button', { name: /verify/i }))
 
-    expect(await screen.findByText('Your access')).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Overview' })).toBeInTheDocument()
     expect(mfaChallenge).toHaveBeenCalledWith('chal-1', '123456')
     expect(tokenStore.get()).toBe('tok-final')
   })

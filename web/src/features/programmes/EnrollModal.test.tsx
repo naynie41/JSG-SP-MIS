@@ -44,13 +44,13 @@ describe('EnrollModal', () => {
     const user = userEvent.setup()
     renderModal(<EnrollModal open onClose={() => {}} programme={programme} />)
 
-    await user.type(screen.getByLabelText('Search beneficiaries'), 'Amina')
+    await user.type(screen.getByLabelText('Search by name'), 'Amina')
     expect(await screen.findByText('Amina Bello')).toBeInTheDocument()
 
-    await user.click(screen.getByLabelText('Select row 1'))
-    await user.click(screen.getByRole('button', { name: /^enroll 1$/i }))
+    await user.click(screen.getByRole('checkbox', { name: /Amina Bello/ }))
+    await user.click(screen.getByRole('button', { name: 'Enrol 1' }))
 
     await waitFor(() => expect(enroll).toHaveBeenCalledWith('p-1', { beneficiary_id: 'b-1', activity_id: undefined }))
-    expect(await screen.findByText(/eligible/i)).toBeInTheDocument()
+    expect(await screen.findByText('Enrolled', { selector: 'p[role=status]' })).toBeInTheDocument()
   })
 })

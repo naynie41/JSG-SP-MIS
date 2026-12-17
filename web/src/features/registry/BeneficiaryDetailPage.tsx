@@ -102,10 +102,7 @@ export function BeneficiaryDetailPage() {
   const { id } = useParams<{ id: string }>()
   const { hasPermission, user } = useAuth()
   const canView = hasPermission('beneficiary.view')
-  const back = useBack(
-    { label: 'Beneficiaries', to: '/mda/beneficiaries' },
-    { label: 'Beneficiaries', to: '/beneficiaries' },
-  )
+  const back = useBack('Beneficiaries', 'beneficiaries')
   const { data: person, isLoading } = useBeneficiary(id, canView)
   const [open, setOpen] = useState<'edit' | 'deliver' | 'refer' | null>(null)
   const close = () => setOpen(null)

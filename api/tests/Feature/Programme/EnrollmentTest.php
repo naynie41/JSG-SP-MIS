@@ -260,4 +260,18 @@ class EnrollmentTest extends TestCase
 
         $this->assertNotNull($enrollment->fresh()->exited_on);
     }
+
+    public function test_the_list_names_the_person_or_the_head_of_the_household(): void
+    {
+        // Owned by B and served by A: the enrolling MDA still has to know who it enrolled.
+        $person = Beneficiary::factory()->create(['owner_mda_id' => $this->mdaB->id]);
+        $head = Beneficiary::factory()->create(['owner_mda_id' => $this->mdaA->id]);
+        $household = Household::factory()->create(['owner_mda_id' => $this->mdaA->id, 'head_beneficiary_id' => $head->id]);
+        Enrollment::factory()->create(['programme_id' => $this->individualA->id, 'mda_id' => $this->mdaA->id, 'beneficiary_id' => $person->id, 'household_id' => null]);
+        Enrollment::factory()->create(['programme_id' => $this->householdA->id, 'mda_id' => $this->mdaA->id, 'beneficiary_id' => null, 'household_id' => $household->id]);
+
+        $names = collect($this->send('officerA', 'GET', '/api/v1/enrollments')->assertOk()->json('data'))->pluck('subject_name');
+
+        $this->assertEqualsCanonicalizing([$person->fullName(), $head->fullName()], $names->all());
+    }
 }

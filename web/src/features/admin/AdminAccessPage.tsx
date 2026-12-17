@@ -2,6 +2,7 @@ import { LogIn } from 'lucide-react'
 import { Badge } from '@/components/Badge/Badge'
 import { Blank, ListTable, LoadError, Loading, Muted, Page, Stats, TwoLine } from '@/components/Console'
 import type { Column } from '@/components/DataTable/DataTable'
+import { GrantsPanel } from '@/features/access/GrantsPanel'
 import { UserListPage } from '@/features/users/UserListPage'
 import { useUsers } from '@/features/users/hooks'
 import { useAuth } from '@/lib/auth/AuthProvider'
@@ -125,7 +126,7 @@ function SignInsPanel() {
   )
 }
 
-/** Users, what each role may do, and who has been signing in. */
+/** Users, what each role may do, who may read another MDA, and who has been signing in. */
 export function AdminAccessPage() {
   const startNew = useStartNew()
 
@@ -135,6 +136,7 @@ export function AdminAccessPage() {
       tabs={[
         { id: 'users', label: 'Users', content: <UserListPage embedded startNew={startNew} /> },
         { id: 'roles', label: 'Roles', content: <AdminRolesPanel /> },
+        { id: 'grants', label: 'Access to other MDAs', content: <GrantsPanel /> },
         { id: 'signins', label: 'Sign-ins', content: <SignInsPanel /> },
       ]}
     />

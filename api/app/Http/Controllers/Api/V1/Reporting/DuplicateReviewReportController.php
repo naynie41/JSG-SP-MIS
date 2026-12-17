@@ -20,7 +20,7 @@ use Illuminate\Http\JsonResponse;
  * The duplicate review report (FR-DUP): the match queue's state, on screen and as a file.
  *
  * Scope is resolved from the caller and applied inside the report; a scope without
- * access to review data (a partner, or state-wide oversight without governance) is
+ * access to review data (a partner or an Executive) is
  * refused outright rather than shown an empty queue it could mistake for a clear one.
  */
 class DuplicateReviewReportController extends Controller
@@ -33,9 +33,10 @@ class DuplicateReviewReportController extends Controller
 
     public function show(DuplicateReviewRequest $request): JsonResponse
     {
-        $scope = $this->resolver->forUser($request->user());
+        $user = $request->user();
+        $scope = $this->resolver->forUser($user);
 
-        if (! DuplicateReviewReport::availableTo($scope)) {
+        if (! DuplicateReviewReport::availableTo($scope, $user)) {
             return $this->unavailable();
         }
 
@@ -49,7 +50,7 @@ class DuplicateReviewReportController extends Controller
         $user = $request->user();
         $scope = $this->resolver->forUser($user);
 
-        if (! DuplicateReviewReport::availableTo($scope)) {
+        if (! DuplicateReviewReport::availableTo($scope, $user)) {
             return $this->unavailable();
         }
 

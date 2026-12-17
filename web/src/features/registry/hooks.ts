@@ -202,10 +202,6 @@ export function useDesignateHead(householdId: string) {
 
 /* ------------------------------------------------------------------------ imports */
 
-export function useImports(page: number, enabled = true) {
-  return useQuery({ queryKey: ['imports', page], queryFn: () => importApi.list(page), enabled })
-}
-
 export function useImportSearch(params: Parameters<typeof importApi.search>[0], enabled = true) {
   return useQuery({
     queryKey: ['imports', 'search', params],

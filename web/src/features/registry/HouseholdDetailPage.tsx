@@ -89,10 +89,7 @@ export function HouseholdDetailPage() {
   const { id = '' } = useParams<{ id: string }>()
   const { hasPermission, user } = useAuth()
   const canView = hasPermission('household.view')
-  const back = useBack(
-    { label: 'Households', to: '/mda/beneficiaries?tab=households' },
-    { label: 'Households', to: '/households' },
-  )
+  const back = useBack('Households', 'beneficiaries', 'households')
   const { data: household, isLoading } = useHousehold(id, canView)
   const remove = useRemoveMember(id)
   const makeHead = useDesignateHead(id)

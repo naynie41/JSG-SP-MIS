@@ -365,8 +365,9 @@ export function Split({
 export function Meters({ rows }: { rows: { label: string; rate: number | null | undefined }[] }) {
   return (
     <ul className={styles.list}>
-      {rows.map(({ label, rate }) => (
-        <li key={label} className={styles.row}>
+      {rows.map(({ label, rate }, index) => (
+        // Two programmes may share a name, so a label alone is not a key.
+        <li key={`${label}-${index}`} className={styles.row}>
           <span className={styles.rowLabel}>{label}</span>
           <span className={styles.track}>
             {!!rate && <span className={styles.fill} style={{ width: `${rate * 100}%` }} />}

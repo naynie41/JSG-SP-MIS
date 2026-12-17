@@ -1,83 +1,50 @@
-import { GraduationCap, Users } from 'lucide-react'
-import { Card } from '@/components/Card/Card'
+import { GraduationCap } from 'lucide-react'
 import { Badge } from '@/components/Badge/Badge'
-import { Icon } from '@/components/Icon/Icon'
-import { Spinner } from '@/components/Spinner/Spinner'
+import { LoadError, Loading, Panel } from '@/components/Console'
+import { Clear } from '@/features/console/Overview'
 import { useAuth } from '@/lib/auth/AuthProvider'
+import { formatDay } from '@/lib/utils/datetime'
 import { useGraduationEvents } from './hooks'
-import type { GraduationEvent } from './types'
-import styles from './graduation.module.css'
-
-function when(iso: string | null): string {
-  if (!iso) return '—'
-  return new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
-}
+import styles from '@/features/console/console.module.css'
 
 /**
- * The graduation record for a programme (FR-GRD-02).
- *
- * Graduation is a judgement about a person's circumstances, so the record exists to be
- * reviewed: who graduated, when, on which criteria, and who decided. It is a permanent
- * record — a graduation changes the enrolment's status and never removes the person or
- * their delivery history, so this list only ever grows.
- *
- * Scoped by the server to the MDA that ran the programme, which is why it can carry
- * names at all.
+ * Who has graduated from a programme, when, on which criteria and who decided (FR-GRD-02).
+ * The record is permanent: graduating never removes the person or their deliveries.
  */
 export function GraduationHistoryCard({ programmeId }: { programmeId: string }) {
   const { hasPermission } = useAuth()
   const canView = hasPermission('graduation.view')
-  const { data, isLoading } = useGraduationEvents(programmeId, canView)
+  const { data, isLoading, refetch } = useGraduationEvents(programmeId, canView)
 
   if (!canView) return null
-
-  const events: GraduationEvent[] = data?.items ?? []
+  if (!isLoading && !data) return <LoadError what="graduations" onRetry={() => void refetch()} />
 
   return (
-    <Card
-      titleAs="h2"
-      title="Graduation record"
-      eyebrow="History"
-    >
-      <p className={styles.note}>
-        A permanent record. Graduating changes the enrolment status and never removes the person
-        or their delivery history.
-      </p>
-
-      {isLoading && <Spinner size={20} label="Loading graduation record" />}
-
-      {!isLoading && events.length === 0 && (
-        <p className={styles.note}>
-          No one has graduated from this programme yet. Records appear here as officers record them.
-        </p>
-      )}
-
-      {!isLoading && events.length > 0 && (
-        <ul className={styles.historyList}>
-          {events.map((event) => (
-            <li key={event.id} className={styles.historyItem}>
-              <span className={styles.historyIcon} aria-hidden="true">
-                <Icon icon={event.subject?.type === 'household' ? Users : GraduationCap} size={16} />
+    <Panel title="Graduated">
+      {isLoading ? (
+        <Loading label="Loading graduations" />
+      ) : data?.items.length === 0 ? (
+        <Clear icon={GraduationCap}>No one has graduated yet</Clear>
+      ) : (
+        <ul className={styles.rows}>
+          {data?.items.map((event) => (
+            <li key={event.id} className={styles.change}>
+              <span>
+                {event.subject?.name ?? 'Name not available'}{' '}
+                {event.subject?.type === 'household' && <Badge variant="neutral">Household</Badge>}
               </span>
-
-              <div className={styles.historyBody}>
-                <p className={styles.historyName}>
-                  {event.subject?.name ?? 'Record retained'}
-                  <Badge variant="neutral">
-                    {event.subject?.type === 'household' ? 'Household' : 'Individual'}
-                  </Badge>
-                </p>
-                {event.reason && <p className={styles.historyReason}>{event.reason}</p>}
-                <p className={styles.historyMeta}>
-                  {when(event.graduated_at)}
-                  {event.criteria_name ? ` · ${event.criteria_name}` : ''}
-                  {event.decided_by_name ? ` · decided by ${event.decided_by_name}` : ''}
-                </p>
-              </div>
+              <time dateTime={event.graduated_at ?? undefined}>{formatDay(event.graduated_at)}</time>
+              <small>
+                {[event.criteria_name, event.decided_by_name && `decided by ${event.decided_by_name}`]
+                  .filter(Boolean)
+                  .join(', ')}
+              </small>
+              {event.reason && <small className={styles.full}>{event.reason}</small>}
             </li>
           ))}
         </ul>
       )}
-    </Card>
+      <p className={`${styles.note} ${styles.below}`}>Graduating never removes the person or their delivery history</p>
+    </Panel>
   )
 }

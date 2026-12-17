@@ -5,7 +5,7 @@ import { SuiteLayout } from './SuiteLayout'
 export function ExecutiveLayout() {
   return (
     <SuiteLayout
-      role="executive"
+      roles={['executive']}
       denied="This view is for state executives"
       base={BASE}
       map={`${BASE}/coverage`}

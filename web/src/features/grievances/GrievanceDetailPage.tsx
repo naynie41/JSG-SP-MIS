@@ -13,7 +13,7 @@ import { useAuth } from '@/lib/auth/AuthProvider'
 import { formatDateTime } from '@/lib/utils/datetime'
 import { ApiError } from '@/types/api'
 import { GRIEVANCE_CATEGORY_LABELS, GRIEVANCE_CHANNEL_LABELS } from './constants'
-import { GrievanceSla, GrievanceStatusBadge } from './GrievanceDeskPage'
+import { GrievanceSla, GrievanceStatusBadge } from './GrievanceList'
 import { useAssignGrievance, useGrievance, useGrievanceAction } from './hooks'
 import type { Grievance, GrievanceAction } from './types'
 import layout from '@/features/shared/formLayout.module.css'
@@ -82,10 +82,7 @@ function AssignPanel({ grievance }: { grievance: Grievance }) {
 export function GrievanceDetailPage() {
   const { id } = useParams<{ id: string }>()
   const { user, hasPermission } = useAuth()
-  const back = useBack(
-    { label: 'Grievances', to: '/mda/service-delivery?tab=grievances' },
-    { label: 'Grievances', to: '/grievances' },
-  )
+  const back = useBack('Grievances', 'service-delivery', 'grievances')
   const { data: grievance, isLoading, refetch } = useGrievance(id)
   const act = useGrievanceAction(id ?? '')
 

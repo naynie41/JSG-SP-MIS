@@ -775,7 +775,7 @@ Route::prefix('v1')->group(function (): void {
             ->middleware(['permission:reporting.export', 'throttle:exports'])->name('reports.monthly-project');
 
         // Duplicate review (FR-DUP): the state of the match queue, not a builder. Counts
-        // only; available to exactly the scopes the `duplicates` dataset is.
+        // only; for each MDA (own uploads), SP Coordination, M&E and the administrator.
         Route::get('/reports/duplicate-review', [DuplicateReviewReportController::class, 'show'])
             ->middleware('permission:reporting.view', 'throttle:reports')->name('reports.duplicate-review.show');
         Route::post('/reports/duplicate-review/export', [DuplicateReviewReportController::class, 'export'])

@@ -1,4 +1,5 @@
 import { MDA_ROLES } from '@/features/mda/roles'
+import { OVERSIGHT_ROLES } from '@/features/oversight/roles'
 import {
   Building2,
   ClipboardList,
@@ -8,7 +9,6 @@ import {
   GaugeCircle,
   HandHeart,
   LibraryBig,
-  LifeBuoy,
   MapPinned,
   Plug,
   SlidersHorizontal,
@@ -32,10 +32,8 @@ export interface NavConfigItem {
 export interface NavConfigSection {
   /** Mono eyebrow for the group; empty string renders no eyebrow. */
   label: string
-  /** Role keys allowed to see this whole section; omit for everyone. */
-  roles?: string[]
-  /** Role keys that should NOT see this section (takes precedence over `roles`). */
-  excludeRoles?: string[]
+  /** Role keys whose console this is. */
+  roles: string[]
   items: NavConfigItem[]
 }
 
@@ -43,21 +41,8 @@ export interface NavConfigSection {
  * Navigation model. Visibility is UX-only (the server is the security boundary):
  * sections are gated by role, items by the signed-in user's permissions.
  *
- * Each functional area is a single top-level link that opens a "section screen"
- * (a launcher of permission-aware cards) rather than exploding its sub-tasks into
- * the rail — this keeps the navbar clean. The sub-tasks live on the hub page.
- *
- * One deliberate exception: the **Grievance desk**. The rule above is about keeping
- * BROWSING out of the rail, and a grievance is not something you go looking for — it is
- * inbound work with an SLA already running, which is why it has escalation and breach
- * tracking at all. Anything a citizen is waiting on earns a place people cannot miss.
- * It stays on the Coordination hub as well, so neither route is a dead end.
- *
- * The console roles are the exception: an Executive's rail IS the five pages of the
- * executive briefing, a Development Partner's IS the five pages of the funding-partner
- * suite, and a System Administrator's IS the nine pages of the administration console —
- * so the generic operator section is hidden for those roles and replaced by the
- * role-specific sections below.
+ * Every role has its own console, and its rail is that console's pages. What a page holds is
+ * reached from tabs on the page, never from the rail, so the rail stays short.
  */
 export const NAV_CONFIG: NavConfigSection[] = [
   {
@@ -77,21 +62,18 @@ export const NAV_CONFIG: NavConfigSection[] = [
     ],
   },
   {
+    // Oversight: SP Coordination and M&E follow every agency's work. The same
+    // page names as the MDA workspace, over the whole state.
     label: '',
-    // Every other operator role (SP Coordination, M&E) keeps the generic hub rail.
-    // Console roles have their own rails below.
-    excludeRoles: ['development_partner', 'executive', 'system_administrator', ...MDA_ROLES],
+    roles: [...OVERSIGHT_ROLES],
     items: [
-      { label: 'Dashboard', to: '/', icon: GaugeCircle, end: true },
-      { label: 'Programmes', to: '/programmes', icon: ClipboardList, permission: 'programme.view' },
-      { label: 'Registry', to: '/registry', icon: UserSquare2, permission: 'beneficiary.view' },
-      { label: 'Coordination', to: '/coordination', icon: Split, permission: 'referral.view' },
-      // Promoted out of the Coordination hub. A grievance is inbound work with an SLA
-      // running against it — unlike the hub's other card, it is something a person is
-      // waiting on, and burying it one click deep made it easy to leave unattended.
-      // It remains a card on the hub too, where it sits beside the coordination metrics.
-      { label: 'Grievance desk', to: '/grievances', icon: LifeBuoy, permission: 'grievance.view' },
-      { label: 'Coverage map', to: '/gis', icon: MapPinned, permission: 'dashboard.view' },
+      { label: 'Overview', to: '/oversight', icon: GaugeCircle, permission: 'dashboard.view', end: true },
+      { label: 'Programmes', to: '/oversight/programmes', icon: ClipboardList, permission: 'programme.view' },
+      { label: 'Beneficiaries', to: '/oversight/beneficiaries', icon: UserSquare2, permission: 'beneficiary.view' },
+      { label: 'Service delivery', to: '/oversight/service-delivery', icon: HandHeart, permission: 'benefit.view' },
+      { label: 'Agencies', to: '/oversight/agencies', icon: Building2, permission: 'dashboard.view' },
+      { label: 'Map', to: '/oversight/map', icon: MapPinned, permission: 'dashboard.view' },
+      { label: 'Reports', to: '/oversight/reports', icon: FileBarChart, permission: 'reporting.view' },
     ],
   },
   {
@@ -142,37 +124,12 @@ export const NAV_CONFIG: NavConfigSection[] = [
   },
 ]
 
-/** Record pages shared with other roles, and the MDA console page each one is opened from. */
-const MDA_SECTIONS: Record<string, string> = {
-  activities: '/mda/programmes',
-  beneficiaries: '/mda/beneficiaries',
-  households: '/mda/beneficiaries',
-  imports: '/mda/beneficiaries',
-  benefits: '/mda/service-delivery',
-  referrals: '/mda/service-delivery',
-  grievances: '/mda/service-delivery',
-}
-
 /**
- * The MDA console page a path belongs to, so a person's record opened from Beneficiaries
- * keeps that rail item lit and its name in the top bar. Undefined outside the console.
- */
-export function mdaSection(pathname: string): string | undefined {
-  const [root, page] = pathname.split('/').filter(Boolean)
-  return root === 'mda' ? (page ? `/mda/${page}` : '/mda') : MDA_SECTIONS[root]
-}
-
-/**
- * Resolve the nav rail for a caller: sections gated by role (+ `excludeRoles`),
- * items by permission, empty sections dropped. Pure — the AppLayout renders it and
- * it is unit-tested directly. Visibility is UX-only; the server enforces access.
+ * Resolve the nav rail for a caller: sections gated by role, items by permission,
+ * empty sections dropped. Pure: the AppLayout renders it and it is unit-tested directly. Visibility is UX-only; the server enforces access.
  */
 export function navSectionsFor(roleKey: string, hasPermission: (perm: string) => boolean): NavSection[] {
-  return NAV_CONFIG.filter(
-    (section) =>
-      (!section.roles || section.roles.includes(roleKey)) &&
-      (!section.excludeRoles || !section.excludeRoles.includes(roleKey)),
-  )
+  return NAV_CONFIG.filter((section) => section.roles.includes(roleKey))
     .map((section) => ({
       label: section.label,
       items: section.items

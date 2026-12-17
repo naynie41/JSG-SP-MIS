@@ -236,9 +236,6 @@ export const importApi = {
       params: { ...params, status: params.status || undefined, q: params.q || undefined },
     })
   },
-  list(page?: number): Promise<Paginated<ImportBatch>> {
-    return apiRequestList<ImportBatch>({ method: 'GET', url: '/beneficiaries/imports', params: { page } })
-  },
   get(id: string): Promise<ImportBatch> {
     return apiRequest<ImportBatch>({ method: 'GET', url: `/beneficiaries/imports/${id}` })
   },

@@ -5,26 +5,23 @@ import { Spinner } from '@/components/Spinner/Spinner'
 import { SideNav } from '@/components/SideNav/SideNav'
 import type { NavSection } from '@/components/SideNav/SideNav'
 import { TopBar } from '@/components/TopBar/TopBar'
-import { Breadcrumbs } from '@/components/Breadcrumbs/Breadcrumbs'
 import { Icon } from '@/components/Icon/Icon'
 import { NotificationBell } from '@/features/notifications/NotificationBell'
-import { isMdaRole } from '@/features/mda/roles'
+import { consoleSection } from '@/features/console/consoles'
 import { workspaceIdentity } from '@/features/mda/workspaceIdentity'
 import { useAuth } from '@/lib/auth/AuthProvider'
-import { mdaSection, NAV_CONFIG, navSectionsFor } from './nav'
+import { navSectionsFor } from './nav'
 import styles from './AppLayout.module.css'
 
-/** Breadcrumb labels for pages opened from an affordance rather than the nav rail. */
+/** Pages opened from the gear or an address, not from the rail. */
 const OFF_RAIL_LABELS: Record<string, string> = {
   '/admin/settings': 'Settings',
-  '/mda/settings': 'Settings',
+  '/settings': 'Settings',
+  '/mdas': 'MDAs',
 }
 
-/** Consoles whose Settings page opens from the gear, keyed by role. */
-const SETTINGS_ROUTE_BY_ROLE: Record<string, string> = {
-  system_administrator: '/admin/settings',
-  mda_admin: '/mda/settings',
-}
+/** The administrator's own settings sit beside the platform's; everyone else's are the account page. */
+const settingsRoute = (roleKey: string) => (roleKey === 'system_administrator' ? '/admin/settings' : '/settings')
 
 /** Authenticated shell: forest rail (permission-filtered) + top bar + content. */
 export function AppLayout() {
@@ -39,33 +36,17 @@ export function AppLayout() {
   // is the security boundary.
   const sections: NavSection[] = useMemo(() => navSectionsFor(roleKey, hasPermission), [hasPermission, roleKey])
 
-  // An MDA user stays in their console when a record opens at an address other roles share.
-  const section = isMdaRole(roleKey) ? mdaSection(location.pathname) : undefined
+  // A reader stays in their console when a record opens at an address other roles share.
+  const section = consoleSection(roleKey, location.pathname)
   const path = section ?? location.pathname
 
   const currentLabel = useMemo(() => {
-    if (path === '/') return 'Dashboard'
-    // Pages reached from an affordance rather than the rail. Without this, the
-    // longest-prefix scan below would resolve /admin/settings to its parent rail
-    // item ("Overview") because Settings is deliberately not a rail link.
-    const offRail = OFF_RAIL_LABELS[path]
-    if (offRail) return offRail
-    // Pick the MOST specific matching rail item (longest `to`) so e.g.
-    // `/partner/programmes` resolves to "Programmes", not "Overview".
-    let best: { label: string; to: string } | null = null
-    for (const section of NAV_CONFIG) {
-      for (const item of section.items) {
-        if (item.to !== '/' && path.startsWith(item.to)) {
-          if (!best || item.to.length > best.to.length) best = item
-        }
-      }
-    }
-    if (best) return best.label
-    // Functional pages reached from a hub aren't in the rail — title-case the first segment.
+    const item = OFF_RAIL_LABELS[path] ?? sections.flatMap((group) => group.items).find((entry) => entry.to === path)?.label
+    if (item) return item
     const segment = path.split('/').filter(Boolean)[0]
     if (!segment) return 'JIG-SPOTS'
-    return segment.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
-  }, [path])
+    return segment.replace(/-/g, ' ').replace(/^./, (letter) => letter.toUpperCase())
+  }, [path, sections])
 
   // A client-side route change replaces the whole page silently: no document
   // load, so assistive tech announces nothing and focus stays on the nav link
@@ -86,16 +67,9 @@ export function AppLayout() {
     window.scrollTo(0, 0)
   }, [location.pathname, currentLabel])
 
-  // The consoles name their page in the top bar, so the pages themselves start with their
-  // content. A record's page has its own name as the h1, so there the bar only says where
-  // in the console it belongs.
-  const inConsole =
-    section !== undefined ||
-    (roleKey === 'system_administrator' && location.pathname.startsWith('/admin')) ||
-    (roleKey === 'executive' && location.pathname.startsWith('/executive'))
-  const onRecord =
-    (section !== undefined && section !== location.pathname) || location.pathname.startsWith('/executive/programmes/')
-  const PageTitle = onRecord ? 'p' : 'h1'
+  // A console page is named in the top bar, so it starts with its content. A record's page has
+  // its own name as the h1, so there the bar only says where in the console it belongs.
+  const PageTitle = section === location.pathname || location.pathname === '/settings' ? 'h1' : 'p'
 
   async function handleLogout() {
     await logout()
@@ -122,25 +96,13 @@ export function AppLayout() {
 
       <div className={styles.main}>
         <TopBar
-          left={
-            inConsole ? (
-              <PageTitle className={styles.pageTitle}>{currentLabel}</PageTitle>
-            ) : (
-              <Breadcrumbs items={[{ label: 'JIG-SPOTS', to: '/' }, { label: currentLabel }]} />
-            )
-          }
+          left={<PageTitle className={styles.pageTitle}>{currentLabel}</PageTitle>}
           userName={user?.name ?? 'User'}
           userRole={workspaceIdentity(user).roleName}
           userMda={user?.mda?.name}
           notifications={<NotificationBell />}
           onOpenMenu={() => setDrawerOpen(true)}
-          // Consoles reach Settings from the gear, never the rail. Roles without a
-          // Settings page get no gear rather than a dead one.
-          onOpenSettings={
-            SETTINGS_ROUTE_BY_ROLE[roleKey]
-              ? () => navigate(SETTINGS_ROUTE_BY_ROLE[roleKey] as string)
-              : undefined
-          }
+          onOpenSettings={() => navigate(settingsRoute(roleKey))}
         />
         <main id="main-content" ref={mainRef} tabIndex={-1} className={styles.content}>
           {/* Route chunks load on demand (see App.tsx). The boundary sits here rather

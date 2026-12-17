@@ -4,7 +4,7 @@ import type { CoverageRow } from '@/features/gis/types'
 import { JIGAWA_LGAS } from '@/features/public/jigawaLgas'
 import { REGISTRATION_SOURCE_LABELS, titleCase } from '@/features/registry/constants'
 import { monthLong } from '@/features/reports/charts/geometry'
-import { isHeld } from '@/features/reports/counts'
+import { drawnCount, isHeld } from '@/features/reports/counts'
 import { plural } from '@/lib/utils/text'
 
 /*
@@ -143,7 +143,7 @@ function namer() {
 export function buildModel(data: DashboardResponse, rows: CoverageRow[]): ExecutiveModel {
   const { metrics } = data
   const minimum = data.min_cell_size ?? null
-  const people = (value: number) => (isHeld(value, minimum) ? 1 : value)
+  const people = (value: number) => drawnCount(value, minimum)
   const { population, demographics, coordination, registry_quality: quality, trends } = metrics
   const budget = metrics.benefits.budget
 

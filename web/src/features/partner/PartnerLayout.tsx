@@ -15,7 +15,7 @@ const nothingFunded = ({ metrics }: DashboardResponse) =>
 export function PartnerLayout() {
   return (
     <SuiteLayout
-      role="development_partner"
+      roles={['development_partner']}
       denied="This view is for development partners"
       base={BASE}
       map={MAP}

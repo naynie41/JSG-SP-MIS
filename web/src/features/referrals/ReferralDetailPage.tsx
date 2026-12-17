@@ -9,7 +9,7 @@ import { useAuth } from '@/lib/auth/AuthProvider'
 import { formatDateTime } from '@/lib/utils/datetime'
 import { formatNaira } from '@/lib/utils/money'
 import { useReferral, useReferralAction } from './hooks'
-import { SlaIndicator, StatusBadge } from './ReferralsPage'
+import { SlaIndicator, StatusBadge } from './ReferralList'
 import type { Referral, ReferralAction } from './types'
 import styles from '@/features/console/console.module.css'
 
@@ -83,10 +83,7 @@ const payload = (action: ReferralAction, words: string) => {
 export function ReferralDetailPage() {
   const { id } = useParams<{ id: string }>()
   const { user, hasPermission } = useAuth()
-  const back = useBack(
-    { label: 'Referrals', to: '/mda/service-delivery?tab=referrals' },
-    { label: 'Referrals', to: '/referrals' },
-  )
+  const back = useBack('Referrals', 'service-delivery', 'referrals')
   const { data: referral, isLoading, refetch } = useReferral(id)
   const act = useReferralAction(id ?? '')
 

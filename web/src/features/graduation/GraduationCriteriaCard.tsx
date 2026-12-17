@@ -1,116 +1,100 @@
 import { useState } from 'react'
 import { GraduationCap, Pencil, Plus } from 'lucide-react'
-import { Card } from '@/components/Card/Card'
 import { Button } from '@/components/Button/Button'
-import { Badge } from '@/components/Badge/Badge'
-import { Spinner } from '@/components/Spinner/Spinner'
+import { LoadError, Loading, NoAccess, Panel } from '@/components/Console'
+import { Clear } from '@/features/console/Overview'
+import { useMdas } from '@/features/mdas/hooks'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { formatNaira } from '@/lib/utils/money'
 import { GraduationCriteriaModal } from './GraduationCriteriaModal'
 import { useGraduationCriteria } from './hooks'
 import type { GraduationCriteria, GraduationRule } from './types'
-import styles from './graduation.module.css'
+import styles from '@/features/console/console.module.css'
 
-function ruleText(rule: GraduationRule): string {
-  if (rule.type === 'manual') return `${rule.label ?? 'Manual readiness'} — officer confirms`
-  if (rule.type === 'total_benefit_value') return `${rule.label}: ${formatNaira(rule.threshold)}`
-  const unit = rule.type === 'months_enrolled' ? 'months' : ''
-  return `${rule.label}: ${rule.threshold}${unit ? ` ${unit}` : ''}`.trim()
+function ruleValue({ type, threshold }: GraduationRule): string {
+  if (type === 'manual') return 'An officer confirms'
+  if (type === 'total_benefit_value') return formatNaira(threshold)
+  return type === 'months_enrolled' ? `${threshold} months` : String(threshold)
+}
+
+function CriteriaSet({ criteria, agency }: { criteria: GraduationCriteria; agency?: string }) {
+  return (
+    <div>
+      <p>
+        <strong>{criteria.name}</strong>
+        {agency && `, ${agency}`}
+      </p>
+      <p className={styles.note}>Someone graduates when {criteria.logic === 'all' ? 'all' : 'any'} of these are met</p>
+      <ul className={styles.rows}>
+        {criteria.rules.map((rule, index) => (
+          <li key={index} className={styles.change}>
+            <span>{rule.label ?? 'Ready to graduate'}</span>
+            <strong>{ruleValue(rule)}</strong>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
 }
 
 /**
- * Per-programme graduation criteria (FR-GRD-01): shows the MDA's active criteria set and
- * lets an admin configure it. Criteria are admin-editable config, never hard-coded.
+ * When someone graduates from a programme (FR-GRD-01). Each agency sets its own for the
+ * programmes it runs, so a reader with no organisation may see several.
  */
 export function GraduationCriteriaCard({ programmeId }: { programmeId: string }) {
-  const { hasPermission } = useAuth()
+  const { hasPermission, user } = useAuth()
   const canView = hasPermission('graduation.view')
-  const canEdit = hasPermission('graduation.edit')
-  const { data, isLoading } = useGraduationCriteria(programmeId, canView)
-  const [editing, setEditing] = useState<{ open: boolean; criteria: GraduationCriteria | null }>({ open: false, criteria: null })
+  const acrossMdas = !user?.mda
+  const canEdit = hasPermission('graduation.edit') && !acrossMdas
+  const { data, isLoading, refetch } = useGraduationCriteria(programmeId, canView)
+  const { data: mdas } = useMdas(acrossMdas && hasPermission('mda.view'))
+  const [editing, setEditing] = useState(false)
 
-  if (!canView) {
-    return (
-      <Card title="Graduation criteria" eyebrow="Graduation">
-        <p className={styles.note}>You do not have permission to view graduation criteria.</p>
-      </Card>
-    )
-  }
+  if (!canView) return <NoAccess>You do not have permission to view graduation criteria</NoAccess>
+  if (!isLoading && !data) return <LoadError what="graduation criteria" onRetry={() => void refetch()} />
 
-  if (isLoading) {
-    return (
-      <Card title="Graduation criteria" eyebrow="Graduation">
-        <Spinner size={20} label="Loading criteria" />
-      </Card>
-    )
-  }
-
-  const sets = data?.criteria ?? []
-  const active = sets.find((s) => s.is_active) ?? null
+  const active = data?.criteria.filter((set) => set.is_active) ?? []
+  const own = active[0] ?? null
 
   return (
     <>
-      <Card
+      <Panel
         title="Graduation criteria"
-        eyebrow="Graduation"
-        variant="mint"
-        actions={
-          canEdit ? (
-            active ? (
-              <Button size="sm" variant="tertiary" leftIcon={Pencil} onClick={() => setEditing({ open: true, criteria: active })}>
-                Configure
-              </Button>
-            ) : (
-              <Button size="sm" leftIcon={Plus} onClick={() => setEditing({ open: true, criteria: null })}>
-                Define criteria
-              </Button>
-            )
-          ) : undefined
+        aside={
+          canEdit &&
+          data && (
+            <Button size="sm" variant="tertiary" leftIcon={own ? Pencil : Plus} onClick={() => setEditing(true)}>
+              {own ? 'Edit criteria' : 'Set criteria'}
+            </Button>
+          )
         }
       >
-        {!active ? (
-          <p className={styles.note}>
-            No graduation criteria defined for this programme yet. {canEdit ? 'Define criteria so progress can be tracked.' : ''}
-          </p>
+        {isLoading ? (
+          <Loading label="Loading graduation criteria" />
+        ) : active.length === 0 ? (
+          <Clear icon={GraduationCap}>No graduation criteria yet</Clear>
         ) : (
-          <div>
-            <div className={styles.summaryHead}>
-              <Badge variant="neutral" dot>
-                <GraduationCap size={13} style={{ marginRight: 4, verticalAlign: '-2px' }} />
-                {active.name}
-              </Badge>
-              <span className={styles.note}>
-                A beneficiary graduates when {active.logic === 'all' ? 'ALL' : 'ANY'} of these are met:
-              </span>
-            </div>
-            <div className={styles.chipRow}>
-              {active.rules.map((rule, i) => (
-                <Badge key={i} variant={rule.automatic ? 'info' : 'warning'} mono>
-                  {ruleText(rule)}
-                </Badge>
-              ))}
-            </div>
+          <div className={styles.stack}>
+            {active.map((set) => (
+              <CriteriaSet
+                key={set.id}
+                criteria={set}
+                agency={acrossMdas ? mdas?.find((mda) => mda.id === set.owner_mda_id)?.name : undefined}
+              />
+            ))}
           </div>
         )}
-      </Card>
+      </Panel>
 
-      {/*
-        Mounted only WHILE open, and keyed on what is being edited.
-
-        The editor seeds its fields from `criteria` in `useState` initialisers, which run
-        once per mount. Keeping it permanently mounted and swapping the prop meant
-        "Configure" on a defined set showed the blank "new set" defaults instead — and
-        saving that would have replaced the MDA's real criteria with them. Mounting per
-        target makes every open a fresh seed, and also discards abandoned edits rather
-        than showing them again next time.
-      */}
-      {canEdit && editing.open && (
+      {/* Mounted only while open: the form reads its starting values once, and a form that
+          opened blank over existing criteria would replace them on save. */}
+      {editing && (
         <GraduationCriteriaModal
-          key={editing.criteria?.id ?? 'new'}
+          key={own?.id ?? 'new'}
           open
-          onClose={() => setEditing({ open: false, criteria: null })}
+          onClose={() => setEditing(false)}
           programmeId={programmeId}
-          criteria={editing.criteria}
+          criteria={own}
         />
       )}
     </>

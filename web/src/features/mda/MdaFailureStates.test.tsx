@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { ToastProvider } from '@/components/Toast/ToastProvider'
 import { MdaOverviewPage } from './MdaOverviewPage'
-import { MdaProgrammeDetailPage } from './MdaProgrammeDetailPage'
+import { ProgrammeDetailPage } from '@/features/programmes/ProgrammeDetailPage'
 import { programmeApi, activityApi } from '@/features/programmes/api'
 import { mdaApi } from './api'
 import { dashboardApi } from '@/features/dashboard/api'
@@ -104,7 +104,7 @@ describe('MDA console — failure states', () => {
     // programme undefined — a permanent "Loading programme" with no way out.
     getProgramme.mockRejectedValue(new Error('404'))
     listActivities.mockResolvedValue({ items: [] })
-    renderPage(<MdaProgrammeDetailPage />, '/mda/programmes/p1')
+    renderPage(<ProgrammeDetailPage />, '/mda/programmes/p1')
 
     expect(await screen.findByText(/Could not load this programme/i)).toBeInTheDocument()
     expect(screen.queryByText(/Loading programme/i)).not.toBeInTheDocument()

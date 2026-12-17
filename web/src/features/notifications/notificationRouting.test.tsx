@@ -5,9 +5,8 @@ import type { AppNotification } from './types'
 /**
  * Where the bell sends the reader, per event type and per role.
  *
- * MDA Admins and Admins work in the six-module MDA workspace and no longer have the
- * generic operator rail, so a deep-link that resolved to `/referrals` would drop them
- * outside their console. Everyone else keeps the generic routes. These are the exact
+ * Record pages are shared; a list opens in the reader's own console, and a reader whose
+ * console has no such list stays where they are. These are the exact
  * event types the Phase 5 subscriber emits.
  */
 const notification = (
@@ -46,9 +45,8 @@ describe('notification deep-linking', () => {
 
     // Straight to the approvals queue, the tab the Overview counter also deep-links to.
     expect(linkFor(n, 'mda_admin')).toBe('/mda/service-delivery?tab=service-requests')
-    expect(linkFor(n, 'mda_admin')).toBe('/mda/service-delivery?tab=service-requests')
-    // A non-MDA role keeps the generic route.
-    expect(linkFor(n, 'system_administrator')).toBe('/service-requests')
+    // Only the two agencies concerned are told, so no other console has this list.
+    expect(linkFor(n, 'system_administrator')).toBeNull()
   })
 
   it('routes accepted and declined decisions to the same place', () => {
@@ -103,8 +101,11 @@ describe('notification deep-linking', () => {
 
   it('routes a ready report to the reader’s own reports module', () => {
     const n = notification('report.ready', { type: 'report_run', id: 'run1' })
-    expect(linkFor(n, 'mda_admin')).toBe('/mda/reports')
-    expect(linkFor(n, 'executive')).toBe('/reports')
+    expect(linkFor(n, 'mda_admin')).toBe('/mda/reports?tab=history')
+    expect(linkFor(n, 'sp_coordination')).toBe('/oversight/reports?tab=history')
+    expect(linkFor(n, 'system_administrator')).toBe('/admin/reports?tab=history')
+    // The briefing has no reports page, and a link to one would open a missing page.
+    expect(linkFor(n, 'executive')).toBeNull()
   })
 
   it('routes a grievance to its detail page', () => {
@@ -127,16 +128,18 @@ describe('notification deep-linking', () => {
   it('falls back sensibly for an import event with no batch id', () => {
     const n = notification('import.completed', { type: 'import_batch', id: '' })
     expect(linkFor(n, 'mda_admin')).toBe('/mda/beneficiaries')
-    expect(linkFor(n, 'system_administrator')).toBe('/imports')
+    expect(linkFor(n, 'system_administrator')).toBe('/admin/registry')
+    expect(linkFor(n, 'sp_coordination')).toBe('/oversight/beneficiaries')
+    expect(linkFor(n, 'executive')).toBeNull()
   })
 
   it('treats an unknown related type as unlinkable rather than guessing', () => {
     expect(linkFor(notification('something.new', { type: 'widget', id: 'w1' }), 'mda_admin')).toBeNull()
   })
 
-  it('defaults to the generic routes when the role is unknown', () => {
+  it('never sends an unknown role to a console list', () => {
     const n = notification('service_request.created', { type: 'service_request', id: 'sr1' })
-    expect(linkFor(n)).toBe('/service-requests')
-    expect(linkFor(n, null)).toBe('/service-requests')
+    expect(linkFor(n)).toBeNull()
+    expect(linkFor(n, null)).toBeNull()
   })
 })

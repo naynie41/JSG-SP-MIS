@@ -28,12 +28,9 @@
   text-align: left;
   padding: var(--space-3) var(--space-4);
   border-bottom: 1px solid var(--border);
-  font-family: var(--font-mono);
-  font-size: var(--fs-caption);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: var(--fs-label);
   color: var(--text-muted-strong);
-  font-weight: 400;
+  font-weight: 500;
   white-space: nowrap;
   background-color: var(--surface);
 }

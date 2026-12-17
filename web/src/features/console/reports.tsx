@@ -8,7 +8,7 @@ import type { Column } from '@/components/DataTable/DataTable'
 import type { DashboardFilterValue, DashboardMetrics, DashboardResponse } from '@/features/dashboard/types'
 import { titleCase } from '@/features/registry/constants'
 import { compactNaira } from '@/features/reports/charts/geometry'
-import { countText } from '@/features/reports/counts'
+import { countText, drawnCount, isHeld } from '@/features/reports/counts'
 import { useDownloadRun, useReportRuns, useReportSchedules, useUpdateSchedule } from '@/features/reports/hooks'
 import type { ReportRun, ReportSchedule } from '@/features/reports/types'
 import { formatDateTime, formatDay } from '@/lib/utils/datetime'
@@ -137,8 +137,13 @@ export function ReachPanel({ metrics, minimum }: { metrics: DashboardMetrics; mi
         format={(value) => countText(value, minimum)}
         rows={reach.map((programme) => ({
           label: programme.name ?? 'Unnamed programme',
-          parts: [programme.reached, Math.max(0, programme.target - programme.reached)],
-          end: shareOf(programme.reached, programme.target),
+          parts: [
+            drawnCount(programme.reached, minimum),
+            Math.max(0, programme.target - drawnCount(programme.reached, minimum)),
+          ],
+          end: isHeld(programme.reached, minimum)
+            ? countText(programme.reached, minimum)
+            : shareOf(programme.reached, programme.target),
         }))}
         series={[
           { label: 'Reached', color: COLOR.main },

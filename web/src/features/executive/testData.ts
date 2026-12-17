@@ -279,7 +279,6 @@ export function makeCoverage(served: Record<string, number> = { Dutse: 120, Hade
     scope: { kind: 'state_wide', label: 'State-wide' },
     mode: 'table',
     bands: { green_min: 1000, yellow_min: 250 },
-    feature_collection: null,
     rows: JIGAWA_LGAS.map<CoverageRow>(({ name }) => ({
       key: name.toLowerCase(),
       // The API spells places its own way; the view matches them to the map.

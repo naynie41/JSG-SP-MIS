@@ -71,7 +71,9 @@ describe('linkFor (deep links)', () => {
   it('maps related models to routes', () => {
     expect(linkFor(referralNote)).toBe('/referrals/r-9')
     expect(linkFor({ ...referralNote, related: { type: 'grievance', id: 'g-3' } })).toBe('/grievances/g-3')
-    expect(linkFor({ ...referralNote, related: { type: 'service_request', id: 's-1' } })).toBe('/service-requests')
+    expect(linkFor({ ...referralNote, related: { type: 'service_request', id: 's-1' } }, 'mda_admin')).toBe(
+      '/mda/service-delivery?tab=service-requests',
+    )
     expect(linkFor({ ...referralNote, related: null })).toBeNull()
   })
 })

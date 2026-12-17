@@ -1,16 +1,14 @@
-import { isMdaRole } from '@/features/mda/roles'
 import { useAuth } from '@/lib/auth/AuthProvider'
-
-interface Back {
-  label: string
-  to: string
-}
+import { consolePage, homeOf } from './consoles'
 
 /**
- * Where a record page's back link goes. Records are shared between consoles: an MDA returns
- * to its own console, every other role to the standalone list.
+ * Where a record page's back link goes. Records are shared between consoles, so each reader
+ * returns to the list in their own, or to their first page where they have no such list.
+ * `tab` is the tab of that page, where its first one is not the right one.
  */
-export function useBack(mda: Back, others: Back): Back {
+export function useBack(label: string, page: string, tab?: string): { label: string; to: string } {
   const { user } = useAuth()
-  return isMdaRole(user?.role?.key) ? mda : others
+  const roleKey = user?.role?.key
+  const to = consolePage(roleKey, page)
+  return to ? { label, to: tab ? `${to}?tab=${tab}` : to } : { label: 'Home', to: homeOf(roleKey) }
 }

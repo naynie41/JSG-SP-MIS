@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { Share2 } from 'lucide-react'
 import { Modal } from '@/components/Modal/Modal'
 import { Button } from '@/components/Button/Button'
 import { TextField } from '@/components/Field/TextField'
@@ -10,7 +9,6 @@ import { useUsers } from '@/features/users/hooks'
 import { useMdas } from '@/features/mdas/hooks'
 import { useCreateGrant } from './hooks'
 import formStyles from '@/features/shared/formLayout.module.css'
-import styles from './access.module.css'
 
 interface Props {
   open: boolean
@@ -67,30 +65,30 @@ export function GrantFormModal({ open, onClose }: Props) {
     <Modal
       open={open}
       onClose={onClose}
-      title="Grant cross-MDA access"
+      title="Grant access to another MDA"
       footer={
         <>
           <Button variant="tertiary" onClick={onClose}>Cancel</Button>
-          <Button leftIcon={Share2} onClick={submit} loading={create.isPending} disabled={!userId || !mdaId}>
+          <Button onClick={submit} loading={create.isPending} disabled={!userId || !mdaId}>
             Grant access
           </Button>
         </>
       }
     >
-      <div className={styles.stack}>
+      <div className={formStyles.form}>
         {error && <p className={formStyles.alert} role="alert">{error}</p>}
 
         <SelectField
           label="User"
           placeholder="Select a user"
-          options={(users.data ?? []).map((u) => ({ value: u.id, label: `${u.name} — ${u.email}` }))}
+          options={(users.data ?? []).map((u) => ({ value: u.id, label: `${u.name} (${u.email})` }))}
           value={userId}
           onChange={(e) => setUserId(e.target.value)}
           required
         />
         <SelectField
-          label="Agency to grant access to"
-          placeholder="Select an agency"
+          label="MDA they can read"
+          placeholder="Select an MDA"
           options={(mdas.data ?? []).map((m) => ({ value: m.id, label: m.name }))}
           value={mdaId}
           onChange={(e) => setMdaId(e.target.value)}
@@ -98,15 +96,15 @@ export function GrantFormModal({ open, onClose }: Props) {
         />
         <TextareaField
           label="Reason"
-          placeholder="Why does this user need access to another MDA's data?"
+          helper="Why they need it. This is kept in the audit log."
           rows={2}
           value={reason}
           onChange={(e) => setReason(e.target.value)}
         />
         <TextField
-          label="Expires (optional)"
+          label="End date (optional)"
           type="date"
-          helper="Leave blank for a standing grant. An expired grant no longer confers access."
+          helper="Leave blank for no end date"
           value={expiresAt}
           onChange={(e) => setExpiresAt(e.target.value)}
         />

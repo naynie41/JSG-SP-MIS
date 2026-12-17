@@ -1,20 +1,19 @@
 import { Link, useNavigate } from 'react-router-dom'
-import { Bell, CalendarPlus, ClipboardList, FileUp, HandHeart, Plus, Split, UserSearch } from 'lucide-react'
+import { CalendarPlus, ClipboardList, FileUp, HandHeart, Plus, Split, UserSearch } from 'lucide-react'
 import { Button } from '@/components/Button/Button'
 import { LoadError, Loading, NoAccess, Panel } from '@/components/Console'
 import { Menu } from '@/components/Menu/Menu'
 import { useBenefitFlags } from '@/features/benefits/hooks'
 import { GenderSplit, GrowthPanel, ValuePanel } from '@/features/console/figures'
-import { Attention, Clear, Hero } from '@/features/console/Overview'
+import { Attention, Hero } from '@/features/console/Overview'
 import type { AttentionItem } from '@/features/console/Overview'
 import { BenefitTypesPanel, ReachPanel } from '@/features/console/reports'
 import { useDashboard } from '@/features/dashboard/hooks'
 import type { DashboardMetrics } from '@/features/dashboard/types'
-import { useNotifications } from '@/features/notifications/hooks'
-import { linkFor } from '@/features/notifications/links'
+import { RecentPanel } from '@/features/notifications/RecentPanel'
 import { useDuplicateQueue } from '@/features/registry/hooks'
 import { useAuth } from '@/lib/auth/AuthProvider'
-import { formatDateTime, formatDay } from '@/lib/utils/datetime'
+import { formatDateTime } from '@/lib/utils/datetime'
 import { useMdaActionRequired, useUploadsToFinish } from './hooks'
 import styles from '@/features/console/console.module.css'
 
@@ -114,39 +113,6 @@ function WaitingPanel({ overdue }: { overdue: number }) {
       loading={queries.some((query) => query.isLoading)}
       onRetry={failed.length > 0 ? () => failed.forEach((query) => void query.refetch()) : undefined}
     />
-  )
-}
-
-/* ----------------------------------------------------------- recent activity */
-
-function RecentPanel() {
-  const { user } = useAuth()
-  const { data, isLoading, refetch } = useNotifications(true)
-  const recent = (data?.items ?? []).slice(0, 4)
-
-  return (
-    <Panel title="Recent activity">
-      {isLoading ? (
-        <Loading label="Loading recent activity" />
-      ) : !data ? (
-        <LoadError what="recent activity" onRetry={() => void refetch()} />
-      ) : recent.length === 0 ? (
-        <Clear icon={Bell}>Nothing yet</Clear>
-      ) : (
-        <ul className={styles.rows}>
-          {recent.map((item) => {
-            const to = linkFor(item, user?.role?.key)
-            return (
-              <li key={item.id} className={styles.change}>
-                <span>{to ? <Link to={to}>{item.subject}</Link> : item.subject}</span>
-                <time dateTime={item.created_at ?? undefined}>{formatDay(item.created_at)}</time>
-                <small>{item.body}</small>
-              </li>
-            )
-          })}
-        </ul>
-      )}
-    </Panel>
   )
 }
 

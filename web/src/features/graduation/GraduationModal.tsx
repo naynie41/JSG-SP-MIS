@@ -66,7 +66,7 @@ export function GraduationModal({ open, onClose, enrollmentId, label }: Props) {
     <Modal
       open={open}
       onClose={onClose}
-      title={`Graduation · ${label}`}
+      title={`Graduation: ${label}`}
       footer={
         <>
           <Button variant="tertiary" onClick={onClose}>

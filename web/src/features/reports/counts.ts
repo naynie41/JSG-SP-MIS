@@ -7,6 +7,14 @@ export function isHeld(count: number, minimum: number | null): boolean {
   return minimum !== null && minimum > 0 && count > 0 && count < minimum
 }
 
+/**
+ * What to draw for a count. A withheld one is drawn as the smallest there is, so neither a
+ * bar's length nor what is left beside it gives the number away.
+ */
+export function drawnCount(count: number, minimum: number | null): number {
+  return isHeld(count, minimum) ? 1 : count
+}
+
 export function formatCount(count: number, minimum: number | null = null): string {
   return isHeld(count, minimum) ? `< ${minimum}` : count.toLocaleString()
 }

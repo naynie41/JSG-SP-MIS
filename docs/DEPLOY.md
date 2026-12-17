@@ -738,7 +738,6 @@ that runs; **human** rows cannot be closed by code and are the real gate.
 | **OPS-03** egress allow-list for sync workers | DevOps | Live connectors |
 | **OPS-04** `audit:verify-chain` scheduled + alerting on failure | DevOps | Go-live |
 | **OPS-05** per-environment `APP_KEY`; rotation runbook incl. NIN/BVN re-encryption | DevOps | Go-live |
-| **OPS-06** `VITE_MAP_TILE_URL` set to an approved origin | DevOps | Working maps |
 | **OPS-07** scheduled dependency audit, high/critical release-blocking | DevOps | Ongoing |
 | Matching thresholds + SLAs confirmed | SP Coordination | Go-live |
 | Ward dataset completed (162 of ~287; 6 LGAs have none) | SP Coordination | Ward validation |

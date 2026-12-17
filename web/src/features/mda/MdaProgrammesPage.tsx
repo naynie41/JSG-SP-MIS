@@ -1,8 +1,6 @@
 import { useState } from 'react'
 import { ChartColumn, ClipboardList, Eye, List, Plus, Send } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Badge } from '@/components/Badge/Badge'
-import { statusVariant } from '@/components/Badge/statusVariant'
 import { Button } from '@/components/Button/Button'
 import {
   Blank,
@@ -22,30 +20,16 @@ import { BarPanel } from '@/features/console/charts'
 import { BenefitTypesPanel, BudgetPanel, programmeSpend, ReachPanel } from '@/features/console/reports'
 import { useStartNew } from '@/features/console/useStartNew'
 import { useDashboard } from '@/features/dashboard/hooks'
+import { ActivitiesPanel } from '@/features/programmes/ActivitiesPanel'
 import { ActivityFormModal } from '@/features/programmes/ActivityFormModal'
-import { ActivityTable } from '@/features/programmes/ActivityTable'
+import { ProgrammeBadge } from '@/features/programmes/ProgrammeBadge'
 import { ProgrammeFormModal } from '@/features/programmes/ProgrammeFormModal'
-import { useAllActivities, useAllProgrammes, useProgrammeDecision } from '@/features/programmes/hooks'
+import { useAllProgrammes, useProgrammeDecision } from '@/features/programmes/hooks'
 import type { Programme } from '@/features/programmes/types'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { sentence } from '@/lib/utils/text'
 import { useWorkspaceIdentity } from './workspaceIdentity'
 import styles from '@/features/console/console.module.css'
-
-/**
- * While a decision is open it is the only status worth showing: whatever the delivery
- * status says, nothing can happen under the programme yet (Decisions §10).
- */
-export function ProgrammeBadge({ programme }: { programme: Programme }) {
-  if (programme.approval_status === 'approved') {
-    return <Badge variant={statusVariant(`programme.${programme.status}`)}>{sentence(programme.status)}</Badge>
-  }
-  return (
-    <Badge variant={statusVariant(`approval.${programme.approval_status}`)}>
-      {programme.approval_status === 'pending' ? 'Waiting for approval' : 'Sent back'}
-    </Badge>
-  )
-}
 
 function ProgrammeCharts({ programmes }: { programmes: Programme[] }) {
   const { data, isLoading, refetch } = useDashboard()
@@ -225,37 +209,6 @@ function ProgrammesPanel({ startNew }: { startNew: boolean }) {
         onClose={() => setForm({ open: false, programme: null })}
       />
       {activityFor && <ActivityFormModal open programmeId={activityFor} onClose={() => setActivityFor(null)} />}
-    </>
-  )
-}
-
-function ActivitiesPanel({ startNew }: { startNew: boolean }) {
-  const { hasPermission } = useAuth()
-  const canCreate = hasPermission('activity.create')
-  const { data: programmes = [] } = useAllProgrammes(hasPermission('programme.view'))
-  const { data, isLoading, error, refetch } = useAllActivities()
-  const [creating, setCreating] = useState(startNew && canCreate)
-
-  if (error) return <LoadError what="activities" onRetry={() => void refetch()} />
-
-  const names = new Map(programmes.map((p) => [p.id, p.name]))
-  const newActivity = canCreate && (
-    <Button leftIcon={Plus} onClick={() => setCreating(true)}>
-      New activity
-    </Button>
-  )
-
-  return (
-    <>
-      <PageActions>{newActivity}</PageActions>
-      <ActivityTable
-        caption="Activities"
-        activities={data?.items ?? []}
-        loading={isLoading}
-        programmeName={(id) => names.get(id)}
-        action={newActivity}
-      />
-      {creating && <ActivityFormModal open onClose={() => setCreating(false)} />}
     </>
   )
 }

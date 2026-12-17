@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\Reporting\DuplicateReview;
 
+use App\Domain\Access\Enums\RoleKey;
+use App\Domain\Access\Models\User;
 use App\Domain\Registry\Enums\ImportRowResolution;
 use App\Domain\Registry\Enums\ImportStatus;
 use App\Domain\Registry\Enums\RegistrationSource;
@@ -40,10 +42,18 @@ class DuplicateReviewReport
     /** Uploads listed in the per-upload table; the ones with the most waiting come first. */
     public const BATCH_LIMIT = 50;
 
-    /** The same scopes the old `duplicates` dataset reached: governance, or an MDA's own. */
-    public static function availableTo(DashboardScope $scope): bool
+    /** State-level roles that follow up every MDA's queue without being governance. */
+    private const OVERSIGHT_ROLES = [RoleKey::SpCoordination->value, RoleKey::MneOfficer->value];
+
+    /**
+     * Governance, an MDA for its own uploads, and the two oversight roles state-wide.
+     * An Executive resolves to the same state-wide scope but is refused, so the role
+     * decides here. The generic `duplicates` dataset stays closed to all three.
+     */
+    public static function availableTo(DashboardScope $scope, User $user): bool
     {
-        return AdHocDatasetRegistry::availableTo('duplicates', $scope);
+        return AdHocDatasetRegistry::availableTo('duplicates', $scope)
+            || ($scope->isStateWide() && in_array($user->role?->key, self::OVERSIGHT_ROLES, true));
     }
 
     /**
@@ -96,7 +106,7 @@ class DuplicateReviewReport
         $showMda = $scope->kind !== DashboardScope::KIND_MDA;
 
         $decisions = [];
-        foreach (self::decisionLabels() as $key => $label) {
+        foreach (self::decisionLabels($showMda) as $key => $label) {
             $decisions[] = ['label' => $label, 'value' => $number($report['decisions'][$key] ?? 0)];
         }
 
@@ -155,16 +165,17 @@ class DuplicateReviewReport
 
     /**
      * Plain-language names for each decision, matching the words on the resolution
-     * screen so an officer recognises what they chose.
+     * screen so an officer recognises what they chose. A state-wide reader owns none of
+     * the records, so "your" becomes the MDA that uploaded.
      *
      * @return array<string, string>
      */
-    public static function decisionLabels(): array
+    public static function decisionLabels(bool $stateWide = false): array
     {
         return [
             ImportRowResolution::New->value => 'Created as a new person',
             ImportRowResolution::Link->value => 'Linked to another MDA’s record',
-            ImportRowResolution::Own->value => 'Already your beneficiary',
+            ImportRowResolution::Own->value => $stateWide ? 'Already registered by the same MDA' : 'Already your beneficiary',
             ImportRowResolution::Skip->value => 'Skipped',
         ];
     }

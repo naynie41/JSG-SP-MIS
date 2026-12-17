@@ -72,17 +72,17 @@ describe('Graduation criteria configuration', () => {
 
     expect(await screen.findByText('Cash transfer exit')).toBeInTheDocument()
     // The thresholds come from the server's config, so they must be rendered from it.
-    expect(screen.getByText(/Benefits received: 3/)).toBeInTheDocument()
-    expect(screen.getByText(/Months enrolled: 6 months/)).toBeInTheDocument()
-    expect(screen.getByText(/ALL of these are met/)).toBeInTheDocument()
+    expect(screen.getByText('Benefits received').closest('li')).toHaveTextContent('3')
+    expect(screen.getByText('Months enrolled').closest('li')).toHaveTextContent('6 months')
+    expect(screen.getByText(/all of these are met/)).toBeInTheDocument()
   })
 
   it('says plainly when a programme has no criteria yet', async () => {
     listCriteria.mockResolvedValue({ criteria: [] })
     renderCard()
 
-    expect(await screen.findByText(/No graduation criteria defined/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /define criteria/i })).toBeInTheDocument()
+    expect(await screen.findByText('No graduation criteria yet')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Set criteria' })).toBeInTheDocument()
   })
 
   it('refuses the card without graduation.view and fetches nothing', async () => {
@@ -98,8 +98,8 @@ describe('Graduation criteria configuration', () => {
     renderCard()
 
     await screen.findByText('Cash transfer exit')
-    expect(screen.queryByRole('button', { name: /configure/i })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /define criteria/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Edit criteria' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Set criteria' })).not.toBeInTheDocument()
   })
 
   /* ------------------------------------------------------------- editing it */
@@ -109,10 +109,10 @@ describe('Graduation criteria configuration', () => {
     renderCard()
     await screen.findByText('Cash transfer exit')
 
-    await user.click(screen.getByRole('button', { name: /configure/i }))
+    await user.click(screen.getByRole('button', { name: 'Edit criteria' }))
     const dialog = await screen.findByRole('dialog')
 
-    // Opening "Configure" on a defined set must show THAT set. If the editor seeded
+    // Opening the editor on a defined set must show THAT set. If the editor seeded
     // itself once on mount it would show the blank defaults here, and saving would
     // silently replace the MDA's real criteria with them.
     expect(within(dialog).getByLabelText(/criteria name/i)).toHaveValue('Cash transfer exit')
@@ -126,7 +126,7 @@ describe('Graduation criteria configuration', () => {
     renderCard()
     await screen.findByText('Cash transfer exit')
 
-    await user.click(screen.getByRole('button', { name: /configure/i }))
+    await user.click(screen.getByRole('button', { name: 'Edit criteria' }))
     const dialog = await screen.findByRole('dialog')
     const count = within(dialog).getAllByLabelText(/count|months|threshold/i)[0]!
     await user.clear(count)
@@ -149,9 +149,9 @@ describe('Graduation criteria configuration', () => {
     listCriteria.mockResolvedValue({ criteria: [] })
     const user = userEvent.setup()
     renderCard()
-    await screen.findByText(/No graduation criteria defined/)
+    await screen.findByText('No graduation criteria yet')
 
-    await user.click(screen.getByRole('button', { name: /define criteria/i }))
+    await user.click(screen.getByRole('button', { name: 'Set criteria' }))
     const dialog = await screen.findByRole('dialog')
     await user.type(within(dialog).getAllByLabelText(/count|months|threshold/i)[0]!, '4')
     await user.click(within(dialog).getByRole('button', { name: /save criteria/i }))
@@ -169,7 +169,7 @@ describe('Graduation criteria configuration', () => {
     renderCard()
     await screen.findByText('Cash transfer exit')
 
-    await user.click(screen.getByRole('button', { name: /configure/i }))
+    await user.click(screen.getByRole('button', { name: 'Edit criteria' }))
     const dialog = await screen.findByRole('dialog')
     await user.selectOptions(within(dialog).getByLabelText(/graduates when/i), 'any')
     await user.click(within(dialog).getByRole('button', { name: /save criteria/i }))
@@ -184,7 +184,7 @@ describe('Graduation criteria configuration', () => {
     renderCard()
     await screen.findByText('Cash transfer exit')
 
-    await user.click(screen.getByRole('button', { name: /configure/i }))
+    await user.click(screen.getByRole('button', { name: 'Edit criteria' }))
     const dialog = await screen.findByRole('dialog')
 
     const countRows = () => within(dialog).getAllByLabelText(/count|months|threshold/i).length
@@ -209,7 +209,7 @@ describe('Graduation criteria configuration', () => {
     renderCard()
     await screen.findByText('Cash transfer exit')
 
-    await user.click(screen.getByRole('button', { name: /configure/i }))
+    await user.click(screen.getByRole('button', { name: 'Edit criteria' }))
     const dialog = await screen.findByRole('dialog')
     await user.clear(within(dialog).getByLabelText(/criteria name/i))
 

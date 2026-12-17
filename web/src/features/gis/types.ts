@@ -22,30 +22,10 @@ export interface CoverageRow {
   band: CoverageBand
 }
 
-export interface CoverageFeatureProperties extends Omit<CoverageRow, 'key'> {
-  code: string
-  level: GisLevel
-}
-
-export interface CoverageFeature {
-  type: 'Feature'
-  geometry: GeoJSON.Geometry
-  properties: CoverageFeatureProperties
-}
-
-export interface CoverageFeatureCollection {
-  type: 'FeatureCollection'
-  features: CoverageFeature[]
-}
-
 export interface GisCoverageResponse {
   level: GisLevel
   scope: { kind: string; label: string }
   mode: GisMode
   bands: { green_min: number; yellow_min: number } // absolute thresholds (for the legend)
   rows: CoverageRow[]
-  feature_collection: CoverageFeatureCollection | null
 }
-
-/** The metric a viewer chooses to colour the map / rank the table by. */
-export type CoverageMetric = 'beneficiary_count' | 'benefit_value'

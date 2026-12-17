@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 /**
  * Compose, never rebuild — checked structurally.
  *
- * Each of the six modules is meant to be an arrangement of screens that already exist in
+ * Each module is meant to be an arrangement of screens that already exist in
  * their source feature. Behavioural tests prove reuse one module at a time by mocking the
  * SOURCE api and watching it get called; this is the complementary check, and the one
  * that catches the regression those cannot: a module that quietly grows its own endpoint,
@@ -28,14 +28,12 @@ const sourceOf = (file: string): string => {
 
 /** Module → the feature(s) whose screens it must be composing. */
 const COMPOSITION: { module: string; composes: string[] }[] = [
-  { module: 'MdaOverviewPage.tsx', composes: ['@/features/dashboard/hooks', '@/features/notifications/hooks'] },
+  { module: 'MdaOverviewPage.tsx', composes: ['@/features/dashboard/hooks', '@/features/notifications/RecentPanel'] },
   { module: 'MdaProgrammesPage.tsx', composes: ['@/features/programmes/hooks'] },
-  { module: 'MdaProgrammeDetailPage.tsx', composes: ['@/features/programmes/'] },
-  { module: 'MdaBeneficiariesPage.tsx', composes: ['@/features/registry/hooks', '@/features/registry/UploadModal'] },
-  { module: 'MdaServiceDeliveryPage.tsx', composes: ['@/features/benefits/', '@/features/referrals/', '@/features/grievances/', '@/features/registry/ServiceRequestsPage'] },
-  { module: 'MdaDuplicateResolutionPage.tsx', composes: ['@/features/registry/MatchDecision', '@/features/registry/matches', '@/features/registry/DuplicateSearchPage'] },
-  { module: 'MdaReportsPage.tsx', composes: ['@/features/reports/ReportBuilderPanel', '@/features/reports/hooks'] },
-  { module: 'MdaSettingsPage.tsx', composes: ['@/features/auth/ChangePasswordPanel', '@/features/notifications/hooks'] },
+  { module: 'MdaBeneficiariesPage.tsx', composes: ['@/features/registry/PeoplePanel', '@/features/registry/UploadModal'] },
+  { module: 'MdaServiceDeliveryPage.tsx', composes: ['@/features/benefits/', '@/features/referrals/', '@/features/grievances/', '@/features/registry/ServiceRequestList'] },
+  { module: 'MdaDuplicateResolutionPage.tsx', composes: ['@/features/registry/MatchDecision', '@/features/registry/matches', '@/features/registry/PersonCheck'] },
+  { module: 'MdaReportsPage.tsx', composes: ['@/features/reports/ReportTabs', '@/features/console/reports'] },
 ]
 
 describe('MDA console — composition', () => {

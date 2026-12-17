@@ -9,6 +9,7 @@ import type { Column } from '@/components/DataTable/DataTable'
 import { Menu } from '@/components/Menu/Menu'
 import type { MenuAction } from '@/components/Menu/Menu'
 import { ConfirmDialog } from '@/components/Modal/ConfirmDialog'
+import { useMdas } from '@/features/mdas/hooks'
 import { summariseLocations } from '@/features/reference/format'
 import { useAuth } from '@/lib/auth/AuthProvider'
 import { formatDay } from '@/lib/utils/datetime'
@@ -41,12 +42,14 @@ interface ActivityTableProps {
   action?: ReactNode
 }
 
-/** An organisation's activities and what can be done to each. */
+/** The activities a reader may see, and what can be done to each. */
 export function ActivityTable({ caption, activities, loading, programmeName, action }: ActivityTableProps) {
   const navigate = useNavigate()
   const { hasPermission, user } = useAuth()
   const canEdit = hasPermission('activity.edit')
   const canUpload = hasPermission('beneficiary.create')
+  const acrossMdas = !user?.mda
+  const { data: mdas } = useMdas(acrossMdas && hasPermission('mda.view'))
   const archive = useArchiveActivity()
   const restore = useRestoreActivity()
   const [editing, setEditing] = useState<Activity | null>(null)
@@ -93,6 +96,17 @@ export function ActivityTable({ caption, activities, loading, programmeName, act
         />
       ),
     },
+    // Only a reader who sees every organisation needs telling which one runs it.
+    ...(acrossMdas
+      ? [
+          {
+            key: 'mda',
+            header: 'Run by',
+            render: (a: Activity) =>
+              mdas?.find((mda) => mda.id === a.owner_mda_id)?.name ?? <Muted>Not available</Muted>,
+          },
+        ]
+      : []),
     { key: 'dates', header: 'Dates', render: (a) => activityDates(a) ?? <Muted>Not set</Muted> },
     {
       key: 'areas',

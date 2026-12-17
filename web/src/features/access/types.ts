@@ -9,15 +9,6 @@ export interface AccessRole {
   permissions: string[]
 }
 
-export interface PermissionEntry {
-  key: string
-  action: string
-  description: string | null
-}
-
-/** Permission catalogue grouped by module (from GET /permissions). */
-export type PermissionModules = Record<string, PermissionEntry[]>
-
 /** Role × permission matrix (from GET /access/matrix). */
 /** One cell-column of the matrix, carrying the server's policy for that permission. */
 export interface MatrixPermission {
