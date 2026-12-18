@@ -1,72 +1,56 @@
-# Notification domain — in-app + email (FR-NOT-01/02)
+# Notification
 
-Event-driven notifications so any module can alert the right users without knowing
-how delivery works. **Status: Phase 5 — complete (Service Request, Referral & Grievance
-events wired).**
+In-app and email notifications. A module raises a domain event, and this domain decides
+who is told and how. The module itself doesn't need to know.
 
 ## Flow
 
 ```
 domain event ──► NotificationSubscriber ──► Notifier ──► channels
-(e.g. ServiceRequestRaised)   (resolve recipients +      (in_app, email real;
-                               build NotificationMessage) sms, whatsapp stubbed)
+                 (works out recipients,                  (in-app and email work;
+                  builds the message)                     SMS and WhatsApp are stubs)
 ```
 
-- **Events → notifications.** `Listeners/NotificationSubscriber` mirrors the
-  `AuditEventSubscriber` pattern (a `subscribe()` map wired via `Event::subscribe`
-  in `NotificationServiceProvider`). It resolves recipients (approvers in an MDA,
-  or the original requester) and hands a channel-agnostic `NotificationMessage` to
-  the Notifier. **Bodies carry no beneficiary PII** — only a reference to the
-  originating entity (`related_type` + `related_id`).
-- **Channels** (`Contracts/NotificationChannel`): `InAppChannel` persists a
-  `Notification` (the inbox / system of record, always on); `EmailChannel` sends a
-  **queued** `NotificationMail` via the SMTP config (toggle in
-  `config/notifications.php`); `SmsChannel` + `WhatsAppChannel` are **stubbed** —
-  `isAvailable()` is `false` and `send()` throws, so nothing is ever fabricated
-  (Decisions §8). Wiring a real client + flipping `isAvailable()` is the only change.
-- **Notifier** fans a message to recipients across every **available** channel the
-  recipient's **preferences** allow (in-app always; email per `email_enabled`).
-  Recipients are de-duplicated.
+- **Messages carry no beneficiary personal data.** They hold only a link to the record
+  (`related_type` and `related_id`).
+- **In-app is always on.** `InAppChannel` stores the notification. Email is queued and
+  sent over SMTP when the user's preferences allow it.
+- **SMS and WhatsApp are stubs.** `isAvailable()` returns false and `send()` throws. To
+  add one, write a real client and make `isAvailable()` return true.
+- **Recipients are de-duplicated.**
 
-## Consumers (all wired)
+## Events that notify
 
-| Event | Recipients | Type |
-| --- | --- | --- |
-| `ServiceRequestRaised` | owner MDA approvers (`to_mda_id`, `beneficiary.approve`) | `service_request.created` |
-| `ServiceRequestAccepted` | the requester | `service_request.accepted` |
-| `ServiceRequestDeclined` | the requester | `service_request.declined` |
-| `OwnershipTransferRequested` | current owner approvers (`from_mda_id`) | `ownership_transfer.requested` |
-| `ReferralStatusChanged` | **both** MDAs' referral staff (`referral.edit`) | `referral.<action>` |
-| `ReferralSlaBreached` | both MDAs + the escalation-tier role for the level | `referral.sla_breached` |
-| `GrievanceAssigned` | the assignee | `grievance.assigned` |
-| `GrievanceResolved` | handling-MDA grievance team + whoever logged it | `grievance.resolved` |
-| `GrievanceSlaBreached` | handling-MDA team + the escalation tier | `grievance.sla_breached` |
+| Event | Who is told |
+| --- | --- |
+| A Service Request is raised | The owner MDA's approvers |
+| A Service Request is accepted or declined | The requester |
+| An ownership transfer is requested | The current owner's approvers |
+| A referral changes status | Both MDAs' referral staff |
+| A referral deadline is missed | Both MDAs and the next escalation level |
+| A grievance is assigned | The assignee |
+| A grievance is resolved | The handling MDA's grievance team and the person who logged it |
+| A grievance deadline is missed | The handling MDA's team and the next escalation level |
 
-Adding a new consumer only needs a domain event + a subscriber handler.
+To add one, create a domain event and add a handler to `NotificationSubscriber`.
 
-## Deep links (`related`)
+The System Administrator's broadcast (`POST /notifications/broadcast`) goes through the
+same `Notifier`.
 
-`related_type` is the model's **morph alias** — `Str::snake(class_basename($model))`,
-e.g. `referral`, `grievance`, `service_request`, `ownership_transfer_request` — and
-`related_id` its UUID. The web notification bell maps these to routes (`referral` →
-`/referrals/{id}`, `grievance` → `/grievances/{id}`, service-request/transfer →
-`/service-requests`).
+## Links from a notification
 
-## Data
+`related_type` is the model's snake-case name, such as `referral`, `grievance` or
+`service_request`. The web app's bell turns it into a link.
 
-- `notifications` — per-user (`recipient_user_id`), **MDA-scoped** on
-  `recipient_mda_id`; `type`, `subject`, `body`, `payload`, `related_*`, `read_at`.
-- `notification_preferences` — per-user `email_enabled` (in-app is always delivered).
+## Endpoints
 
-## Endpoints (`/api/v1`, Sanctum; personal — no permission gate)
+Each user can see and change only their own notifications. These routes need no
+particular permission.
 
-| Method | Path | Purpose |
-| --- | --- | --- |
-| GET | `/notifications` (`filter[status]=unread`) | my notifications (paginated; `meta.unread`) |
-| GET | `/notifications/unread-count` | bell count |
-| POST | `/notifications/{id}/read` | mark one read |
-| POST | `/notifications/read-all` | mark all read |
-| GET / PUT | `/notifications/preferences` | channel prefs (`email_enabled`) |
+- `GET /notifications` (filter `filter[status]=unread`) and
+  `GET /notifications/unread-count`
+- `POST /notifications/{id}/read` and `POST /notifications/read-all`
+- `GET /notifications/preferences` and `PUT /notifications/preferences`
+  (`email_enabled`)
 
-Every query is scoped to `recipient_user_id = the authenticated user`, so a user
-only ever sees/reads their own. Tests: `tests/Feature/Notification/NotificationTest`.
+Tests: `tests/Feature/Notification`.

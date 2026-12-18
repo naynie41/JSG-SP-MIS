@@ -1,59 +1,40 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# JIG-SPOTS API
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+The Laravel 12 (PHP 8.3) REST API. It is the only part that writes to the database,
+and it enforces sign-in, two-factor authentication, permissions, MDA scoping and the
+audit log. The web app in [../web](../web) only calls it.
 
-## About Laravel
+To set it up and run it, follow the [root README](../README.md). Run all commands
+inside the containers.
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## Layout
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+| Path | What it holds |
+| --- | --- |
+| `app/Domain/<Area>/` | One folder per business area (Access, Registry, Matching, Programme, Benefit, Referral, Grievance, Reporting, Sync and others), with its models, services, policies and routes |
+| `app/Http/` | Controllers, request validation and response shapes |
+| `app/Console/Commands/` | Operator commands for admin accounts, backups, the audit-chain check, data retention and permission sync |
+| `routes/api.php` | Every endpoint under `/api/v1`, each with the permission it needs |
+| `database/` | Migrations and seeders. The sample-data seeders don't run in production |
+| `tests/` | The PHPUnit suite. It runs on an in-memory SQLite database |
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+Most domain folders have a `README.md` that explains their rules. Start with
+[Access](app/Domain/Access/README.md), [Registry](app/Domain/Registry/README.md) and
+[Matching](app/Domain/Matching/README.md).
 
-## Learning Laravel
+## Checks
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework. You can also check out [Laravel Learn](https://laravel.com/learn), where you will be guided through building a modern Laravel application.
+```bash
+docker compose exec -u www-data api composer check   # Pint, PHPStan and the tests
+```
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+CI runs these checks and `composer audit` on pull requests and pushes to `main`.
 
-## Laravel Sponsors
+## Before you change anything
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
-
-### Premium Partners
-
-- **[Vehikl](https://vehikl.com)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Redberry](https://redberry.international/laravel-development)**
-- **[Active Logic](https://activelogic.com)**
-
-## Contributing
-
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
-
-## Code of Conduct
-
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
-
-## Security Vulnerabilities
-
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
-
-## License
-
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+- [../docs/DECISIONS.md](../docs/DECISIONS.md): the design decisions that are settled. Code
+  comments cite them as "Decisions §N".
+- [../docs/SECURITY.md](../docs/SECURITY.md): security and data protection
+- [../docs/CONVENTIONS.md](../docs/CONVENTIONS.md): API shape, naming, errors and tests
+- [../docs/DEPLOY.md](../docs/DEPLOY.md): releases. If a release adds a permission, it must
+  run `RolesAndPermissionsSeeder`.

@@ -67,7 +67,7 @@ export function ChangePasswordPanel() {
           autoComplete="new-password"
           value={next}
           onChange={(event) => setNext(event.target.value)}
-          helper="At least 12 characters, with upper and lower case, a number and a symbol"
+          helper="At least 12 characters. A password known from a data breach is refused."
         />
         <TextField
           label="Confirm new password"

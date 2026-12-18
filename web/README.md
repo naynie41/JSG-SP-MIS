@@ -1,32 +1,37 @@
-# React + TypeScript + Vite
+# JIG-SPOTS web app
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+The React 19 + TypeScript single-page app, built with Vite. It only talks to the API
+in [../api](../api). The API enforces every permission and scope. The interface hides
+what a role can't do, but that is for convenience, not security.
 
-Currently, two official plugins are available:
+To set it up and run it, follow the [root README](../README.md).
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Layout
 
-## React Compiler
+| Path | What it holds |
+| --- | --- |
+| `src/app/` | Routing, providers and the page layouts |
+| `src/features/` | One folder per area, including one console per role: `admin`, `mda`, `oversight` (SP Coordination and M&E Officer), `executive` and `partner` |
+| `src/features/public/` | The landing page and the resource library. They need no sign-in and read no figures or personal data from the API |
+| `src/components/` | Shared design-system components. Extend these instead of copying them |
+| `src/lib/` | API client, authentication and data-fetching setup |
+| `src/styles/` | Design tokens (`theme.css`) and the self-hosted fonts |
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+The [admin](src/features/admin/README.md) and [mda](src/features/mda/README.md)
+consoles each have their own README.
 
-## Expanding the Oxlint configuration
+## Commands
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+docker compose exec web npm run test       # Vitest
+docker compose exec web npm run typecheck  # TypeScript
+docker compose exec web npm run lint       # oxlint
+docker compose exec web npm run build      # production build
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+## Before you change anything
+
+- [../docs/DESIGN-SYSTEM.md](../docs/DESIGN-SYSTEM.md): colours, type, spacing and components.
+  Every screen follows it.
+- [../docs/ACCESSIBILITY.md](../docs/ACCESSIBILITY.md): the WCAG 2.1 AA minimum
+- [../docs/DECISIONS.md](../docs/DECISIONS.md): the design decisions that are settled

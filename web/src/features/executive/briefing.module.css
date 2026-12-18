@@ -218,7 +218,7 @@
   font-size: clamp(15px, 1.25vw, 22px);
 }
 
-.split .huge {
+.split > :first-child > .huge {
   margin-top: 3vh;
   color: var(--accent);
   font-family: var(--font-display);
@@ -229,7 +229,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.split .huge[data-long] {
+.split > :first-child > .huge[data-long] {
   font-size: clamp(76px, 10.5vw, 180px);
 }
 
@@ -482,7 +482,7 @@
     padding: 16px 20px;
   }
   .split {
-    --x-map: 42vh;
+    --x-map: 28vh;
 
     grid-template-columns: minmax(0, 1fr);
     gap: 20px;
@@ -491,10 +491,10 @@
   .split[data-wide-map] > :last-child {
     display: none;
   }
-  .split .huge {
+  .split > :first-child > .huge {
     font-size: 30vw;
   }
-  .split .huge[data-long] {
+  .split > :first-child > .huge[data-long] {
     font-size: 20vw;
   }
   .sections {
