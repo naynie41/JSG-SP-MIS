@@ -24,7 +24,7 @@ import {
 } from './charts'
 import type { RankedRow } from './charts'
 import { figure, peopleShare, peopleText } from './format'
-import { daysLeft, sumOf, supportedAreas } from './model'
+import { daysLeft, sumOf, supportedAreas, topPerforming } from './model'
 import type { ExecutiveModel, Programme } from './model'
 import { costRows } from './panels'
 import { STATUS } from './pieces'
@@ -46,6 +46,7 @@ type Fact = [value: string, label: string]
 const MOST_ROWS = 8
 const CHART_HEIGHT = '46vh'
 const SOON = 60
+const TOP_PARTNERS = 5
 
 function Facts({ facts }: { facts: Fact[] }) {
   return (
@@ -170,7 +171,55 @@ export function buildSlides(model: ExecutiveModel): Slide[] {
   )
 
   /* ---- Money */
-  const committed = sumOf(model.partners, (partner) => partner.funding_allocated)
+  const { funding } = model
+  const committed = funding?.partners ?? 0
+  if (funding && funding.total > 0) {
+    const sources = (
+      [
+        ['Government', funding.government],
+        ['Development partners', funding.partners],
+        ['Philanthropists', funding.philanthropists],
+        ['Source not recorded', funding.unclassified],
+      ] as const
+    )
+      .filter(([, amount]) => amount > 0)
+      .map(([label, amount]) => ({ label, value: amount, whole: funding.total, text: compactNaira(amount) }))
+    const lead = sources.reduce((most, source) => (source.value > most.value ? source : most))
+    add(
+      'Money',
+      <>
+        <em>{shareOf(lead.value, funding.total)}</em> of the {compactNaira(funding.total)} funding comes from{' '}
+        {lead.label === 'Source not recorded' ? 'sources not recorded' : lead.label.toLowerCase()}
+      </>,
+      <Ranked size="large" unit="committed" rows={sources} />,
+      sources.map<Fact>((source) => [shareOf(source.value, funding.total), source.label.toLowerCase()]),
+    )
+  }
+  if (funding && funding.partnerList.length > 0) {
+    const partners = funding.partnerList
+    add(
+      'Money',
+      <>
+        Development partners have committed <em>{compactNaira(funding.partners)}</em>
+      </>,
+      <>
+        <Ranked
+          size={partners.length < 4 ? 'large' : undefined}
+          unit="committed"
+          rows={partners.slice(0, TOP_PARTNERS).map((partner) => ({
+            label: partner.name,
+            value: partner.committed,
+            text: compactNaira(partner.committed),
+          }))}
+        />
+        {partners.length > TOP_PARTNERS && (
+          <p className={styles.left}>
+            The {TOP_PARTNERS} largest, of {partners.length} partners
+          </p>
+        )}
+      </>,
+    )
+  }
   if (budget > 0 && value > 0) {
     add(
       'Money',
@@ -181,7 +230,7 @@ export function buildSlides(model: ExecutiveModel): Slide[] {
       [
         [shareOf(value, budget), 'of the budget delivered'],
         value < budget && [compactNaira(budget - value), 'still to deliver'],
-        committed > 0 && [compactNaira(committed), 'committed by funding partners'],
+        committed > 0 && [compactNaira(committed), 'committed by development partners'],
       ],
     )
   }
@@ -302,7 +351,66 @@ export function buildSlides(model: ExecutiveModel): Slide[] {
     )
   }
 
+  const { socu } = model
+  if (socu.registered > 0) {
+    const waiting = Math.max(0, socu.registered - socu.supported)
+    add(
+      'People',
+      isHeld(socu.supported, minimum) ? (
+        <>
+          <em>{peopleText(socu.registered, minimum)}</em> people came from the SOCU register
+        </>
+      ) : (
+        <>
+          <em>{peopleShare(socu.supported, socu.registered, minimum)}</em> of the people from the SOCU register have been
+          supported
+        </>
+      ),
+      <Ranked
+        size="large"
+        unit="people from SOCU"
+        rows={[
+          { label: 'Supported', value: socu.supported, whole: socu.registered, text: peopleText(socu.supported, minimum), tone: 'good' },
+          { label: 'Not yet supported', value: waiting, whole: socu.registered, text: peopleText(waiting, minimum) },
+        ]}
+      />,
+      [
+        [peopleText(socu.registered, minimum), `registered from SOCU, ${peopleShare(socu.registered, registered, minimum)} of everyone`],
+        socu.households > 0 && [peopleText(socu.households, minimum), 'households from SOCU'],
+        [String(socu.lgas), socu.lgas === 1 ? 'local government area' : 'local government areas'],
+        socu.value > 0 && [compactNaira(socu.value), 'delivered to them'],
+      ],
+    )
+  }
+
   /* ---- Agencies */
+  const leaders = topPerforming(agencies)
+  if (leaders.length > 0) {
+    const tone = (share: number) => (share >= model.onTrack ? 'good' : share >= model.behind ? 'warn' : 'bad')
+    const best = leaders[0]
+    add(
+      'Agencies',
+      leaders.length === 1 ? (
+        `${best.name} has reached ${peopleShare(best.supported, best.target, minimum)} of its target`
+      ) : (
+        <>
+          Top performing MDAs: <em>{best.name}</em> leads at {peopleShare(best.supported, best.target, minimum)} of its target
+        </>
+      ),
+      <Ranked
+        size={leaders.length < 4 ? 'large' : undefined}
+        unit="of target reached"
+        rows={leaders.map((agency, index) => ({
+          label: `${index + 1}. ${agency.name}`,
+          sub: `${peopleText(agency.supported, minimum)} of ${figure(agency.target)} people planned`,
+          value: agency.supported,
+          whole: agency.target,
+          text: peopleShare(agency.supported, agency.target, minimum),
+          tone: tone(agency.supported / agency.target),
+        }))}
+      />,
+    )
+  }
   if (agencies.length > 0) {
     const ministries = model.ministries.slice(0, 2)
     const most = Math.max(0, ...ministries.flatMap((ministry) => ministry.programmes.map((item) => item.reached)))

@@ -9,6 +9,7 @@ use App\Domain\Benefit\Enums\BenefitStatus;
 use App\Domain\Benefit\Models\Benefit;
 use App\Domain\Programme\Models\Activity;
 use App\Domain\Programme\Models\Programme;
+use App\Domain\Registry\Models\Beneficiary;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -122,30 +123,7 @@ class LedgerAggregator
      */
     public function scopedBudget(?array $mdaIds, ?array $programmeIds, array $filters = []): array
     {
-        $activities = Activity::query()->withoutGlobalScope(MdaScope::class);
-        if ($programmeIds !== null) {
-            $activities->whereIn('programme_id', $programmeIds);
-        }
-        if ($mdaIds !== null) {
-            $activities->whereIn('owner_mda_id', $mdaIds);
-        }
-        if (isset($filters['activity_ids']) && is_array($filters['activity_ids'])) {
-            $activities->whereIn('id', $filters['activity_ids']);
-        }
-        // Filter the allocation the same way (owner MDA + programme + area), so budget
-        // vs actual stays coherent under a filter. Date bounds apply to deliveries, not
-        // to a programme's allocation, so they are not applied here.
-        if (! empty($filters['programme_id'])) {
-            $activities->where('programme_id', $filters['programme_id']);
-        }
-        if (! empty($filters['mda_id'])) {
-            $activities->where('owner_mda_id', $filters['mda_id']);
-        }
-        // Area now comes from the activity's declared location SET (many LGAs/wards),
-        // not a single column — see Activity::scopeDeclaredIn.
-        $activities->declaredIn($filters['lga'] ?? null, $filters['ward'] ?? null);
-
-        $allocated = (int) $activities->sum('budget_amount');
+        $allocated = (int) $this->scopedActivities($mdaIds, $programmeIds, $filters)->sum('budget_amount');
         $totals = $this->scopedTotals($mdaIds, $programmeIds, $filters);
         $utilised = $totals['total_value'];
 
@@ -156,6 +134,95 @@ class LedgerAggregator
             'benefit_count' => $totals['benefit_count'],
             'remaining' => $allocated - $utilised,
             'utilization_rate' => $allocated > 0 ? round($utilised / $allocated, 4) : null,
+        ];
+    }
+
+    /**
+     * Where the scoped budget comes from: the allocation split by who pays for each
+     * activity, and the development partners behind the partner share.
+     *
+     * The activity set is exactly {@see scopedBudget}'s, so the parts always add up to
+     * the budget headline. An activity is counted under its own `funding_type` and
+     * nothing else: a partner activity that government co-funds has one budget and no
+     * recorded split, so it stays a partner activity rather than being halved by guess.
+     * Activities recorded before the type existed are `unclassified`, shown as such
+     * rather than folded into government.
+     *
+     * A partner's name is its organisation's when a funder account is linked to one,
+     * otherwise the account's own name.
+     *
+     * @param  list<string>|null  $mdaIds
+     * @param  list<string>|null  $programmeIds
+     * @param  array<string, mixed>  $filters
+     * @return array{total: int, by_type: array<string, int>, partners: list<array{partner_id: string, name: string, committed: int, funded_programmes: int, beneficiaries_served: int}>}
+     */
+    public function scopedFunding(?array $mdaIds, ?array $programmeIds, array $filters = []): array
+    {
+        $activities = $this->scopedActivities($mdaIds, $programmeIds, $filters);
+
+        $byType = ['government' => 0, 'partner' => 0, 'individual' => 0, 'unclassified' => 0];
+        $rows = (clone $activities)
+            ->selectRaw('funding_type, coalesce(sum(budget_amount), 0) as amount')
+            ->groupBy('funding_type')
+            ->get();
+        foreach ($rows as $row) {
+            $type = $row->getRawOriginal('funding_type');
+            $key = is_string($type) && array_key_exists($type, $byType) ? $type : 'unclassified';
+            $byType[$key] += (int) $row->getAttribute('amount');
+        }
+
+        $funded = (clone $activities)
+            ->where('funding_type', 'partner')
+            ->whereNotNull('funding_partner_id')
+            ->get(['id', 'programme_id', 'funding_partner_id', 'budget_amount'])
+            ->groupBy(fn (Activity $a) => (string) $a->getAttribute('funding_partner_id'));
+
+        $partners = [];
+        if ($funded->isNotEmpty()) {
+            $ids = $funded->keys()->all();
+            $accounts = DB::table('users')->whereIn('id', $ids)->pluck('name', 'id');
+            $organisations = DB::table('mdas')->whereIn('funder_user_id', $ids)->pluck('name', 'funder_user_id');
+            foreach ($funded as $id => $own) {
+                $partners[] = [
+                    'partner_id' => (string) $id,
+                    'name' => (string) ($organisations[$id] ?? $accounts[$id] ?? 'Partner'),
+                    'committed' => (int) $own->sum('budget_amount'),
+                    'funded_programmes' => $own->pluck('programme_id')->unique()->count(),
+                    // Net-unique through the activities this partner pays for, inside the scope.
+                    'beneficiaries_served' => (int) $this->scopedLedger($mdaIds, $programmeIds, $filters)
+                        ->whereIn('activity_id', $own->pluck('id')->all())
+                        ->distinct()
+                        ->count('beneficiary_id'),
+                ];
+            }
+            usort($partners, fn (array $a, array $b) => [$b['committed'], $a['name']] <=> [$a['committed'], $b['name']]);
+        }
+
+        return [
+            'total' => array_sum($byType),
+            'by_type' => $byType,
+            'partners' => $partners,
+        ];
+    }
+
+    /**
+     * People reached, and value delivered to them, among a given set of beneficiaries,
+     * inside a dashboard scope. Net-unique: a person served twice counts once.
+     *
+     * @param  Builder<Beneficiary>  $beneficiaries
+     * @param  list<string>|null  $mdaIds
+     * @param  list<string>|null  $programmeIds
+     * @param  array<string, mixed>  $filters
+     * @return array{reached: int, value: int}
+     */
+    public function scopedServedAmong(Builder $beneficiaries, ?array $mdaIds, ?array $programmeIds, array $filters = []): array
+    {
+        $ledger = $this->scopedLedger($mdaIds, $programmeIds, $filters)
+            ->whereIn('beneficiary_id', (clone $beneficiaries)->select('id'));
+
+        return [
+            'reached' => (int) (clone $ledger)->distinct()->count('beneficiary_id'),
+            'value' => (int) (clone $ledger)->sum('monetary_value'),
         ];
     }
 
@@ -360,6 +427,42 @@ class LedgerAggregator
         }
 
         return $query;
+    }
+
+    /**
+     * The activities a dashboard scope's budget is drawn from. The filter narrows the
+     * allocation the same way it narrows deliveries (owner MDA + programme + area), so
+     * budget against delivered stays coherent; date bounds apply to deliveries, not to
+     * an allocation, so they are not applied here.
+     *
+     * @param  list<string>|null  $mdaIds
+     * @param  list<string>|null  $programmeIds
+     * @param  array<string, mixed>  $filters
+     * @return Builder<Activity>
+     */
+    private function scopedActivities(?array $mdaIds, ?array $programmeIds, array $filters = []): Builder
+    {
+        $activities = Activity::query()->withoutGlobalScope(MdaScope::class);
+        if ($programmeIds !== null) {
+            $activities->whereIn('programme_id', $programmeIds);
+        }
+        if ($mdaIds !== null) {
+            $activities->whereIn('owner_mda_id', $mdaIds);
+        }
+        if (isset($filters['activity_ids']) && is_array($filters['activity_ids'])) {
+            $activities->whereIn('id', $filters['activity_ids']);
+        }
+        if (! empty($filters['programme_id'])) {
+            $activities->where('programme_id', $filters['programme_id']);
+        }
+        if (! empty($filters['mda_id'])) {
+            $activities->where('owner_mda_id', $filters['mda_id']);
+        }
+        // Area comes from the activity's declared location SET (many LGAs/wards), not a
+        // single column — see Activity::scopeDeclaredIn.
+        $activities->declaredIn($filters['lga'] ?? null, $filters['ward'] ?? null);
+
+        return $activities;
     }
 
     /**

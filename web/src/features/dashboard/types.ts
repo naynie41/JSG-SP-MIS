@@ -187,6 +187,32 @@ export interface PartnerContribution {
 }
 
 /**
+ * The budget split by who pays for each activity. The parts add up to `total`, which is
+ * the budget headline. A partner activity government co-funds counts as a partner one.
+ */
+export interface FundingBreakdown {
+  total: number // kobo
+  by_type: { government: number; partner: number; individual: number; unclassified: number }
+  /** Development partners, largest commitment first. */
+  partners: {
+    partner_id: string
+    name: string
+    committed: number // kobo
+    funded_programmes: number
+    beneficiaries_served: number // net-unique through the partner's activities
+  }[]
+}
+
+/** People taken from the SOCU social register, and how many of them were supported. */
+export interface SocuMetrics {
+  registered: number
+  households: number
+  supported: number // net-unique
+  value: number // kobo delivered to them
+  lgas: number
+}
+
+/**
  * What one MDA has delivered, for the state-wide cross-agency comparison.
  *
  * `reached` counts each person once PER MDA, so the column compares agencies and
@@ -202,6 +228,8 @@ export interface MdaDeliveryRow {
   deliveries: number // gross, not net
   reached: number // net-unique within this MDA
   allocated: number // kobo, from the MDA's own activities
+  /** People planned across the MDA's activities. Missing from an older snapshot. */
+  target?: number
   activities_total: number
   activities_active: number
 }
@@ -480,6 +508,10 @@ export interface DashboardMetrics {
   /** Top ministries brief; state-wide scope only, null everywhere else. */
   ministry_brief?: MinistryBriefRow[] | null
   partner_funding?: PartnerFunding | null
+  /** Who pays. Missing from a snapshot computed before it existed. */
+  funding?: FundingBreakdown
+  /** People taken from the SOCU social register. Missing from an older snapshot. */
+  socu?: SocuMetrics
   coverage_bands?: CoverageBands
   trends?: TrendMetrics
   deferred?: Record<string, null>

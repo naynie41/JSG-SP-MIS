@@ -5,7 +5,7 @@ import type { Activity } from './types'
 export const FUNDING_TYPE_OPTIONS: SelectOption[] = [
   { value: 'government', label: 'Government funded' },
   { value: 'partner', label: 'Social protection partners' },
-  { value: 'individual', label: 'Individuals' },
+  { value: 'individual', label: 'Philanthropists' },
 ]
 
 /**
@@ -21,7 +21,7 @@ export function describeFunding(
     case 'government':
       return 'Government funded'
     case 'individual':
-      return 'Individuals'
+      return 'Philanthropists'
     case 'partner': {
       const partner = activity.funding_partner?.name ?? 'a social protection partner'
       return `Social protection partner: ${partner}${activity.co_funded_by_government ? ', with government' : ''}`

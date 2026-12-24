@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { EMPTY_FILTER } from '@/features/dashboard/types'
 import { peopleShare, peopleText } from './format'
 import { describeFilter, isFiltered, readFilter, writeFilter } from './filter'
-import { buildModel, costPerPerson, quietMonths, timeLeft, timeUsed } from './model'
+import { buildModel, costPerPerson, quietMonths, timeLeft, timeUsed, topPerforming } from './model'
 import type { Programme } from './model'
 import { makeCoverage, makeExecutivePayload } from './testData'
 
@@ -17,6 +17,31 @@ const build = (change?: Parameters<typeof payload>[0], served?: Record<string, n
 describe('buildModel', () => {
   it('counts people once, never deliveries', () => {
     expect(build().supported).toBe(8420)
+  })
+
+  it('reads the funding by who pays, and leaves it out of a snapshot that predates it', () => {
+    expect(build().funding).toMatchObject({ total: 180_000_000, government: 100_000_000, partners: 66_000_000, philanthropists: 10_000_000 })
+    expect(build((data) => delete data.metrics.funding).funding).toBeNull()
+  })
+
+  it('ranks agencies by share of target, best first, without the ones that set none', () => {
+    const model = build()
+    expect(topPerforming(model.agencies).map((agency) => agency.name)).toEqual([
+      'Ministry of Humanitarian Affairs',
+      'Ministry of Youth',
+      'Ministry of Education',
+    ])
+    expect(topPerforming(model.agencies, 1)).toHaveLength(1)
+  })
+
+  it('withholds a small SOCU group like any other', () => {
+    const { socu } = build((data) => {
+      data.min_cell_size = 5
+      data.metrics.socu = { registered: 3, households: 1, supported: 2, value: 10, lgas: 1 }
+    })
+    // Drawn as the smallest count there is, so nothing drawn gives the real one away.
+    expect(socu).toMatchObject({ registered: 1, households: 1, supported: 1 })
+    expect(peopleText(socu.registered, 5)).toBe('Under 5')
   })
 
   it('matches the API’s spelling of places to the 27 on the map', () => {

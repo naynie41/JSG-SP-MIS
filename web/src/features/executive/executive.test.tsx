@@ -106,6 +106,66 @@ describe('the pages', () => {
     expect(screen.getByText('Term 1 feeding')).toBeInTheDocument()
   })
 
+  it('splits the funding by who pays, and names the top five partners on request', async () => {
+    open('/executive')
+    const panel = await screen.findByRole('region', { name: 'Total funding' })
+    expect(panel).toHaveTextContent('Government')
+    expect(panel).toHaveTextContent('Philanthropists')
+    expect(panel).toHaveTextContent('Source not recorded')
+    expect(within(panel).queryByText('World Bank')).not.toBeInTheDocument()
+
+    const partners = within(panel).getByRole('button', { name: 'Development partners' })
+    expect(partners).toHaveAttribute('aria-expanded', 'false')
+    await userEvent.click(partners)
+    expect(partners).toHaveAttribute('aria-expanded', 'true')
+    expect(panel).toHaveTextContent('Top 5 of 6 partners')
+    expect(within(panel).getByText('World Bank')).toBeInTheDocument()
+    expect(within(panel).getByText('WFP')).toBeInTheDocument()
+    expect(within(panel).queryByText('GIZ')).not.toBeInTheDocument()
+
+    await userEvent.click(partners)
+    expect(within(panel).queryByText('World Bank')).not.toBeInTheDocument()
+  })
+
+  it('lists the funding partners on the agencies page from the same figures as the overview', async () => {
+    open('/executive/coordination')
+    const panel = await screen.findByRole('region', { name: 'Funding partners' })
+    expect(panel).toHaveTextContent('committed by World Bank')
+    expect(panel).toHaveTextContent('2 programmes funded')
+    expect(panel).toHaveTextContent('1,600 people supported')
+    expect(panel).toHaveTextContent('committed by GIZ')
+    // Six partners in the funding figures, three in the old programme-level list: six proves the source.
+    expect(within(panel).getAllByText(/^committed by /)).toHaveLength(6)
+  })
+
+  it('ranks the top performing MDAs by share of target, leaving out those without one', async () => {
+    open('/executive')
+    const panel = await screen.findByRole('region', { name: 'Top performing MDAs' })
+    const names = within(panel)
+      .getAllByRole('listitem')
+      .map((row) => row.querySelector('strong')?.textContent)
+    expect(names).toEqual(['1. Ministry of Humanitarian Affairs', '2. Ministry of Youth', '3. Ministry of Education'])
+    expect(panel).toHaveTextContent('90%')
+    expect(panel).not.toHaveTextContent('Ministry of Health')
+  })
+
+  it('shows the people from the SOCU register and how many were supported', async () => {
+    open('/executive')
+    const panel = await screen.findByRole('region', { name: 'From the SOCU register' })
+    expect(panel).toHaveTextContent('2,500')
+    expect(panel).toHaveTextContent('60% supported')
+    expect(panel).toHaveTextContent('1,000 not yet')
+  })
+
+  it('says how to get SOCU figures when there are none', async () => {
+    const empty = makeExecutivePayload()
+    empty.metrics.socu = { registered: 0, households: 0, supported: 0, value: 0, lgas: 0 }
+    get.mockResolvedValue(empty)
+    open('/executive')
+    const panel = await screen.findByRole('region', { name: 'From the SOCU register' })
+    expect(panel).toHaveTextContent('No one has been registered from SOCU yet')
+  })
+
   it('explains a programme that has no figures', async () => {
     open('/executive/programmes/nothing')
     expect(await screen.findByText('No figures for this programme')).toBeInTheDocument()
@@ -233,6 +293,20 @@ describe('the presentation', () => {
       expect(deck.textContent).not.toMatch(/undefined|NaN/)
       await userEvent.keyboard('{ArrowRight}')
     }
+  })
+
+  it('presents the funding, the partners, the SOCU register and the top performing MDAs', async () => {
+    const deck = await present()
+    const total = Number(position(deck)!.split(' of ')[1])
+    const seen: string[] = []
+    for (let slide = 1; slide <= total; slide++) {
+      seen.push(within(deck).getByRole('heading', { level: 2 }).textContent ?? '')
+      await userEvent.keyboard('{ArrowRight}')
+    }
+    expect(seen).toContain('56% of the ₦1.8M funding comes from government')
+    expect(seen).toContain('Development partners have committed ₦660K')
+    expect(seen).toContain('60% of the people from the SOCU register have been supported')
+    expect(seen).toContain('Top performing MDAs: Ministry of Humanitarian Affairs leads at 90% of its target')
   })
 
   it('has one slide when nobody is registered', async () => {
