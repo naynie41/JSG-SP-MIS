@@ -19,6 +19,7 @@ use App\Domain\Programme\Models\Programme;
 use App\Domain\Programme\Models\ProgrammeFunder;
 use App\Domain\Reference\Models\Lga;
 use App\Domain\Referral\Models\Referral;
+use App\Domain\Registry\Enums\RegistrationSource;
 use App\Domain\Registry\Models\Beneficiary;
 use App\Domain\Registry\Models\Household;
 use App\Domain\Registry\Models\HouseholdMembership;
@@ -86,12 +87,15 @@ class DashboardMetricsService
             'programmes' => $this->programmes($scope),
             'duplicates' => $coordination ? $this->duplicates($scope) : null,
             'benefits' => $this->benefits($scope),
+            // Who pays: the budget split by funding type, with the partners named.
+            'funding' => $this->ledger->scopedFunding($scope->mdaIds, $scope->programmeIds, $this->ledgerFilters()),
             'referrals' => $coordination ? $this->referrals($scope) : null,
             'grievances' => $coordination ? $this->grievances($scope) : null,
             'coverage' => $coverage,
 
             // ---- Phase 6E executive metrics (all scoped + de-identified aggregates) ----
             'population' => $this->population($scope),
+            'socu' => $this->socu($scope),
             'demographics' => $this->demographics($scope),
             'household_size' => $this->householdSize($scope),
             'programme_performance' => $this->programmePerformance($scope),
@@ -399,6 +403,36 @@ class DashboardMetricsService
             'lgas_covered' => (clone $base)->whereNotNull('lga')->distinct()->count('lga'),
             'wards_covered' => (clone $base)->whereNotNull('ward')->distinct()->count('ward'),
             'period_days' => $days,
+        ];
+    }
+
+    /**
+     * The people taken from the SOCU social register, and how many of them have been
+     * supported. "From SOCU" is the record's registration source, which an upload sets
+     * when its file is marked as SOCU (and which then requires the SOCU record id on
+     * every row). Supported is net-unique, by any agency in scope.
+     *
+     * @return array{registered: int, households: int, supported: int, value: int, lgas: int}
+     */
+    private function socu(DashboardScope $scope): array
+    {
+        $people = (clone $this->beneficiaryBase($scope))->where('registration_source', RegistrationSource::Socu->value);
+        $registered = (clone $people)->count();
+        if ($registered === 0) {
+            return ['registered' => 0, 'households' => 0, 'supported' => 0, 'value' => 0, 'lgas' => 0];
+        }
+
+        $households = $this->householdBase($scope);
+        $served = $this->ledger->scopedServedAmong($people, $scope->mdaIds, $scope->programmeIds, $this->ledgerFilters());
+
+        return [
+            'registered' => $registered,
+            'households' => $households === null
+                ? 0
+                : (clone $households)->where('registration_source', RegistrationSource::Socu->value)->count(),
+            'supported' => $served['reached'],
+            'value' => $served['value'],
+            'lgas' => (clone $people)->whereNotNull('lga')->distinct()->count('lga'),
         ];
     }
 
@@ -866,6 +900,7 @@ class DashboardMetricsService
             ->selectRaw('owner_mda_id, count(*) as total')
             ->selectRaw('sum(case when status = ? then 1 else 0 end) as active', [ActivityStatus::Active->value])
             ->selectRaw('coalesce(sum(budget_amount), 0) as allocated')
+            ->selectRaw('coalesce(sum(target_beneficiaries), 0) as target')
             ->groupBy('owner_mda_id')
             ->get()
             ->keyBy('owner_mda_id');
@@ -892,6 +927,9 @@ class DashboardMetricsService
                 'deliveries' => (int) ($delivered[$id]['benefit_count'] ?? 0),
                 'reached' => (int) ($reach[$id] ?? 0),
                 'allocated' => (int) ($activity?->getAttribute('allocated') ?? 0),
+                // People planned across the MDA's activities. Against `reached` it gives
+                // share of target, read the same way a programme's traffic light is.
+                'target' => (int) ($activity?->getAttribute('target') ?? 0),
                 'activities_total' => (int) ($activity?->getAttribute('total') ?? 0),
                 'activities_active' => (int) ($activity?->getAttribute('active') ?? 0),
             ];

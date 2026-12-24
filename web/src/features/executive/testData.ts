@@ -49,6 +49,25 @@ export function makeExecutivePayload(): DashboardResponse {
         },
         by_type: [{ key: 'cash', benefit_count: 8000, total_value: 96_000_000, total_quantity: '0' }],
       },
+      funding: {
+        total: 180_000_000,
+        by_type: { government: 100_000_000, partner: 66_000_000, individual: 10_000_000, unclassified: 4_000_000 },
+        partners: [
+          { partner_id: 'u-1', name: 'World Bank', committed: 30_000_000, funded_programmes: 2, beneficiaries_served: 1600 },
+          { partner_id: 'u-2', name: 'UNICEF', committed: 15_000_000, funded_programmes: 1, beneficiaries_served: 400 },
+          { partner_id: 'u-3', name: 'Dangote Foundation', committed: 8_000_000, funded_programmes: 1, beneficiaries_served: 400 },
+          { partner_id: 'u-4', name: 'Save the Children', committed: 6_000_000, funded_programmes: 1, beneficiaries_served: 400 },
+          { partner_id: 'u-5', name: 'WFP', committed: 4_000_000, funded_programmes: 1, beneficiaries_served: 400 },
+          { partner_id: 'u-6', name: 'GIZ', committed: 3_000_000, funded_programmes: 1, beneficiaries_served: 400 },
+        ],
+      },
+      socu: { registered: 2500, households: 900, supported: 1500, value: 30_000_000, lgas: 14 },
+      mda_delivery: [
+        { mda_id: 'mda-1', mda: 'Ministry of Humanitarian Affairs', kind: 'government', delivered_value: 96_000_000, deliveries: 8000, reached: 3600, allocated: 100_000_000, target: 4000, activities_total: 2, activities_active: 1 },
+        { mda_id: 'mda-2', mda: 'Ministry of Education', kind: 'government', delivered_value: 20_000_000, deliveries: 2000, reached: 1200, allocated: 50_000_000, target: 3000, activities_total: 1, activities_active: 1 },
+        { mda_id: 'mda-3', mda: 'Ministry of Youth', kind: 'government', delivered_value: 15_000_000, deliveries: 1400, reached: 1400, allocated: 30_000_000, target: 2000, activities_total: 1, activities_active: 1 },
+        { mda_id: 'mda-4', mda: 'Ministry of Health', kind: 'government', delivered_value: 1_000_000, deliveries: 100, reached: 100, allocated: 0, target: 0, activities_total: 1, activities_active: 1 },
+      ],
       referrals: { total: 200, by_status: {}, completed: 150, completion_rate: 0.75, overdue: 8, avg_completion_days: 5 },
       grievances: { total: 40, by_status: {}, sla_breaches: 3, avg_resolution_days: 4 },
       coverage: [

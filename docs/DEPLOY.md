@@ -73,7 +73,7 @@ Everything below ships as `spmis.example.gov.ng` and must be changed together:
 
 | Setting | Ships as | Decide |
 |---|---|---|
-| Roles requiring MFA | System Administrator, Executive | **MDA Admin is NOT on this list** — yet it holds `beneficiary.export`, approves request-to-serve, and creates activities. Confirm this is intended. |
+| Roles requiring MFA | System Administrator only (owner's decision, 2026-09-22; SECURITY.md §2) | **MDA Admin is NOT on this list** — yet it holds `beneficiary.export`, approves request-to-serve, and creates activities. Confirm this is intended. |
 | Account lockout | 5 attempts, 1 min → ×2 → 60 min cap | Confirm with the security owner |
 | Session | 30 min idle, 8 h absolute | Confirm |
 | Rate limits | 10 exports/min, 12 imports/min per user | Confirm |
@@ -115,7 +115,7 @@ The pipeline is **VS Code → GitHub → Actions → GHCR → the VPS pulls**. T
 
 | Workflow | Fires on | Does | Pushes |
 |---|---|---|---|
-| `.github/workflows/ci.yml` | push / PR to `main` | Backend suite, Pint, PHPStan, `composer audit`; frontend suite, `tsc`, oxlint, design-token check, `npm audit`; then **builds both production images** | **Nothing** |
+| `.github/workflows/ci.yml` | push / PR to `main` | Backend suite, Pint, PHPStan, `composer audit`; frontend suite, `tsc`, oxlint, `npm audit`; then **builds both production images** | **Nothing** |
 | `.github/workflows/release.yml` | tag `v*` (or manual dispatch) | Builds and pushes the production images | `ghcr.io/<owner>/spmis-{api,web}` |
 
 **Why merging is not releasing.** `main` being green means it *could* ship; a tag means
@@ -323,16 +323,44 @@ Then open the domain — the SPA loads and you can sign in.
 > On an existing database it needs one ordered pre-step, and skipping it stops the `api`
 > container from booting.
 
+The routine used for every release so far, run as the deploy user:
+
 ```bash
+# 1. On a workstation: merge Dev into main, tag main, and PUSH the tag.
+#    Tagging alone builds nothing — release.yml fires only on a pushed v* tag.
+git push origin v1.6.0
+git ls-remote --tags origin 'refs/tags/v1.6.0*'      # confirm it reached GitHub
+
+# 2. On the VPS: update the checkout FIRST, so the scripts match the release.
 cd /opt/spmis
-git fetch --tags && git checkout v1.1.0        # refresh compose/nginx config AND scripts/
-# edit .env → IMAGE_TAG=v1.1.0
-docker compose -f docker-compose.prod.yml pull
-docker compose -f docker-compose.prod.yml up -d   # recreates changed services; api re-migrates
-docker compose -f docker-compose.prod.yml ps
+git fetch --tags && git checkout -f v1.6.0 && chmod +x scripts/*.sh
+
+# 3. Take a database dump by hand. (With S3 configured, drop this step and --no-backup:
+#    deploy.sh then takes the backup itself — §5.)
+docker compose -f docker-compose.prod.yml exec -T postgres \
+  sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' \
+  | gzip > local-backups/pre-v1.6.0-$(date +%Y%m%d%H%M%S).sql.gz
+gzip -t local-backups/pre-v1.6.0-*.sql.gz            # the dump must be readable
+
+# 4. Deploy. --no-backup only when step 3 replaced the S3 backup.
+./scripts/deploy.sh v1.6.0 --no-backup
+
+# 5. If the release adds a permission, attach it to the roles.
+docker compose -f docker-compose.prod.yml exec api \
+  php artisan db:seed --class=RolesAndPermissionsSeeder --force
 ```
-Take a backup first (§5). Migrations are forward-only; a redeploy applies any new
-ones automatically.
+
+`deploy.sh` checks the tag is pullable, records the running tag in `.last-deployed-tag`
+(the rollback target, not the running release), pulls, waits for health and runs
+`verify.sh`. Migrations are forward-only and run automatically when `api` starts.
+
+> **Step 5 is not automated.** The `api` container migrates on boot but never seeds. Each
+> module declares its own permissions in its service provider, so check the release's
+> providers, not the seeder, for new ones. The symptom of a missed run is a 403 on a screen
+> that looks correctly built. The seeder is safe to re-run.
+
+> `chmod +x` matters: `git checkout -f` resets the exec bit, and `deploy.sh` then silently
+> skips `verify.sh`.
 
 > **`git checkout` updates `scripts/` too, and that matters.** `scripts/deploy.sh` and
 > `scripts/verify.sh` run *from the checkout*, so a server left on an old tag keeps
@@ -519,9 +547,8 @@ dead worker, whatever the container status says.
 ## 4. Rollback (previous tag)
 
 ```bash
-# edit .env → IMAGE_TAG=v1.0.0 (the last known-good tag)
-docker compose -f docker-compose.prod.yml pull
-docker compose -f docker-compose.prod.yml up -d
+cat .last-deployed-tag                  # the release that ran before the last deploy
+./scripts/deploy.sh v1.5.7 --rollback   # or edit IMAGE_TAG in .env, then pull + up -d
 ```
 Rollback restores the previous **code**. If the newer release ran a destructive
 migration, restore the database from the pre-deploy backup as well (§5 / restore
@@ -768,6 +795,10 @@ enabled later **without a redeploy and without a migration** — nothing about g
 now forecloses it.
 
 ### Known state at the time of writing
+
+The live server's open operational items (backups, email, monitoring, OPS-02) are
+recorded in the handover papers and in the status table at the top of
+SECURITY-FINDINGS.md, which are not published with the repository.
 
 - **Boundaries:** 27 LGA outlines ship and are loaded automatically by `scripts/deploy.sh`
   when the table is empty (§3.0). **Ward boundaries do not exist** — the GIS ward layer

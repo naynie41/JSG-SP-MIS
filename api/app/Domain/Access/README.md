@@ -1,94 +1,96 @@
-# Access domain
+# Access
 
-Authentication, authorization (RBAC), MFA, account security, and MDA data-scoping.
+Sign-in, two-factor authentication, permissions, account lockout and MDA data scoping.
 
-**Implements:** FR-UAM-01 (roles), FR-UAM-02 (user/MDA management), FR-UAM-03 (MDA scoping),
-FR-UAM-04 (MFA), FR-UAM-05 (module+action permissions), FR-UAM-06 (lockout), FR-DSH-01
-(cross-MDA sharing). Security rules per `docs/SECURITY.md`.
-
-## Building blocks
+## Where things are
 
 | Area | Where |
 | --- | --- |
-| Models | `Models/` — `User`, `Mda`, `Role`, `Permission`, `MdaAccessGrant` (UUID PKs) |
-| Enums | `Enums/` — `RoleKey`, `PermissionAction`, `UserStatus`, `MdaType`, `MdaStatus` |
-| Request concerns | `Http/Requests/Access/Concerns/LinksFunderAccount` — only a `partner` organisation may hold a funder account, and one account belongs to one organisation |
-| Auth services | `Services/AuthTokenIssuer` (issues full/MFA-challenge/MFA-setup tokens, audits `auth.login`), `Services/MfaService` (TOTP + recovery codes) |
-| RBAC | `Support/PermissionRegistry` (modules register permissions), `Services/PermissionSynchronizer` (registry → DB), `AccessServiceProvider` (registers permissions + the `Gate::before` bridge) |
-| Scoping | `Concerns/ScopedToMda` (+ `MdaScoped` interface) applies `Scopes/MdaScope` |
-| Password policy | `Support/PasswordRules` — min 12 + breached-password (HIBP) check |
-| Default password | `Services/TemporaryPasswordIssuer` — new and reset accounts get `DEFAULT_USER_PASSWORD`, must change it, and have `DEFAULT_USER_PASSWORD_DAYS` to do so |
-| Events (audit hooks) | `Events/` — `AccountLocked`, `MfaEnrolled`, `MfaDisabled`, `MfaChallengeFailed`, `CrossMdaAccessGranted`, `CrossMdaAccessRevoked` |
+| Models | `Models/`: `User`, `Mda`, `Role`, `Permission`, `MdaAccessGrant` (UUID keys) |
+| Enums | `Enums/`: `RoleKey`, `PermissionAction`, `UserStatus`, `MdaType`, `MdaStatus` |
+| Tokens and MFA | `Services/AuthTokenIssuer`, `Services/MfaService` (TOTP and recovery codes) |
+| Permissions | `Support/PermissionRegistry`, `Services/PermissionSynchronizer`, `AccessServiceProvider` |
+| Scoping | `Concerns/ScopedToMda` with the `MdaScoped` interface, which applies `Scopes/MdaScope` |
+| Password rule | `Support/PasswordRules`: at least 12 characters, and not in a known data breach |
+| Default password | `Services/TemporaryPasswordIssuer`: new and reset accounts get `DEFAULT_USER_PASSWORD` and must change it within `DEFAULT_USER_PASSWORD_DAYS` |
+| Audit events | `Events/`: `AccountLocked`, `MfaEnrolled`, `MfaDisabled`, `MfaChallengeFailed`, `CrossMdaAccessGranted`, `CrossMdaAccessRevoked` |
 
-## Authentication (Sanctum bearer tokens)
+## Sign-in
 
-- `POST /api/v1/auth/login` → full token, **or** `mfa_required` (challenge), **or**
-  `mfa_setup_required` (role forces enrolment). Generic `INVALID_CREDENTIALS` for all failures
-  (no account enumeration).
-- `POST /api/v1/auth/mfa/challenge` (TOTP or one-time recovery code) → full token.
-- `POST /api/v1/auth/mfa/{enroll,verify}` (setup token) and `/mfa/disable` (full token).
-- `GET /api/v1/auth/me`, `POST /api/v1/auth/logout`, `POST /api/v1/auth/password`.
-- **MFA is mandatory** for `System Administrator` and `Executive` (data-driven via
-  `roles.requires_mfa`). Secrets/recovery codes are encrypted at rest.
-- **Lockout (FR-UAM-06):** `User::registerFailedAttempt()` locks after
-  `config('security.lockout.max_attempts')` (default 5) with exponential backoff; locked accounts
-  get `ACCOUNT_LOCKED` (423) + `Retry-After`. Login is also rate-limited (`throttle:login`).
-- Token lifetimes: idle timeout (`EnforceIdleTimeout` middleware) + absolute lifetime (Sanctum
-  `expiration`), both in `config/security.php`.
+Sanctum bearer tokens.
 
-## Authorization (RBAC, deny-by-default)
+- `POST /auth/login` returns one of three things:
+  - a full token;
+  - `mfa_required`;
+  - `mfa_setup_required`, when the role forces enrolment.
 
-- Permissions are `module.action` strings. Code authorizes on **permissions, never role names**.
-- Enforce on routes with the `permission` middleware: `->middleware('permission:user.create')`.
-  `Gate::before` also resolves any `module.action` ability so `$user->can('user.view')` works.
-- Adding a permission: register it in a module's service provider
-  (`$registry->register('module', PermissionAction::View, '…')`), then `php artisan permissions:sync`
-  (the seeder does this). Assign it to roles in `RolesAndPermissionsSeeder`.
+  Every failure returns the same `INVALID_CREDENTIALS`, so the response never reveals
+  whether an account exists.
+- `POST /auth/mfa/challenge` takes a TOTP code or a one-time recovery code.
+- `POST /auth/mfa/enroll`, `/auth/mfa/verify` and `/auth/mfa/disable` manage two-factor
+  authentication.
+- `GET /auth/me`, `POST /auth/logout` and `POST /auth/password` cover the rest.
+- Only the System Administrator must use MFA. This is set per role in
+  `roles.requires_mfa`. MFA secrets and recovery codes are encrypted at rest.
+- **Lockout.** After `security.lockout.max_attempts` failures (default 5), the account is
+  locked with exponential backoff. A locked account gets `423 ACCOUNT_LOCKED` with a
+  `Retry-After` header. Login is also rate-limited.
+- **Token lifetimes.** The idle timeout (the `EnforceIdleTimeout` middleware) and the
+  absolute lifetime are both set in `config/security.php`.
 
-## Organisation types — government and partner (FR-UAM-08)
+## Permissions
 
-`MdaType` is `ministry | department | agency | partner`. The first three are government; **`partner`
-is a development partner that implements its own programmes**. `MdaType::isGovernment()` is the single
-predicate — never test the type by listing cases at a call site.
+- A permission is a `module.action` string. Code checks permissions, never role names.
+- Routes use `->middleware('permission:user.create')`. `Gate::before` also makes
+  `$user->can('user.view')` work.
+- To add a permission:
+  1. Register it in the module's service provider.
+  2. Assign it to roles in `RolesAndPermissionsSeeder`.
+  3. Run the seeder. `permissions:sync` alone creates the permission but doesn't give it
+     to any role.
 
-A partner organisation owns records through the same `owner_mda_id` as any MDA, so scoping, the
-duplicate cascade, request-to-serve, imports and the ledger apply **with no special case**, and its
-staff hold the ordinary `mda_admin` role. `Mda::funder_user_id` links it to the **Development Partner
-funder account** that funds through it — for reporting only, conferring no access either way.
-`Mda::funderAccount()` resolves it (`withoutGlobalScopes()`, since the funder holds no `mda_id`).
+## Organisation types
 
-> The two accounts are **never merged.** The funder role's "never sees beneficiary PII" guarantee in
-> `docs/SECURITY.md` is carried entirely by that separation.
+`MdaType` is `ministry`, `department`, `agency` or `partner`. The first three are
+government. `partner` is a development partner that runs its own programmes. Use
+`MdaType::isGovernment()` and never list the types at a call site.
 
-One behavioural rule, enforced in `Http/Requests/Programme/Concerns/ValidatesFunding`: **government
-does not fund a partner organisation's own activity** (FR-PRG-11).
+A partner organisation owns records through `owner_mda_id` like any MDA, and its staff
+hold the ordinary `mda_admin` role. Scoping, duplicate checks, request-to-serve, imports
+and the ledger therefore apply to it unchanged.
 
-`MdaFactory` builds **government** types only; use `->partner()` for a partner organisation. It used
-to pick from `MdaType::cases()`, which the moment `Partner` was added made roughly a quarter of every
-factory-built MDA in the suite a partner — failing funding tests on a dice roll.
+`Mda::funder_user_id` links a partner organisation to the Development Partner account that
+funds through it. The link is for reporting only and grants no access. **Never merge the
+two accounts.** The guarantee that the funder never sees beneficiary personal data
+depends on them staying separate. Government may not fund a partner organisation's own
+activity; `ValidatesFunding` enforces this.
 
-## MDA data-scoping (FR-UAM-03, FR-DSH-01)
+`MdaFactory` builds government types only. Use `->partner()` when you need a partner
+organisation.
 
-- A model becomes MDA-scoped by `use ScopedToMda` (and `implements MdaScoped`). Default ownership
-  column is `owner_mda_id`; override `mdaOwnershipColumn()` (`User` → `mda_id`, `Mda` → `id`).
-- The global `MdaScope` restricts every query to the caller's own MDA **plus active cross-MDA
-  grants**, unless the user holds `cross-mda.view` (oversight bypass). Enforced centrally — never
-  re-implement scoping in controllers.
-- **`Mda` is itself scoped** (`mdaOwnershipColumn()` → `id`). A Development Partner holds no `mda_id`,
-  so a scoped `Mda::query()` inside a partner request returns **nothing**. Any lookup that names other
-  organisations for such a caller must pass `withoutGlobalScope(MdaScope::class)` and justify it. This
-  is easy to miss because dashboard snapshots are computed from the console, where no user is
-  authenticated and the scope no-ops — the blanks appear only on a live in-request compute.
-- Cross-MDA access is admin-managed via `POST /api/v1/mda-access-grants` (permission
-  `mda-access.create`) and audited.
+## MDA scoping
 
-## Admin management (FR-UAM-02)
+- To scope a model, add `use ScopedToMda` and `implements MdaScoped`. The ownership
+  column defaults to `owner_mda_id`; override `mdaOwnershipColumn()` to change it.
+- `MdaScope` limits every query to the caller's own MDA plus any active cross-MDA grants.
+  A user with `cross-mda.view` sees everything. Never repeat this logic in a controller.
+- **`Mda` is scoped too.** A Development Partner has no `mda_id`, so `Mda::query()` in a
+  partner request returns nothing. Any lookup that must name other organisations for that
+  caller needs `withoutGlobalScope(MdaScope::class)`. Tests can miss this, because
+  dashboard snapshots are built from the console, where no user is signed in.
+- The System Administrator grants cross-MDA access with `POST /mda-access-grants`. Each
+  grant is audited.
 
-`/api/v1/mdas` and `/api/v1/users` (controllers under `Http/Controllers/Api/V1/Access/`): scoped
-list/show, create, edit, activate/deactivate, plus user suspend, force-password-reset and reset-mfa.
-User create/edit prevent privilege escalation (an actor can only assign roles whose permissions are
-a subset of their own) and can only place users in MDAs they can access.
+## Managing users and MDAs
 
-## Tests
+`/mdas` and `/users` support:
+- list and view;
+- create and edit;
+- activate and deactivate;
+- for users only: suspend, force a password reset, and reset MFA.
 
-`api/tests/Feature/{Auth,Access}/…` — auth, MFA, lockout, RBAC, scoping, and MDA/user management.
+Two rules apply:
+- You can only give a user a role whose permissions are all ones you hold yourself.
+- You can only place users in MDAs you can see.
+
+Tests: `tests/Feature/Auth`, `tests/Feature/Access`.

@@ -413,6 +413,88 @@
   height: 14px;
 }
 
+/* Funding by who pays: room on the right for an amount, not a percentage. */
+.sources li {
+  grid-template-columns: minmax(0, 40%) minmax(0, 1fr) 76px;
+}
+
+.disclose {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--forest);
+  font: inherit;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.disclose svg {
+  flex: none;
+  transition: transform 160ms ease-out;
+}
+
+.disclose[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+
+.sources li.partners {
+  display: block;
+  margin: 0 0 var(--space-2);
+  padding: var(--space-2) var(--space-4) var(--space-3);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+}
+
+.partners .subhead {
+  margin-top: var(--space-2);
+}
+
+.partners ol li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  min-height: 32px;
+  align-items: center;
+}
+
+.socuFacts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin-top: var(--space-5);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+
+.socuFacts div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+}
+
+.socuFacts dt {
+  color: var(--text-muted-strong);
+  font-size: var(--fs-label);
+}
+
+.socuFacts dd {
+  font-family: var(--font-display);
+  font-size: var(--fs-h2);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .disclose svg {
+    transition: none;
+  }
+}
+
 .shares b {
   font-weight: 600;
   text-align: right;

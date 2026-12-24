@@ -23,7 +23,7 @@ enum FundingType: string
         return match ($this) {
             self::Government => 'Government funded',
             self::Partner => 'Social protection partner',
-            self::Individual => 'Individuals',
+            self::Individual => 'Philanthropists',
         };
     }
 }

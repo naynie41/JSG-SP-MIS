@@ -1,5 +1,5 @@
 import { benefitName } from '@/features/benefits/constants'
-import type { DashboardResponse, GenderAgeBand, PartnerContribution, TrafficLight, TrendPoint } from '@/features/dashboard/types'
+import type { DashboardResponse, GenderAgeBand, TrafficLight, TrendPoint } from '@/features/dashboard/types'
 import type { CoverageRow } from '@/features/gis/types'
 import { JIGAWA_LGAS } from '@/features/public/jigawaLgas'
 import { REGISTRATION_SOURCE_LABELS, titleCase } from '@/features/registry/constants'
@@ -59,6 +59,27 @@ export interface Agency {
   supported: number
   value: number
   budget: number
+  /** People planned across its activities; 0 when none set a target. */
+  target: number
+}
+
+export interface Funding {
+  total: number
+  government: number
+  partners: number
+  philanthropists: number
+  /** Activities recorded before the funding type existed. */
+  unclassified: number
+  /** Development partners, largest commitment first. */
+  partnerList: { id: string; name: string; committed: number; programmes: number; supported: number }[]
+}
+
+export interface Socu {
+  registered: number
+  households: number
+  supported: number
+  value: number
+  lgas: number
 }
 
 export interface BenefitType {
@@ -95,6 +116,9 @@ export interface ExecutiveModel {
   waiting: number
   budget: number
   value: number
+  /** Null when the snapshot predates the breakdown. */
+  funding: Funding | null
+  socu: Socu
   types: BenefitType[]
   valueByMonth: TrendPoint[]
   /** Value delivered so far at the end of each month, including what came before the first. */
@@ -114,7 +138,6 @@ export interface ExecutiveModel {
   referrals: { total: number; completed: number; overdue: number; days: number | null }
   requests: { total: number; accepted: number; declined: number; pending: number; hours: number | null }
   complaints: { total: number; late: number; days: number | null }
-  partners: PartnerContribution[]
   connectedSystems: number
   possibleDuplicates: number
   completeness: { label: string; rate: number | null }[]
@@ -216,6 +239,30 @@ export function buildModel(data: DashboardResponse, rows: CoverageRow[]): Execut
     waiting: sumOf(places, ({ row }) => (row && row.served === 0 ? row.beneficiary_count : 0)),
     budget: budget.allocated,
     value: budget.utilized_value,
+    funding: metrics.funding
+      ? {
+          total: metrics.funding.total,
+          government: metrics.funding.by_type.government,
+          partners: metrics.funding.by_type.partner,
+          philanthropists: metrics.funding.by_type.individual,
+          unclassified: metrics.funding.by_type.unclassified,
+          partnerList: metrics.funding.partners.map((partner) => ({
+            id: partner.partner_id,
+            name: partner.name,
+            committed: partner.committed,
+            // An older snapshot carried neither count.
+            programmes: partner.funded_programmes ?? 0,
+            supported: people(partner.beneficiaries_served ?? 0),
+          })),
+        }
+      : null,
+    socu: {
+      registered: people(metrics.socu?.registered ?? 0),
+      households: people(metrics.socu?.households ?? 0),
+      supported: people(metrics.socu?.supported ?? 0),
+      value: metrics.socu?.value ?? 0,
+      lgas: metrics.socu?.lgas ?? 0,
+    },
     types: metrics.benefits.by_type
       .map((type) => ({
         key: type.key ?? 'other',
@@ -243,6 +290,7 @@ export function buildModel(data: DashboardResponse, rows: CoverageRow[]): Execut
         supported: people(row.reached),
         value: row.delivered_value,
         budget: row.allocated,
+        target: row.target ?? 0,
       }))
       .filter((row) => row.supported > 0 || row.value > 0)
       .sort((a, b) => b.supported - a.supported),
@@ -276,10 +324,6 @@ export function buildModel(data: DashboardResponse, rows: CoverageRow[]): Execut
       late: metrics.grievances?.sla_breaches ?? 0,
       days: metrics.grievances?.avg_resolution_days ?? null,
     },
-    partners: (coordination?.partners.list ?? []).map((partner) => ({
-      ...partner,
-      beneficiaries_served: people(partner.beneficiaries_served),
-    })),
     connectedSystems: coordination?.sync_health.connectors ?? 0,
     possibleDuplicates: quality?.duplicates_detected ?? 0,
     completeness: [
@@ -303,6 +347,19 @@ export const progress = ({ reached, target }: { reached: number; target: number 
   target > 0 ? reached / target : -1
 
 export const supportedAreas = (areas: Area[]) => areas.filter((area) => area.supported > 0)
+
+export const TOP_AGENCIES = 5
+
+/**
+ * The agencies furthest towards the people they planned to reach, best first. An agency
+ * without a target cannot be ranked on it and is left out; a tie goes to the one that
+ * reached more people.
+ */
+export const topPerforming = (agencies: Agency[], most = TOP_AGENCIES): Agency[] =>
+  agencies
+    .filter((agency) => agency.target > 0)
+    .sort((a, b) => progress({ reached: b.supported, target: b.target }) - progress({ reached: a.supported, target: a.target }) || b.supported - a.supported)
+    .slice(0, most)
 
 /** Whole months since the last delivery, leaving out the month under way. */
 export function quietMonths(months: TrendPoint[]): { count: number; last: string | null } {

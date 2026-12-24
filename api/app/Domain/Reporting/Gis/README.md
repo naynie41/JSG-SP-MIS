@@ -1,90 +1,53 @@
-# GIS — coverage map & boundary loader (FR-GIS-01)
+# GIS
 
-Scope-aware coverage of social protection across Jigawa, by **LGA (admin level 2)** and
-**Ward (admin level 3)**. Boundaries live in PostGIS; the map is a choropleth, and the
-page **degrades gracefully** to a ranked table when no boundaries are loaded.
+Coverage by LGA and ward. The shapes are stored in PostGIS. When no shapes are loaded,
+the coverage endpoint returns a ranked table instead of a map.
 
-## Boundary loader
-
-Load boundaries from a GeoJSON `FeatureCollection` (LGA first; wards additive):
+## Loading boundaries
 
 ```bash
 php artisan gis:load-boundaries lga  database/data/jigawa-lga-boundaries.geojson
-php artisan gis:load-boundaries ward storage/app/boundaries/jigawa-ward.geojson
+php artisan gis:load-boundaries ward path/to/jigawa-wards.geojson
 ```
 
-Idempotent — upserts by `(level, code)`, so re-running updates in place.
+The input is a GeoJSON `FeatureCollection` of polygons. Re-running updates in place.
 
-### Expected GeoJSON
+- Each feature needs a `name`. Ward features also need `lga_name`. The property names can
+  be changed in [`config/gis.php`](../../../../config/gis.php).
+- The join `code` is a slug of the name, so it matches the registry's LGA and ward values.
+- On PostgreSQL the loader also fills a PostGIS `geom` column.
 
-A `FeatureCollection` whose features have a polygon/multipolygon `geometry` and a
-`properties` object carrying the admin **name** (and, for wards, the parent LGA). Which
-properties are read is configurable in [`config/gis.php`](../../../../config/gis.php):
+## The LGA boundaries in the repo
 
-| Level | Reads (default property) | Becomes |
-| --- | --- | --- |
-| LGA  | `name` | `name` + join `code` (slug of name) |
-| Ward | `name`, `lga_name` | `name` + `code` (slug) + `parent_code` (slug of `lga_name`) |
-
-The join **`code` is a slug** (`"Birnin Kudu"` → `birnin_kudu`) so it matches the
-registry's LGA/Ward values, which is how coverage aggregates attach to shapes. If your
-GeoJSON carries a distinct code that already matches the registry values, point
-`GIS_LGA_CODE_PROPERTY` / `GIS_WARD_CODE_PROPERTY` at it.
-
-On PostgreSQL the loader also fills a PostGIS `geom` (`geometry(MultiPolygon,4326)`)
-column — the **extension point for heat maps (FR-GIS-02)** and point-in-polygon work.
-On sqlite (tests) only the portable JSON `geometry` is stored.
-
-### The shipped LGA boundaries
-
-Jigawa.'.s 27 LGA outlines ship with the repo at
-[`database/data/jigawa-lga-boundaries.geojson`](../../../../database/data/jigawa-lga-boundaries.geojson)
-and `ReportingSampleSeeder` loads them, so a fresh environment draws the state without
-anyone remembering to run the command. They are also the default argument above.
+`database/data/jigawa-lga-boundaries.geojson` holds the outlines of all 27 LGAs.
+`ReportingSampleSeeder` loads it.
 
 | | |
 | --- | --- |
-| Source | [geoBoundaries](https://www.geoboundaries.org) `gbOpen` **NGA ADM2** |
-| Upstream | **GRID3 Nigeria** Local Government Area boundaries, 2022 |
-| Licence | **CC BY 4.0** — attribution required wherever the map is published |
-| CRS | EPSG:4326 (WGS84) |
-| Selection | spatial: an ADM2 whose centroid falls inside the ADM1 Jigawa polygon |
+| Source | geoBoundaries `gbOpen` NGA ADM2, from GRID3 Nigeria 2022 |
+| Licence | **CC BY 4.0.** Credit the source wherever the map is published |
+| Projection | EPSG:4326 |
 
-Selection is spatial rather than by name because Nigerian LGA names are not unique —
-`Garki` exists in both Jigawa and the FCT. The 27 it returns are then cross-checked
-against the {@see App\Domain\Registry\Enums\Lga} enum: two independent sources agreeing
-is what makes the set trustworthy. Geometry is passed through **unedited**.
+- **How the LGAs were picked.** An LGA was included if its centre falls inside Jigawa.
+  Names alone don't work, because some repeat in other States: Garki is in both Jigawa
+  and the FCT.
+- **Checked against the registry.** The 27 picked match the `Lga` enum.
+- **Left as published.** The shapes have not been edited, and `JigawaBoundariesTest`
+  checks all of this.
 
-`tests/Feature/Reporting/JigawaBoundariesTest` pins all of that, including that no
-boundary is a rectangle — this used to plant 27 placeholder squares on a grid, and
-nothing failed while the map was wrong.
-
-### Wards, and other sources
-
-Ward boundaries (admin level 3) are **not** shipped. When they are sourced, load them
-with the `ward` command above; each feature needs its parent LGA name (see the table
-below). Do not hand-draw or approximate them: a fabricated boundary is worse than an
-absent one, because it looks authoritative.
-
-- **GRID3 Nigeria** — operational LGA + Ward boundaries (`grid3.org` / data portal).
-- **OCHA HDX** — *Nigeria - Administrative Boundaries* (admin 1–3), CKAN/`data.humdata.org`.
-- **GADM** (`gadm.org`) — admin level 2 (LGA); wards are not in GADM.
-- **geoBoundaries** (`geoboundaries.org`) — ADM2 for Nigeria.
-
-Reproject to **EPSG:4326** (WGS84) and ensure each feature has a name property before
-loading.
+**Ward boundaries are not included.** Never draw or estimate them by hand. When you have
+a real file, load it with the `ward` command. GRID3 Nigeria and OCHA HDX publish ward
+boundaries; reproject the file to EPSG:4326 first.
 
 ## Coverage endpoint
 
-`GET /api/v1/gis/coverage?level=lga|ward` (permission `dashboard.view`) — scope-aware
-(Executive state-wide, MDA own, Partner funded), reusing the 6.1 aggregation layer:
+`GET /gis/coverage?level=lga|ward` needs `dashboard.view` and follows the caller's scope.
 
-- **boundaries loaded** → `mode: choropleth` with a GeoJSON `feature_collection`
-  (each feature = shape + `beneficiary_count` / `benefit_count` / `benefit_value`).
-- **none loaded** → `mode: table` with the ranked `rows` only (the graceful fallback).
+- With boundaries loaded, it returns `mode: choropleth` and a GeoJSON feature collection
+  with counts on each feature.
+- Without them, it returns `mode: table` and ranked `rows`.
 
-The web maps draw the LGA outlines bundled with the app and read `rows` only, so they need
-no map tiles. Heat maps (FR-GIS-02) are a documented, unbuilt
-extension point.
+The web maps draw the LGA outlines bundled with the app and read only `rows`, so they
+need no map tiles.
 
-Tests: `tests/Feature/Reporting/GisCoverageTest`.
+Tests: `tests/Feature/Reporting/GisCoverageTest`, `JigawaBoundariesTest`.

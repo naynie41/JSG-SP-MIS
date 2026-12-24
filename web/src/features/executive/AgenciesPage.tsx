@@ -13,7 +13,8 @@ import styles from './executive.module.css'
 
 export function AgenciesPage() {
   const { model } = useExecutive()
-  const { agencies, ministries, minimum, partners } = model
+  const { agencies, ministries, minimum } = model
+  const partners = model.funding?.partnerList ?? []
   const mostReached = Math.max(0, ...ministries.flatMap((ministry) => ministry.programmes.map((item) => item.reached)))
 
   return (
@@ -116,21 +117,21 @@ export function AgenciesPage() {
         <Panel title="Funding partners">
           {partners.length > 0 ? (
             partners.map((partner) => (
-              <div key={partner.partner_id} className={styles.partner}>
-                <p className={styles.money}>{compactNaira(partner.funding_allocated)}</p>
-                <p className={styles.under}>committed by {partner.name ?? 'a partner'}</p>
+              <div key={partner.id} className={styles.partner}>
+                <p className={styles.money}>{compactNaira(partner.committed)}</p>
+                <p className={styles.under}>committed by {partner.name}</p>
                 <p className={styles.ends}>
                   <span>
-                    <b>{partner.funded_programmes}</b> {partner.funded_programmes === 1 ? 'programme' : 'programmes'} funded
+                    <b>{partner.programmes}</b> {partner.programmes === 1 ? 'programme' : 'programmes'} funded
                   </span>
                   <span>
-                    <b>{peopleText(partner.beneficiaries_served, minimum)}</b> people supported
+                    <b>{peopleText(partner.supported, minimum)}</b> people supported
                   </span>
                 </p>
               </div>
             ))
           ) : (
-            <NothingYet>No funding partner yet</NothingYet>
+            <NothingYet>{model.funding ? 'No funding partner yet' : 'Partners appear after the next refresh'}</NothingYet>
           )}
         </Panel>
       </div>
